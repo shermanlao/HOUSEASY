@@ -29,7 +29,10 @@
 | `minAge` / `maxAge` | 樓齡範圍（年） | `minAge=5&maxAge=20` |
 | `q` | 關鍵字 | `愉景灣` |
 | `sort` | 排序（預設 `latest` = 最新放盤，按 `postedAt` 刊登時間） | `price_asc` |
-| `page` | 頁碼 | `2` |
+| `page` | 頁碼（預設 `1`；超出範圍會自動調整到最後一頁） | `2` |
+| `pageSize` | 每頁筆數（預設 `12`，通常毋須改） | `12` |
+
+分頁由 [`getListings`](../src/lib/queries.ts) 對 `property_listings` 做 `skip` / `take`；列表 UI 見 [`ListingsPagination`](../src/components/ListingsPagination.tsx)。
 
 若同一標籤同時出現在 `include` 與 `exclude`，**排除優先**。
 

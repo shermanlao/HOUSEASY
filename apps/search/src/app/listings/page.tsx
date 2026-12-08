@@ -1,7 +1,7 @@
-import Link from "next/link";
 import { Suspense } from "react";
 import { CoverageNotice } from "@/components/CoverageNotice";
 import { ListingFilters } from "@/components/ListingFilters";
+import { ListingsPagination } from "@/components/ListingsPagination";
 import { PropertyCard } from "@/components/PropertyCard";
 import { parseListingSearchParams } from "@/lib/listing-filters-shared";
 import { getDistinctDistricts, getListings } from "@/lib/queries";
@@ -15,13 +15,6 @@ export default async function ListingsPage({ searchParams }: PageProps) {
   const filters = parseListingSearchParams(params);
   const districtOptions = await getDistinctDistricts(filters.region);
   const result = await getListings(filters);
-
-  const paginationParams = new URLSearchParams();
-  for (const [key, value] of Object.entries(params)) {
-    if (key === "page") continue;
-    if (typeof value === "string") paginationParams.set(key, value);
-    else if (Array.isArray(value) && value[0]) paginationParams.set(key, value[0]);
-  }
 
   return (
     <div className="space-y-6">
@@ -56,34 +49,11 @@ export default async function ListingsPage({ searchParams }: PageProps) {
         </div>
       )}
 
-      {result.totalPages > 1 && (
-        <div className="flex justify-center gap-2">
-          {result.page > 1 && (
-            <Link
-              href={`/listings?${(() => {
-                const p = new URLSearchParams(paginationParams);
-                p.set("page", String(result.page - 1));
-                return p.toString();
-              })()}`}
-              className="rounded-lg border border-slate-300 px-4 py-2 text-sm hover:bg-slate-50"
-            >
-              上一頁
-            </Link>
-          )}
-          {result.page < result.totalPages && (
-            <Link
-              href={`/listings?${(() => {
-                const p = new URLSearchParams(paginationParams);
-                p.set("page", String(result.page + 1));
-                return p.toString();
-              })()}`}
-              className="rounded-lg border border-slate-300 px-4 py-2 text-sm hover:bg-slate-50"
-            >
-              下一頁
-            </Link>
-          )}
-        </div>
-      )}
+      <ListingsPagination
+        filters={{ ...filters, page: result.page }}
+        page={result.page}
+        totalPages={result.totalPages}
+      />
     </div>
   );
 }
