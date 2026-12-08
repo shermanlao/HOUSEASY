@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import {
   ActiveFilterPills,
@@ -9,6 +9,8 @@ import {
 import { FilterRangeInput } from "./FilterRangeInput";
 import { ListingAdvancedFilters } from "./ListingAdvancedFilters";
 import {
+  areListingFiltersEqual,
+  emptyListingFilters,
   parseListingSearchParams,
   serializeListingSearchParams,
   toggleTagInFilters,
@@ -25,48 +27,69 @@ export function ListingFilters({ districtOptions }: ListingFiltersProps) {
   const searchParams = useSearchParams();
   const [advancedOpen, setAdvancedOpen] = useState(false);
 
-  const filters = useMemo(
+  const appliedFilters = useMemo(
     () => parseListingSearchParams(searchParams),
     [searchParams]
   );
 
-  function applyFilters(next: ListingFilters) {
-    const params = serializeListingSearchParams({ ...next, page: 1 });
-    router.push(`/listings?${params.toString()}`, { scroll: false });
+  const [draft, setDraft] = useState<ListingFilters>(appliedFilters);
+
+  useEffect(() => {
+    setDraft(appliedFilters);
+  }, [appliedFilters]);
+
+  const commitFilters = useCallback(
+    (next: ListingFilters) => {
+      const params = serializeListingSearchParams({
+        ...next,
+        q: next.q?.trim() || undefined,
+        page: 1,
+      });
+      const query = params.toString();
+      router.push(query ? `/listings?${query}` : "/listings", { scroll: false });
+    },
+    [router]
+  );
+
+  function patchDraft(patch: Partial<ListingFilters>) {
+    setDraft((prev) => ({ ...prev, ...patch }));
   }
 
-  function update(patch: Partial<ListingFilters>) {
-    applyFilters({ ...filters, ...patch });
+  function resetDraft() {
+    setDraft(emptyListingFilters());
   }
 
-  function resetAll() {
+  function resetAllApplied() {
     router.push("/listings", { scroll: false });
   }
 
+  const isDirty = !areListingFiltersEqual(draft, appliedFilters);
+
   const activeItems = useMemo(
-    () => buildActiveFilterItems(filters, applyFilters),
-    // applyFilters closes over filters; rebuild when URL-derived filters change
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-    [filters]
+    () => buildActiveFilterItems(appliedFilters, commitFilters),
+    [appliedFilters, commitFilters]
   );
 
   const sortOptions = getSortOptions();
 
   return (
     <div className="space-y-4">
-      <ActiveFilterPills items={activeItems} onClearAll={resetAll} />
+      <ActiveFilterPills items={activeItems} onClearAll={resetAllApplied} />
 
       <form
-        className="rounded-xl border border-slate-200 bg-white p-4"
-        onSubmit={(e) => e.preventDefault()}
+        className="relative rounded-xl border border-slate-200 bg-white p-4 pb-20 sm:pb-4"
+        onSubmit={(e) => {
+          e.preventDefault();
+          commitFilters(draft);
+        }}
       >
         <div className="grid gap-3 md:grid-cols-2 lg:grid-cols-4 xl:grid-cols-6">
           <label className="flex flex-col gap-1 text-sm">
             <span className="font-medium text-slate-700">類型</span>
             <select
               className="rounded-lg border border-slate-300 px-3 py-2"
-              value={filters.type ?? ""}
-              onChange={(e) => update({ type: e.target.value || undefined })}
+              value={draft.type ?? ""}
+              onChange={(e) => patchDraft({ type: e.target.value || undefined })}
             >
               <option value="">全部</option>
               <option value="sale">售盤</option>
@@ -78,8 +101,10 @@ export function ListingFilters({ districtOptions }: ListingFiltersProps) {
             <span className="font-medium text-slate-700">資料來源</span>
             <select
               className="rounded-lg border border-slate-300 px-3 py-2"
-              value={filters.source ?? ""}
-              onChange={(e) => update({ source: e.target.value || undefined })}
+              value={draft.source ?? ""}
+              onChange={(e) =>
+                patchDraft({ source: e.target.value || undefined })
+              }
             >
               <option value="">全部</option>
               <option value="28hse">28Hse</option>
@@ -90,12 +115,14 @@ export function ListingFilters({ districtOptions }: ListingFiltersProps) {
           <label className="flex flex-col gap-1 text-sm">
             <span className="font-medium text-slate-700">搜尋關鍵字</span>
             <input
-              key={filters.q ?? ""}
               type="text"
               className="rounded-lg border border-slate-300 px-3 py-2"
               placeholder="屋苑、地區、標題"
-              defaultValue={filters.q ?? ""}
-              onBlur={(e) => update({ q: e.target.value.trim() || undefined })}
+              value={draft.q ?? ""}
+              onChange={(e) => {
+                const v = e.target.value;
+                patchDraft({ q: v ? v : undefined });
+              }}
             />
           </label>
 
@@ -103,9 +130,9 @@ export function ListingFilters({ districtOptions }: ListingFiltersProps) {
             <span className="font-medium text-slate-700">排序</span>
             <select
               className="rounded-lg border border-slate-300 px-3 py-2"
-              value={filters.sort ?? "latest"}
+              value={draft.sort ?? "latest"}
               onChange={(e) =>
-                update({ sort: e.target.value as ListingFilters["sort"] })
+                patchDraft({ sort: e.target.value as ListingFilters["sort"] })
               }
             >
               {sortOptions.map((opt) => (
@@ -126,9 +153,9 @@ export function ListingFilters({ districtOptions }: ListingFiltersProps) {
             </button>
             <button
               type="button"
-              onClick={resetAll}
+              onClick={resetDraft}
               className="rounded-lg border border-slate-300 px-3 py-2 text-sm text-slate-500 hover:bg-slate-50"
-              title="重設"
+              title="重設草稿"
             >
               ↺
             </button>
@@ -143,23 +170,48 @@ export function ListingFilters({ districtOptions }: ListingFiltersProps) {
             minPlaceholder="例如 200"
             maxPlaceholder="例如 800"
             unit="wan"
-            minValue={filters.minPrice}
-            maxValue={filters.maxPrice}
-            onMinChange={(minPrice) => update({ minPrice })}
-            onMaxChange={(maxPrice) => update({ maxPrice })}
+            minValue={draft.minPrice}
+            maxValue={draft.maxPrice}
+            onMinChange={(minPrice) => patchDraft({ minPrice })}
+            onMaxChange={(maxPrice) => patchDraft({ maxPrice })}
           />
         </div>
 
         {advancedOpen && (
           <div className="mt-4 border-t border-slate-100 pt-4">
             <ListingAdvancedFilters
-              filters={filters}
+              filters={draft}
               districtOptions={districtOptions}
-              onToggleTag={(tag) => applyFilters(toggleTagInFilters(filters, tag))}
-              onUpdate={update}
+              onToggleTag={(tag) =>
+                setDraft((prev) => toggleTagInFilters(prev, tag))
+              }
+              onUpdate={patchDraft}
             />
           </div>
         )}
+
+        <div
+          className={`${
+            advancedOpen
+              ? "fixed inset-x-0 bottom-0 z-30 border-t border-slate-200 bg-white/95 px-4 py-3 shadow-[0_-4px_12px_rgba(0,0,0,0.08)] backdrop-blur sm:static sm:mt-4 sm:border-t sm:border-slate-100 sm:bg-transparent sm:p-0 sm:pt-4 sm:shadow-none"
+              : "mt-4 border-t border-slate-100 pt-4"
+          }`}
+        >
+          <div className="mx-auto flex max-w-7xl items-center gap-3 sm:max-w-none">
+            {isDirty && (
+              <span className="hidden text-xs text-amber-700 sm:inline">
+                有未套用的變更
+              </span>
+            )}
+            <button
+              type="submit"
+              disabled={!isDirty}
+              className="min-h-[44px] flex-1 rounded-lg bg-emerald-600 px-4 py-2.5 text-sm font-semibold text-white hover:bg-emerald-700 disabled:cursor-not-allowed disabled:bg-slate-300 disabled:text-slate-500 sm:flex-none sm:min-w-[8rem]"
+            >
+              套用
+            </button>
+          </div>
+        </div>
       </form>
     </div>
   );
