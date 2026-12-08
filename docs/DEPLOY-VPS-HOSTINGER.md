@@ -85,6 +85,8 @@ npm run build
 pm2 restart houseasy-rental
 ```
 
+After pulling lease/IA changes, `migrate deploy` applies `20251208000000_lease_and_ia` (adds `Lease`, `Payment`, `Statement.leaseId`, tenant IA fields). Existing statements keep `leaseId` null until you create leases and edit statements; **new** statements require a lease on the same room.
+
 ## Deploy / update PropertySearching
 
 ```powershell

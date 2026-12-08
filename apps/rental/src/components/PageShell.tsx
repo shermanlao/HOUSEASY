@@ -3,7 +3,6 @@ import { AppNav } from '@/components/AppNav';
 export function PageShell({
   children,
   role,
-  propertyId,
 }: {
   children: React.ReactNode;
   role?: string;
@@ -11,7 +10,7 @@ export function PageShell({
 }) {
   return (
     <div className="container" style={{ paddingTop: '2rem' }}>
-      <AppNav role={role} propertyId={propertyId} />
+      <AppNav role={role} />
       {children}
     </div>
   );

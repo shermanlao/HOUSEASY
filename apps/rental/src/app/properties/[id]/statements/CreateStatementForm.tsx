@@ -1,147 +1,145 @@
 'use client';
 
-import { useMemo, useState } from 'react';
+import { useState, useEffect } from 'react';
+import { ErrorMessage } from '@/components/ErrorMessage';
 import { useRouter } from 'next/navigation';
 import { withBasePath } from '@/lib/base-path';
-import { inferChargeMode, type ChargeMode } from '@/lib/billing';
-import { formatMonthlyRent } from '@/lib/rent';
 
-type RoomOption = {
+type Property = {
   id: string;
-  name: string;
-  propertyId: string;
-  propertyName?: string;
-  monthlyRent: number | null;
-  tenants: { id: string; nameChinese: string; nameEnglish: string; isActive?: boolean }[];
+  rooms: { id: string; name: string; tenant?: { id: string; nameChinese: string; nameEnglish: string } | null }[];
 };
 
-type BillingInput = {
-  title: string;
-  qty: number;
-  unitRate: number;
-  lastReading: number;
-  thisReading: number;
-  issueDate: string;
+type InitialDuplicateData = {
+  roomId: string;
+  tenantId: string;
+  leaseId?: string | null;
+  periodStart: string;
+  periodEnd: string;
+  billings: { title: string; lastReading: number; thisReading: number; unitRate: number; issueDate: string }[];
+  rentings: { lastPaymentDate: string; openingBalance: number; paymentReceived: number }[];
 };
 
-type BillingRow = BillingInput & {
-  key: string;
-  mode: ChargeMode;
+type LeaseOption = {
+  id: string;
+  roomId: string;
+  startDate: string | null;
+  endDate: string | null;
+  duration: string | null;
+  rent: number | null;
+  tenantName: string;
 };
-
-function rowKey() {
-  return crypto.randomUUID();
-}
-
-function toBillingRow(b: BillingInput, mode?: ChargeMode): BillingRow {
-  return {
-    key: rowKey(),
-    mode: mode ?? inferChargeMode(b.lastReading, b.thisReading, b.qty),
-    title: b.title,
-    qty: b.qty,
-    unitRate: b.unitRate,
-    lastReading: b.lastReading,
-    thisReading: b.thisReading,
-    issueDate: b.issueDate,
-  };
-}
 
 export function CreateStatementForm({
-  rooms,
-  defaultRoomId,
-  returnTo,
-  statement,
+  property,
+  initialRoomId,
+  initialLeaseId,
+  leases,
+  initialDuplicateData,
 }: {
-  rooms: RoomOption[];
-  defaultRoomId?: string;
-  returnTo?: string;
-  statement?: {
-    id: string;
-    roomId: string;
-    tenantId: string;
-    periodStart: string;
-    periodEnd: string;
-    billings: BillingInput[];
-    renting: { lastPaymentDate: string; openingBalance: number; paymentReceived: number };
-  };
+  property: Property;
+  initialRoomId?: string;
+  initialLeaseId?: string;
+  leases?: LeaseOption[];
+  initialDuplicateData?: InitialDuplicateData;
 }) {
   const router = useRouter();
   const [error, setError] = useState('');
-  const editing = Boolean(statement);
-  const [roomId, setRoomId] = useState(statement?.roomId || defaultRoomId || rooms[0]?.id || '');
-  const [tenantId, setTenantId] = useState(statement?.tenantId || '');
-  const [billings, setBillings] = useState<BillingRow[]>(
-    statement
-      ? statement.billings.map((b) => toBillingRow(b))
+  const [roomId, setRoomId] = useState(initialDuplicateData?.roomId ?? initialRoomId ?? '');
+  const [tenantId, setTenantId] = useState(initialDuplicateData?.tenantId ?? '');
+  const [leaseId, setLeaseId] = useState(
+    initialDuplicateData?.leaseId ?? initialLeaseId ?? ''
+  );
+  const [periodStart, setPeriodStart] = useState(initialDuplicateData?.periodStart ?? '');
+  const [periodEnd, setPeriodEnd] = useState(initialDuplicateData?.periodEnd ?? '');
+  const [billings, setBillings] = useState(
+    initialDuplicateData?.billings?.length
+      ? initialDuplicateData.billings.map((b) => ({
+          title: b.title,
+          lastReading: b.lastReading,
+          thisReading: b.thisReading,
+          unitRate: b.unitRate,
+          issueDate: b.issueDate,
+        }))
       : [
-          toBillingRow({ title: '電費', qty: 0, unitRate: 1.8, lastReading: 0, thisReading: 0, issueDate: '' }, 'reading'),
-          toBillingRow({ title: '水費', qty: 0, unitRate: 16, lastReading: 0, thisReading: 0, issueDate: '' }, 'reading'),
+          { title: '電費', qty: 0, unitRate: 1.8, lastReading: 0, thisReading: 0, issueDate: '' },
+          { title: '水費', qty: 0, unitRate: 16, lastReading: 0, thisReading: 0, issueDate: '' },
         ]
   );
   const [renting, setRenting] = useState(
-    statement?.renting || {
-      lastPaymentDate: '',
-      openingBalance: 0,
-      paymentReceived: 0,
+    initialDuplicateData?.rentings?.[0]
+      ? {
+          lastPaymentDate: initialDuplicateData.rentings[0].lastPaymentDate,
+          openingBalance: initialDuplicateData.rentings[0].openingBalance,
+          paymentReceived: initialDuplicateData.rentings[0].paymentReceived,
+        }
+      : { lastPaymentDate: '', openingBalance: 0, paymentReceived: 0 }
+  );
+
+  useEffect(() => {
+    if (initialDuplicateData) return;
+    if (initialRoomId && property.rooms?.some((r) => r.id === initialRoomId)) {
+      setRoomId(initialRoomId);
+      const room = property.rooms?.find((r) => r.id === initialRoomId);
+      if (room?.tenant) setTenantId(room.tenant.id);
+    } else if (property.rooms?.length === 1 && !initialRoomId) {
+      setRoomId(property.rooms[0].id);
+      if (property.rooms[0].tenant) setTenantId(property.rooms[0].tenant.id);
     }
-  );
-  const [includeRenting, setIncludeRenting] = useState(Boolean(statement?.renting.lastPaymentDate));
+  }, [property.rooms, initialRoomId, initialDuplicateData]);
 
-  const selectedRoom = useMemo(
-    () => rooms.find((r) => r.id === roomId),
-    [rooms, roomId]
-  );
+  useEffect(() => {
+    if (initialDuplicateData) return;
+    if (initialLeaseId && leases?.some((l) => l.id === initialLeaseId)) {
+      setLeaseId(initialLeaseId);
+    }
+  }, [initialLeaseId, initialDuplicateData, leases]);
 
-  function updateBilling(index: number, patch: Partial<BillingRow>) {
-    setBillings((rows) => rows.map((row, i) => (i === index ? { ...row, ...patch } : row)));
-  }
+  const roomLeases = (leases ?? []).filter((l) => l.roomId === roomId);
+  const displayLeaseId =
+    leaseId && roomLeases.some((l) => l.id === leaseId) ? leaseId : roomLeases[0]?.id ?? '';
+
+  useEffect(() => {
+    if (initialDuplicateData) return;
+    const today = new Date();
+    const endDate = today.toISOString().split('T')[0];
+    const startDate = new Date(today);
+    startDate.setMonth(startDate.getMonth() - 1);
+    startDate.setDate(startDate.getDate() - 1);
+    setPeriodEnd(endDate);
+    setPeriodStart(startDate.toISOString().split('T')[0]);
+  }, [initialDuplicateData]);
 
   async function handleSubmit(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault();
     setError('');
+    const saveAndPrint = (e.nativeEvent as SubmitEvent).submitter?.getAttribute('data-action') === 'save-and-print';
     const form = e.currentTarget;
-    const periodStart = (form.querySelector('[name="periodStart"]') as HTMLInputElement)?.value;
-    const periodEnd = (form.querySelector('[name="periodEnd"]') as HTMLInputElement)?.value;
+    const roomIdVal = (form.querySelector('[name="roomId"]') as HTMLSelectElement)?.value;
+    const tenantIdVal = (form.querySelector('[name="tenantId"]') as HTMLSelectElement)?.value;
+    const leaseIdVal = (form.querySelector('[name="leaseId"]') as HTMLSelectElement)?.value || undefined;
+    const periodStartVal = periodStart || (form.querySelector('[name="periodStart"]') as HTMLInputElement)?.value;
+    const periodEndVal = periodEnd || (form.querySelector('[name="periodEnd"]') as HTMLInputElement)?.value;
 
-    if (!roomId || !tenantId || !periodStart || !periodEnd) {
+    const hasRooms = (property.rooms?.length ?? 0) > 0;
+    const effectiveLeaseId =
+      leaseIdVal ||
+      (roomLeases.length === 1 ? roomLeases[0].id : displayLeaseId || '');
+    if ((hasRooms && !roomIdVal) || !tenantIdVal || !periodStartVal || !periodEndVal) {
       setError('請填寫所有必填欄位');
       return;
     }
-    if (includeRenting && !renting.lastPaymentDate) {
-      setError('請填寫上次繳款日期，或取消勾選上次繳款');
+    if (!effectiveLeaseId) {
+      setError('請先建立租約，才可新增租單');
       return;
     }
 
-    const activeBillings = billings.filter(
-      (b) => b.title.trim() || b.qty || b.unitRate || b.lastReading || b.thisReading || b.issueDate
-    );
-    for (const b of activeBillings) {
-      if (!b.title.trim()) {
-        setError('請填寫收費項目名稱');
-        return;
-      }
-      if (b.mode === 'reading' && b.thisReading < b.lastReading) {
-        setError(`「${b.title.trim()}」今月度數不可小於上月度數`);
-        return;
-      }
-    }
-
-    const billingsData = activeBillings.map((b, i) => {
-      if (b.mode === 'qty') {
-        return {
-          issueDate: b.issueDate || periodEnd,
-          title: b.title.trim(),
-          qty: b.qty,
-          unitRate: b.unitRate,
-          lastReading: 0,
-          thisReading: 0,
-          placement: i + 1,
-        };
-      }
+    const billingsData = billings.map((b, i) => {
+      const qty = b.thisReading - b.lastReading;
       return {
-        issueDate: b.issueDate || periodEnd,
-        title: b.title.trim(),
-        qty: b.thisReading - b.lastReading,
+        issueDate: b.issueDate || periodEndVal,
+        title: b.title,
+        qty: qty >= 0 ? qty : 0,
         unitRate: b.unitRate,
         lastReading: b.lastReading,
         thisReading: b.thisReading,
@@ -150,55 +148,88 @@ export function CreateStatementForm({
     });
 
     const res = await fetch(withBasePath('/api/statements'), {
-      method: editing ? 'PATCH' : 'POST',
+      method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
-        ...(statement ? { id: statement.id } : {}),
-        roomId,
-        tenantId,
-        periodStart,
-        periodEnd,
+        roomId: roomIdVal || property.rooms?.[0]?.id,
+        tenantId: tenantIdVal,
+        leaseId: effectiveLeaseId,
+        periodStart: periodStartVal,
+        periodEnd: periodEndVal,
         billings: billingsData,
-        rentings:
-          includeRenting && renting.lastPaymentDate
-            ? [{ ...renting, lastPaymentDate: renting.lastPaymentDate, placement: 1 }]
-            : [],
+        rentings: renting.lastPaymentDate
+          ? [{ ...renting, lastPaymentDate: renting.lastPaymentDate, placement: 1 }]
+          : [],
       }),
     });
     const data = await res.json();
     if (!res.ok) {
-      setError(data.error || (editing ? '更新失敗' : '新增失敗'));
+      setError(data.error || '新增失敗');
       return;
     }
-    router.push(returnTo || (statement ? `/tenancy/${statement.id}` : `/properties/${selectedRoom?.propertyId || ''}/statements`));
+    if (saveAndPrint && data.id) {
+      window.open(`/statements/${data.id}/print`, '_blank');
+    }
+    router.push(`/properties/${property.id}/statements`);
     router.refresh();
   }
 
   return (
     <form onSubmit={handleSubmit}>
-      {error && (
-        <div style={{ padding: '0.5rem', marginBottom: '1rem', background: '#fef2f2', color: 'var(--error)', borderRadius: '6px' }}>
-          {error}
+      {error && <ErrorMessage message={error} />}
+      {(property.rooms?.length ?? 0) > 0 && (
+        <div className="form-group">
+          <label>房間 *</label>
+          <select
+            name="roomId"
+            required
+            value={roomId}
+            onChange={(e) => {
+              const newRoomId = e.target.value;
+              setRoomId(newRoomId);
+              const forRoom = (leases ?? []).filter((l) => l.roomId === newRoomId);
+              setLeaseId(forRoom[0]?.id ?? '');
+            }}
+          >
+            <option value="">請選擇</option>
+            {property.rooms!.map((r) => (
+              <option key={r.id} value={r.id}>
+                {r.name}
+              </option>
+            ))}
+          </select>
         </div>
       )}
       <div className="form-group">
-        <label>房間 *</label>
-        <select
-          name="roomId"
-          required
-          value={roomId}
-          onChange={(e) => {
-            setRoomId(e.target.value);
-            setTenantId('');
-          }}
-        >
-          <option value="">請選擇</option>
-          {rooms.map((r) => (
-            <option key={r.id} value={r.id}>
-              {r.propertyName ? `${r.propertyName} / ${r.name}` : r.name}
-            </option>
-          ))}
-        </select>
+        <label>租約 *</label>
+        {roomId && roomLeases.length > 0 ? (
+          <select
+            name="leaseId"
+            required
+            value={displayLeaseId}
+            onChange={(e) => setLeaseId(e.target.value)}
+          >
+            {roomLeases.map((l) => (
+              <option key={l.id} value={l.id}>
+                {l.tenantName}
+                {l.startDate || l.endDate
+                  ? ` (${l.startDate ?? '—'} 至 ${l.endDate ?? '—'}${l.duration ? ` ${l.duration}` : ''})`
+                  : ''}
+              </option>
+            ))}
+          </select>
+        ) : (
+          <p style={{ color: 'var(--muted)', fontSize: '0.875rem', margin: '0.25rem 0 0' }}>
+            {roomId
+              ? '此房間尚無租約。'
+              : '請先選擇房間。'}
+            {' '}
+            <a href={roomId ? `/leases/new?propertyId=${property.id}&roomId=${roomId}` : '/leases/new'}>
+              新增租約
+            </a>
+            {' '}後才可建立租單。
+          </p>
+        )}
       </div>
       <div className="form-group">
         <label>租客 *</label>
@@ -209,162 +240,105 @@ export function CreateStatementForm({
           onChange={(e) => setTenantId(e.target.value)}
         >
           <option value="">請選擇</option>
-          {(selectedRoom?.tenants || []).map((t) => (
+          {(property.rooms ?? []).flatMap((r) => (r.tenant ? [r.tenant] : [])).map((t) => (
             <option key={t.id} value={t.id}>
-              {t.nameChinese} {t.nameEnglish}{t.isActive === false ? '（已遷出）' : ''}
+              {t.nameChinese} {t.nameEnglish}
             </option>
           ))}
         </select>
       </div>
-      {selectedRoom && (
-        <p style={{ color: 'var(--muted)', marginBottom: '1rem' }}>
-          月租：{formatMonthlyRent(selectedRoom.monthlyRent)}
-        </p>
-      )}
       <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '1rem' }}>
         <div className="form-group">
           <label>開始日期 *</label>
-          <input name="periodStart" type="date" required defaultValue={statement?.periodStart || ''} />
+          <input
+            name="periodStart"
+            type="date"
+            required
+            value={periodStart}
+            onChange={(e) => setPeriodStart(e.target.value)}
+          />
         </div>
         <div className="form-group">
           <label>結束日期 *</label>
-          <input name="periodEnd" type="date" required defaultValue={statement?.periodEnd || ''} />
+          <input
+            name="periodEnd"
+            type="date"
+            required
+            value={periodEnd}
+            onChange={(e) => setPeriodEnd(e.target.value)}
+          />
         </div>
       </div>
 
       <h3 style={{ margin: '1.5rem 0 0.5rem' }}>收費項目</h3>
-      <p style={{ color: 'var(--muted)', fontSize: '0.875rem', marginBottom: '0.75rem' }}>
-        選填。每一項使用度數（上月度數及今月度數）或數量，可全部移除。
-      </p>
-      {billings.length === 0 && (
-        <p style={{ color: 'var(--muted)', marginBottom: '0.75rem' }}>此租單沒有收費項目</p>
-      )}
-      {billings.map((b, i) => {
-        const usage = b.thisReading - b.lastReading;
-        return (
-          <div
-            key={b.key}
-            style={{
-              display: 'grid',
-              gridTemplateColumns: '1.3fr 0.85fr 1fr 1fr 0.75fr 1.15fr auto',
-              gap: '0.5rem',
-              alignItems: 'end',
-              marginBottom: '0.5rem',
-            }}
-          >
-            <div className="form-group" style={{ marginBottom: 0 }}>
-              <label>項目</label>
-              <input value={b.title} onChange={(e) => updateBilling(i, { title: e.target.value })} />
-            </div>
-            <div className="form-group" style={{ marginBottom: 0 }}>
-              <label>計算</label>
-              <select
-                value={b.mode}
-                onChange={(e) => {
-                  const mode = e.target.value as ChargeMode;
-                  if (mode === 'qty' && b.thisReading >= b.lastReading && (b.lastReading !== 0 || b.thisReading !== 0)) {
-                    updateBilling(i, { mode, qty: b.thisReading - b.lastReading });
-                    return;
-                  }
-                  updateBilling(i, { mode });
-                }}
-              >
-                <option value="reading">度數</option>
-                <option value="qty">數量</option>
-              </select>
-            </div>
-            {b.mode === 'reading' ? (
-              <>
-                <div className="form-group" style={{ marginBottom: 0 }}>
-                  <label>上月度數</label>
-                  <input
-                    type="number"
-                    step="0.01"
-                    min="0"
-                    value={b.lastReading || ''}
-                    onChange={(e) => updateBilling(i, { lastReading: parseFloat(e.target.value) || 0 })}
-                  />
-                </div>
-                <div className="form-group" style={{ marginBottom: 0 }}>
-                  <label>今月度數</label>
-                  <input
-                    type="number"
-                    step="0.01"
-                    min="0"
-                    value={b.thisReading || ''}
-                    onChange={(e) => updateBilling(i, { thisReading: parseFloat(e.target.value) || 0 })}
-                  />
-                </div>
-              </>
-            ) : (
-              <div className="form-group" style={{ marginBottom: 0, gridColumn: 'span 2' }}>
-                <label>數量</label>
-                <input
-                  type="number"
-                  step="0.01"
-                  min="0"
-                  value={b.qty || ''}
-                  onChange={(e) => updateBilling(i, { qty: parseFloat(e.target.value) || 0 })}
-                />
-              </div>
-            )}
-            <div className="form-group" style={{ marginBottom: 0 }}>
-              <label>單價</label>
-              <input
-                type="number"
-                step="0.01"
-                value={b.unitRate || ''}
-                onChange={(e) => updateBilling(i, { unitRate: parseFloat(e.target.value) || 0 })}
-              />
-            </div>
-            <div className="form-group" style={{ marginBottom: 0 }}>
-              <label>日期</label>
-              <input
-                type="date"
-                value={b.issueDate}
-                onChange={(e) => updateBilling(i, { issueDate: e.target.value })}
-              />
-            </div>
-            <button
-              type="button"
-              className="btn btn-secondary"
-              onClick={() => setBillings((rows) => rows.filter((row) => row.key !== b.key))}
-            >
-              移除
-            </button>
-            {b.mode === 'reading' && (
-              <span style={{ gridColumn: '3 / 5', marginTop: '-0.15rem', marginBottom: '0.35rem', fontSize: '0.75rem', color: usage < 0 ? 'var(--error)' : 'var(--muted)' }}>
-                {usage < 0 ? '今月度數不可小於上月度數' : `用量 ${usage}`}
-              </span>
-            )}
+      {billings.map((b, i) => (
+        <div key={i} style={{ display: 'grid', gridTemplateColumns: 'repeat(6, 1fr)', gap: '0.5rem', alignItems: 'end', marginBottom: '0.5rem' }}>
+          <div className="form-group" style={{ marginBottom: 0 }}>
+            <label>項目</label>
+            <input
+              value={b.title}
+              onChange={(e) => {
+                const next = [...billings];
+                next[i].title = e.target.value;
+                setBillings(next);
+              }}
+            />
           </div>
-        );
-      })}
-      <button
-        type="button"
-        className="btn btn-secondary"
-        style={{ marginBottom: '0.5rem' }}
-        onClick={() =>
-          setBillings((rows) => [
-            ...rows,
-            toBillingRow({ title: '', qty: 0, unitRate: 0, lastReading: 0, thisReading: 0, issueDate: '' }, 'qty'),
-          ])
-        }
-      >
-        新增項目
-      </button>
+          <div className="form-group" style={{ marginBottom: 0 }}>
+            <label>上月度數</label>
+            <input
+              type="number"
+              step="0.01"
+              value={b.lastReading || ''}
+              onChange={(e) => {
+                const next = [...billings];
+                next[i].lastReading = parseFloat(e.target.value) || 0;
+                setBillings(next);
+              }}
+            />
+          </div>
+          <div className="form-group" style={{ marginBottom: 0 }}>
+            <label>今月度數</label>
+            <input
+              type="number"
+              step="0.01"
+              value={b.thisReading || ''}
+              onChange={(e) => {
+                const next = [...billings];
+                next[i].thisReading = parseFloat(e.target.value) || 0;
+                setBillings(next);
+              }}
+            />
+          </div>
+          <div className="form-group" style={{ marginBottom: 0 }}>
+            <label>單價</label>
+            <input
+              type="number"
+              step="0.01"
+              value={b.unitRate || ''}
+              onChange={(e) => {
+                const next = [...billings];
+                next[i].unitRate = parseFloat(e.target.value) || 0;
+                setBillings(next);
+              }}
+            />
+          </div>
+          <div className="form-group" style={{ marginBottom: 0 }}>
+            <label>日期</label>
+            <input
+              type="date"
+              value={b.issueDate}
+              onChange={(e) => {
+                const next = [...billings];
+                next[i].issueDate = e.target.value;
+                setBillings(next);
+              }}
+            />
+          </div>
+        </div>
+      ))}
 
-      <h3 style={{ margin: '1rem 0 0.5rem' }}>上次繳款</h3>
-      <label style={{ display: 'inline-flex', alignItems: 'center', gap: '0.4rem', marginBottom: '0.75rem', fontSize: '0.875rem' }}>
-        <input
-          type="checkbox"
-          checked={includeRenting}
-          onChange={(e) => setIncludeRenting(e.target.checked)}
-          style={{ width: 'auto' }}
-        />
-        選填
-      </label>
-      {includeRenting && (
+      <h3 style={{ margin: '1rem 0 0.5rem' }}>上次繳款（選填）</h3>
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: '1rem' }}>
         <div className="form-group">
           <label>繳款日期</label>
@@ -393,11 +367,24 @@ export function CreateStatementForm({
           />
         </div>
       </div>
-      )}
 
-      <button type="submit" className="btn btn-primary" style={{ marginTop: '1rem' }}>
-        {editing ? '儲存' : '新增租單'}
-      </button>
+      <div style={{ display: 'flex', gap: '0.5rem', marginTop: '1rem', flexWrap: 'wrap' }}>
+        <button
+          type="submit"
+          className="btn btn-primary"
+          disabled={!roomId || roomLeases.length === 0}
+        >
+          {initialDuplicateData ? '儲存' : '新增租單'}
+        </button>
+        <button
+          type="submit"
+          className="btn btn-secondary"
+          data-action="save-and-print"
+          disabled={!roomId || roomLeases.length === 0}
+        >
+          儲存並列印租單
+        </button>
+      </div>
     </form>
   );
 }

@@ -2,8 +2,60 @@
 
 import { prisma } from '@/lib/db';
 import { requireAuth } from '@/lib/auth';
-import { canAccessRoom } from '@/lib/access';
+import { accessiblePropertyIds, canAccessProperty, canAccessRoom } from '@/lib/access';
 import { ACTIVE_TENANT_ERROR, createActiveTenant } from '@/lib/tenant';
+
+export async function getTenantsForUser(propertyId?: string) {
+  const session = await requireAuth();
+  const propertyIds = await accessiblePropertyIds(session);
+  if (propertyId && !(await canAccessProperty(propertyId, session))) return [];
+
+  return prisma.tenant.findMany({
+    where: {
+      room: {
+        ...(propertyId
+          ? { propertyId }
+          : propertyIds === null
+            ? {}
+            : { propertyId: { in: propertyIds } }),
+      },
+    },
+    include: {
+      room: {
+        include: {
+          property: { select: { id: true, name: true, addressChinese: true } },
+        },
+      },
+    },
+    orderBy: { nameChinese: 'asc' },
+  });
+}
+
+/** Tenants assignable to a room in the given property (includes tenants on other rooms in same property). */
+export async function getTenantsForRoomReassign(propertyId: string) {
+  const session = await requireAuth();
+  if (!(await canAccessProperty(propertyId, session))) return [];
+
+  const propertyIds = await accessiblePropertyIds(session);
+  const roomFilter =
+    session.role === 'ADMIN'
+      ? { propertyId }
+      : propertyIds && propertyIds.includes(propertyId)
+        ? { propertyId }
+        : { propertyId: 'impossible' };
+
+  return prisma.tenant.findMany({
+    where: { room: roomFilter },
+    include: {
+      room: {
+        include: {
+          property: { select: { id: true, name: true, addressChinese: true } },
+        },
+      },
+    },
+    orderBy: { nameChinese: 'asc' },
+  });
+}
 
 export async function createTenant(formData: FormData) {
   const session = await requireAuth();

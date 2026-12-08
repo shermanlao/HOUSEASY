@@ -11,13 +11,17 @@ model User {
   id            String   @id @default(cuid())
   email         String   @unique
   name          String
+  nameChinese   String?
+  nameEnglish   String?
   passwordHash  String
   role          String   @default("OWNER")
+  contact       String?
   signaturePng  Bytes?
   createdAt     DateTime @default(now())
   updatedAt     DateTime @updatedAt
 
   propertyOwners PropertyOwner[]
+  payments       Payment[]
 }
 
 model PropertyOwner {
@@ -31,12 +35,13 @@ model PropertyOwner {
 }
 
 model Property {
-  id             String   @id @default(cuid())
-  name           String   @default("")
+  id             String    @id @default(cuid())
+  name           String    @default("")
   addressChinese String
   addressEnglish String
-  createdAt      DateTime @default(now())
-  updatedAt      DateTime @updatedAt
+  archivedAt     DateTime?
+  createdAt      DateTime  @default(now())
+  updatedAt      DateTime  @updatedAt
 
   owners PropertyOwner[]
   rooms  Room[]
@@ -52,35 +57,47 @@ model Room {
 
   property   Property    @relation(fields: [propertyId], references: [id], onDelete: Cascade)
   tenants    Tenant[]
+  leases     Lease[]
   statements Statement[]
 }
 
 model Tenant {
-  id             String  @id @default(cuid())
+  id             String    @id @default(cuid())
   nameChinese    String
   nameEnglish    String
   phone          String
   passportOrHkid String?
-  isActive       Boolean @default(true)
+  isWholeUnit    Boolean   @default(false)
+  isActive       Boolean   @default(true)
+  startDate      DateTime?
+  monthlyRent    Float?
   roomId         String
+  createdAt      DateTime  @default(now())
+  updatedAt      DateTime  @updatedAt
 
   room       Room        @relation(fields: [roomId], references: [id], onDelete: Cascade)
+  leases     Lease[]
   statements Statement[]
 
   // At most one active tenant per room: partial unique index Tenant_one_active_per_room.
 }
 
 model Statement {
-  id          String   @id @default(cuid())
+  id          String    @id @default(cuid())
+  documentNo  String?   @unique
   periodStart DateTime
   periodEnd   DateTime
+  paymentDate DateTime?
+  monthlyRent Float?
   roomId      String
   tenantId    String
-  createdAt   DateTime @default(now())
-  updatedAt   DateTime @updatedAt
+  leaseId     String?
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
 
   room     Room      @relation(fields: [roomId], references: [id], onDelete: Cascade)
   tenant   Tenant    @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  lease    Lease?    @relation(fields: [leaseId], references: [id], onDelete: SetNull)
   billings Billing[]
   rentings Renting[]
   receipts Receipt[]
@@ -113,10 +130,52 @@ model Renting {
 
 model Receipt {
   id             String   @id @default(cuid())
+  documentNo     String?  @unique
   paymentDate    DateTime
   amountReceived Float
   statementId    String
   createdAt      DateTime @default(now())
 
   statement Statement @relation(fields: [statementId], references: [id], onDelete: Cascade)
+}
+
+model Lease {
+  id              String    @id @default(cuid())
+  tenantId        String
+  roomId          String
+  issueDate       DateTime?
+  signDate        DateTime?
+  startDate       DateTime?
+  endDate         DateTime?
+  duration        String?
+  reading         Json?
+  equipment       Json?
+  landlord        Json?
+  tenant          Json?
+  rent            Float?
+  deposit         Float?
+  remarks         String?
+  schedule2       Json?
+  rentDueDay      Int?      @default(1)
+  stampDutyStatus String    @default("not_started")
+  cr109Status     String    @default("not_started")
+  createdAt       DateTime  @default(now())
+  updatedAt       DateTime  @updatedAt
+
+  tenantRef  Tenant      @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  room       Room        @relation(fields: [roomId], references: [id], onDelete: Cascade)
+  statements Statement[]
+}
+
+model Payment {
+  id                     String   @id @default(cuid())
+  userId                 String
+  bank                   String?
+  account                String?
+  beneficiaryNameChinese String?
+  beneficiaryNameEnglish String?
+  createdAt              DateTime @default(now())
+  updatedAt              DateTime @updatedAt
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
 }

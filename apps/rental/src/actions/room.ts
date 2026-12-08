@@ -36,7 +36,14 @@ export async function getRoom(id: string) {
         },
       },
       tenants: { orderBy: [{ isActive: 'desc' }, { nameChinese: 'asc' }] },
-      _count: { select: { statements: true } },
+      _count: { select: { statements: true, leases: true } },
+      statements: {
+        include: {
+          tenant: true,
+          lease: { select: { id: true, startDate: true, endDate: true, duration: true } },
+        },
+        orderBy: { periodStart: 'desc' },
+      },
     },
   });
   if (!room) return null;
