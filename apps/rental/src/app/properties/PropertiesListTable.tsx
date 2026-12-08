@@ -164,7 +164,7 @@ export function PropertiesListTable({
                                   <Sep />
                                   <Link href={`/rooms/${r.id}/edit`}>編輯</Link>
                                   <Sep />
-                                  <Link href={`/rooms/${r.id}`}>檢視租單</Link>
+                                  <Link href={`/rooms/${r.id}#statements`}>檢視租單</Link>
                                   {p.canEdit && (
                                     <>
                                       <Sep />

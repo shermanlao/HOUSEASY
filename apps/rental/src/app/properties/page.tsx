@@ -48,6 +48,7 @@ export default async function PropertiesPage() {
               }
             : null,
           statementCount: r._count.statements,
+          hasLease: r._count.leases > 0,
         };
       }),
     };
