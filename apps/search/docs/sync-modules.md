@@ -15,7 +15,8 @@
 - 來源：https://www.28hse.com
 - robots.txt：`Allow: /`
 - 同步售盤、租盤列表頁（`.item.property_item` 卡片解析）
-- **分頁抓取**：預設最多 `H28_MAX_LIST_PAGES`（100）頁 × 每頁約 15 筆 ≈ 1,500 筆/類型；28Hse 網站共有約 3.9 萬售盤，本專案不會一次抓全站（合規延遲與儲存考量）
+- **分頁抓取（全量）**：預設最多 `H28_MAX_LIST_PAGES`（100）頁 × 每頁約 15 筆 ≈ 1,500 筆/類型；28Hse 網站共有約 3.9 萬售盤，本專案不會一次抓全站（合規延遲與儲存考量）
+- **分頁抓取（增量）**：由較新列表頁開始，當某一頁上所有 `externalId` 皆已在 DB 時停止（不再掃完整個上限）；仍會 upsert 該頁已知樓盤的列表卡欄位（價錢等），但不重置 `fetchedAt`
 - 詳情頁：新樓盤必抓；已存在且 7 日內更新過的跳過（`H28_DETAIL_REFRESH_HOURS`）
 - 每筆樓盤會再抓取詳情頁，補齊：
   - 基本資料：屋苑、地區、面積、房/浴室、座向、樓層、樓齡、地址、呎價
@@ -34,7 +35,8 @@
 - 與 28Hse 同集團
 - 同步後與 28Hse 以屋苑與價格去重
 - Hostinger VPS IP 會被 Cloudflare 擋（403）；全量同步會略過 Squarefoot 並繼續 28Hse／中原
-- 執行：`npm run sync:squarefoot`
+- **增量**：仍抓現有列表 URL，只 upsert DB 中尚未存在的 Squarefoot `externalId`
+- 執行：`npm run sync:squarefoot`（全量）
 
 ### centanet-opendata.ts
 
@@ -55,20 +57,22 @@
 
 - 同步模組使用 `prisma.propertyListing.upsert()` 等寫入本地庫
 - 頁面請求**永不**直接 scrape 外部網站
-- 快取策略：`src/lib/sync-policy.ts`（預設 6 小時內不重複抓取）
+- 快取策略：`src/lib/sync-policy.ts`（預設 60 分鐘內不重複抓取）
+- 同步模式：`src/lib/sync-mode.ts` — `full`（腳本／管理員 API）vs `incremental`（cron／dev-if-stale）
 
 ## API
 
-- `POST /api/sync` — **強制**全量同步（忽略快取）
+- `POST /api/sync` — **強制全量**同步（`full` 模式，忽略快取間隔；仍會尊重 `H28_DETAIL_REFRESH_HOURS` 略過新鮮詳情）
 - `GET /api/listings` — 樓盤列表 API（讀本地 DB）
 - `GET /api/market-data` — 樓市統計 API（讀本地 DB）
 
 ## 自動排程
 
 - 透過 `src/instrumentation.ts` 在伺服器啟動時註冊
-- **`npm run dev`**：啟動時 `runAllSyncsIfStale()` — 有快取則跳過
-- 定時：`SYNC_CRON`（預設每 6 小時 `0 */6 * * *`），同樣僅在過期時抓取
+- **`npm run dev`**：啟動時 `runAllSyncsIfStale()` — 有快取則跳過；過期則 **incremental**
+- 定時：`SYNC_CRON`（預設每小時 `0 * * * *`）、`SYNC_CRON_TIMEZONE`（預設 `Asia/Hong_Kong`），僅在過期時 incremental 抓取
 - 實作：`src/lib/sync-scheduler.ts` + `src/lib/sync-policy.ts` + `node-cron`
+- **全量**：`npm run sync:all` 或管理員 `POST /api/sync`
 
 ## 同步進度輸出
 

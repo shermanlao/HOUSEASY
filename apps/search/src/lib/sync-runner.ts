@@ -4,6 +4,7 @@ import { syncCentanetOpenData } from "@/sync/centanet-opendata";
 import { syncH28Listings } from "@/sync/h28";
 import { syncSquarefootListings } from "@/sync/squarefoot";
 import { getSyncStatus, isSyncNeeded } from "@/lib/sync-policy";
+import type { SyncFetchMode } from "@/lib/sync-mode";
 
 export interface SyncResult {
   h28: number;
@@ -13,6 +14,7 @@ export interface SyncResult {
   skipped?: boolean;
   cacheReason?: string;
   source?: string;
+  syncMode?: SyncFetchMode;
   warnings?: string[];
 }
 
@@ -24,34 +26,40 @@ export function isSyncInProgress(): boolean {
   return isSyncing;
 }
 
-export async function runSourceSync(source: SyncSource = "all"): Promise<SyncResult> {
+export async function runSourceSync(
+  source: SyncSource = "all",
+  mode: SyncFetchMode = "full"
+): Promise<SyncResult> {
   if (isSyncing) {
     throw new Error("Sync already in progress");
   }
 
   isSyncing = true;
   const startedAt = Date.now();
+  const modeLabel = mode === "incremental" ? "incremental" : "full";
   try {
     if (source === "h28") {
-      logSync("all", "28Hse listings...");
-      const h28 = await syncH28Listings();
+      logSync("all", `28Hse listings (${modeLabel})...`);
+      const h28 = await syncH28Listings(mode);
       return {
         h28,
         squarefoot: 0,
         centanet: { transactions: 0, stocks: 0 },
         completedAt: new Date().toISOString(),
         source,
+        syncMode: mode,
       };
     }
     if (source === "squarefoot") {
-      logSync("all", "Squarefoot listings...");
-      const squarefoot = await syncSquarefootListings();
+      logSync("all", `Squarefoot listings (${modeLabel})...`);
+      const squarefoot = await syncSquarefootListings(mode);
       return {
         h28: 0,
         squarefoot,
         centanet: { transactions: 0, stocks: 0 },
         completedAt: new Date().toISOString(),
         source,
+        syncMode: mode,
       };
     }
     if (source === "centanet") {
@@ -66,14 +74,17 @@ export async function runSourceSync(source: SyncSource = "all"): Promise<SyncRes
       };
     }
 
-    logSync("all", "1/3 — 28Hse listings (list pages + detail enrichment)...");
-    const h28 = await syncH28Listings();
+    logSync(
+      "all",
+      `1/3 — 28Hse listings (${modeLabel}: list pages + detail for new/stale)...`
+    );
+    const h28 = await syncH28Listings(mode);
 
     logSync("all", `2/3 — Squarefoot listings (28Hse done: ${h28})...`);
     const warnings: string[] = [];
     let squarefoot = 0;
     try {
-      squarefoot = await syncSquarefootListings();
+      squarefoot = await syncSquarefootListings(mode);
     } catch (error) {
       const message = error instanceof Error ? error.message : "Squarefoot sync failed";
       logSync("all", `Squarefoot skipped — ${message}`);
@@ -91,6 +102,7 @@ export async function runSourceSync(source: SyncSource = "all"): Promise<SyncRes
       centanet,
       completedAt: new Date().toISOString(),
       source: "all",
+      syncMode: mode,
       ...(warnings.length ? { warnings } : {}),
     };
   } finally {
@@ -124,8 +136,10 @@ export async function runAllSyncsIfStale(): Promise<SyncResult> {
     };
   }
 
-  console.log(`[sync] Local cache stale — fetching external sources (${status.reason})`);
-  return runAllSyncs();
+  console.log(
+    `[sync] Local cache stale — incremental fetch (${status.reason})`
+  );
+  return runSourceSync("all", "incremental");
 }
 
 /** Quick check: app serves data from DB only. */

@@ -24,6 +24,7 @@ import {
   logSyncEvery,
   withSlowStepHeartbeat,
 } from "@/lib/sync-progress";
+import { isIncrementalSyncMode, type SyncFetchMode } from "@/lib/sync-mode";
 import { fetchWithCompliance } from "./base";
 
 export interface ScrapedTransaction {
@@ -94,18 +95,35 @@ function buildH28ListPageUrl(basePath: string, page: number): string {
   return page === 1 ? base : `${base}/page-${page}`;
 }
 
+async function loadKnownExternalIds(sourceId: string): Promise<Set<string>> {
+  const rows = await prisma.propertyListing.findMany({
+    where: { sourceId },
+    select: { externalId: true },
+  });
+  return new Set(rows.map((row) => row.externalId));
+}
+
 async function fetchAllH28ListingsForType(
   type: "sale" | "rent",
-  basePath: string
+  basePath: string,
+  options: {
+    mode: SyncFetchMode;
+    knownExternalIds?: Set<string>;
+  }
 ): Promise<{ listings: ScrapedListing[]; pagesFetched: number }> {
   const maxPages = getH28MaxListPages();
   const baseUrl = `https://www.28hse.com/${basePath}`;
   const listings: ScrapedListing[] = [];
   const seen = new Set<string>();
   let pagesFetched = 0;
+  const incremental = isIncrementalSyncMode(options.mode);
+  const known = options.knownExternalIds;
 
   const typeLabel = type === "sale" ? "售" : "租";
-  logSync("h28", `${typeLabel} — fetching list pages (max ${maxPages})...`);
+  logSync(
+    "h28",
+    `${typeLabel} — fetching list pages (max ${maxPages}, ${options.mode})...`
+  );
 
   for (let page = 1; page <= maxPages; page++) {
     const url = buildH28ListPageUrl(basePath, page);
@@ -120,20 +138,34 @@ async function fetchAllH28ListingsForType(
     }
 
     let newOnPage = 0;
+    let newToDbOnPage = 0;
     for (const listing of pageListings) {
+      if (incremental && known && !known.has(listing.externalId)) {
+        newToDbOnPage++;
+      }
       if (seen.has(listing.externalId)) continue;
       seen.add(listing.externalId);
       listings.push(listing);
       newOnPage++;
     }
 
+    const newToDbLabel =
+      incremental && known ? `, ${newToDbOnPage} not in DB` : "";
     logSync(
       "h28",
-      `${typeLabel} list page ${page}/${maxPages} — ${listings.length} total (+${newOnPage} new)`
+      `${typeLabel} list page ${page}/${maxPages} — ${listings.length} total (+${newOnPage} new${newToDbLabel})`
     );
 
-    // Stop when a page repeats IDs only or has very few cards (last page)
-    if (newOnPage === 0 || pageListings.length < 5) {
+    if (incremental && known && newToDbOnPage === 0) {
+      logSync(
+        "h28",
+        `${typeLabel} — incremental stop at page ${page} (no new external IDs)`
+      );
+      break;
+    }
+
+    // Full sync: stop when a page repeats IDs only or has very few cards (last page)
+    if (!incremental && (newOnPage === 0 || pageListings.length < 5)) {
       logSync("h28", `${typeLabel} — reached last list page at page ${page}`);
       break;
     }
@@ -745,7 +777,11 @@ function mergeListing(
   return applyTextFallback(merged);
 }
 
-function listingToDbData(listing: ScrapedListing, now: Date) {
+function listingToDbData(
+  listing: ScrapedListing,
+  now: Date,
+  options?: { preserveFetchedAt?: Date | null }
+) {
   return {
     externalId: listing.externalId,
     type: listing.type,
@@ -778,7 +814,7 @@ function listingToDbData(listing: ScrapedListing, now: Date) {
     detailUrl: listing.detailUrl,
     description: listing.description,
     updatedAt: now,
-    fetchedAt: now,
+    fetchedAt: options?.preserveFetchedAt ?? now,
   };
 }
 
@@ -810,7 +846,9 @@ async function upsertEstateTransactions(
   }
 }
 
-export async function syncH28Listings(): Promise<number> {
+export async function syncH28Listings(
+  mode: SyncFetchMode = "full"
+): Promise<number> {
   const sourceId = "28hse";
   const startedAt = new Date();
   const progressEveryBase = getSyncProgressEvery("H28_SYNC_PROGRESS_EVERY", 25);
@@ -822,10 +860,19 @@ export async function syncH28Listings(): Promise<number> {
 
   try {
     const allListings: ScrapedListing[] = [];
+    const knownExternalIds = isIncrementalSyncMode(mode)
+      ? await loadKnownExternalIds(sourceId)
+      : undefined;
 
-    logSync("h28", "Phase 1/2 — collecting listing IDs from list pages...");
+    logSync(
+      "h28",
+      `Phase 1/2 — collecting listing IDs from list pages (${mode})...`
+    );
     for (const source of H28_LIST_SOURCES) {
-      const result = await fetchAllH28ListingsForType(source.type, source.path);
+      const result = await fetchAllH28ListingsForType(source.type, source.path, {
+        mode,
+        knownExternalIds,
+      });
       allListings.push(...result.listings);
       pagesFetched += result.pagesFetched;
     }
@@ -886,7 +933,9 @@ export async function syncH28Listings(): Promise<number> {
         }
       }
 
-      const data = listingToDbData(enriched, now);
+      const preserveFetchedAt =
+        existing && !refreshDetail ? existing.fetchedAt : undefined;
+      const data = listingToDbData(enriched, now, { preserveFetchedAt });
 
       await prisma.propertyListing.upsert({
         where: {
@@ -923,7 +972,7 @@ export async function syncH28Listings(): Promise<number> {
         sourceId,
         status: "success",
         message:
-          `Synced ${total} listings from ${pagesFetched} list pages ` +
+          `Synced ${total} listings (${mode}) from ${pagesFetched} list pages ` +
           `(${listCount} discovered, ${detailFetches} detail fetches)`,
         itemCount: total,
         startedAt,
@@ -934,7 +983,7 @@ export async function syncH28Listings(): Promise<number> {
     logSync(
       "h28",
       `Done — ${total} upserted in ${formatElapsed(Date.now() - startedAt.getTime())} ` +
-        `(${listCount} from ${pagesFetched} pages, ${detailFetches} detail fetches, ` +
+        `(${mode}, ${listCount} from ${pagesFetched} pages, ${detailFetches} detail fetches, ` +
         `${detailSkipped} cache hits, max pages: ${getH28MaxListPages()})`
     );
 
