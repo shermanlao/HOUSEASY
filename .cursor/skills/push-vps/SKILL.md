@@ -10,7 +10,7 @@ Deploy RentalEasy only. Do not change levolight.com or restart `houseasy-search`
 
 ## Git
 
-Work in this repo. UNC ownership requires `git -c safe.directory=*` on every git command. Do not change git config. Do not force-push. Do not skip hooks.
+Work in this monorepo (`apps/rental` is the RentalEasy app; VPS deploy path is still `/var/www/houseasy-app`). UNC ownership requires `git -c safe.directory=*` on every git command. Do not change git config. Do not force-push. Do not skip hooks.
 
 1. `git status`, `git diff`, and `git log -8 --oneline`.
 2. Commit the pending work that belongs in this deploy. Leave out secrets (`.env`, credentials). One commit per concern when the diff mixes unrelated features.

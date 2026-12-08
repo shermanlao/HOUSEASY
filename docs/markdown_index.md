@@ -1,15 +1,11 @@
-# Houseasy / RentalEasy — Markdown index
+# HOUSEASY monorepo — Markdown index
 
 | Doc | Description |
 |-----|-------------|
-| [README.md](../README.md) | Project overview, local run, deployment pointers |
-| [LOCAL-SETUP.md](LOCAL-SETUP.md) | UNC / network-drive local install notes |
-| [DEPLOY-POSTGRESQL.md](DEPLOY-POSTGRESQL.md) | Switching Prisma to PostgreSQL (schema notes) |
-| [DEPLOY-VPS-HOSTINGER.md](DEPLOY-VPS-HOSTINGER.md) | Hostinger VPS: PropertySearching at `/` + RentalEasy at `/rental` (Nginx + PM2) |
-| [ADMIN-USERS.md](ADMIN-USERS.md) | Admin user list, edit dialog, signature, and delete (`/rental/admin/users`) |
-| [PROPERTIES.md](PROPERTIES.md) | Property list; admin sees which owner each property belongs to |
-| [ROOMS.md](ROOMS.md) | Rooms under a property; tenants and statements belong to a room |
-| [RECORD-EDIT.md](RECORD-EDIT.md) | Edit pages for property, room, tenant, statement, receipt, and users |
-| [SEARCH-ADMIN.md](SEARCH-ADMIN.md) | Admin property-search control panel (`/rental/admin/search`) |
-| [DEPLOY-PANEL.md](DEPLOY-PANEL.md) | Admin git versions and Put up for RentalEasy (`/rental/admin/deploy`) |
-| [PRINT.md](PRINT.md) | Statement and receipt print page, including Download PDF |
+| [README.md](../README.md) | Monorepo overview, live Nginx/PM2 map, local build |
+| [DEPLOY-VPS-HOSTINGER.md](DEPLOY-VPS-HOSTINGER.md) | Hostinger VPS: dual app, env, deploy, verify |
+| [nginx-houseasy.io.example.conf](nginx-houseasy.io.example.conf) | Nginx `location /rental` before `/` |
+| [apps/search/README.md](../apps/search/README.md) | PropertySearching app |
+| [apps/search/markdown_index.md](../apps/search/markdown_index.md) | Search app doc index |
+| [apps/rental/README.md](../apps/rental/README.md) | RentalEasy app |
+| [apps/rental/docs/markdown_index.md](../apps/rental/docs/markdown_index.md) | Rental app doc index |

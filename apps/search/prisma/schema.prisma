@@ -1,0 +1,114 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "sqlite"
+  url      = env("DATABASE_URL")
+}
+
+model DataSource {
+  id              String    @id
+  nameZh          String    @map("name_zh")
+  nameEn          String    @map("name_en")
+  url             String
+  attributionText String    @map("attribution_text")
+  lastSyncAt      DateTime? @map("last_sync_at")
+
+  listings     PropertyListing[]
+  transactions MarketTransaction[]
+  estateStocks EstateStock[]
+
+  @@map("data_sources")
+}
+
+model PropertyListing {
+  id                   String    @id @default(cuid())
+  externalId           String    @map("external_id")
+  sourceId             String    @map("source_id")
+  type                 String
+  title                String
+  price                Int?
+  priceDisplay         String    @map("price_display")
+  district             String
+  estate               String
+  grossArea            Int?      @map("gross_area")
+  saleableArea         Int?      @map("saleable_area")
+  rooms                Int?
+  bathrooms            Int?
+  orientation          String?
+  floorLevel           String?   @map("floor_level")
+  estateAge            Int?      @map("estate_age")
+  address              String?
+  latitude             Float?
+  longitude            Float?
+  pricePerSaleableSqft Int?      @map("price_per_saleable_sqft")
+  pricePerGrossSqft    Int?      @map("price_per_gross_sqft")
+  postedAt             DateTime? @map("posted_at")
+  sourceUpdatedAt      DateTime? @map("source_updated_at")
+  viewCount            Int?      @map("view_count")
+  tags                 String    @default("[]")
+  metadata             String    @default("{}")
+  imageUrls            String    @map("image_urls")
+  detailUrl            String    @map("detail_url")
+  description          String?
+  updatedAt            DateTime  @map("updated_at")
+  fetchedAt            DateTime  @map("fetched_at")
+
+  source DataSource @relation(fields: [sourceId], references: [id])
+
+  @@unique([sourceId, externalId])
+  @@index([type])
+  @@index([district])
+  @@index([estate])
+  @@index([price])
+  @@map("property_listings")
+}
+
+model MarketTransaction {
+  id              String   @id @default(cuid())
+  sourceId        String   @map("source_id")
+  estate          String
+  district        String
+  transactionDate DateTime @map("transaction_date")
+  price           Int
+  saleableArea    Int?     @map("saleable_area")
+  pricePerSqft    Int?     @map("price_per_sqft")
+  fetchedAt       DateTime @map("fetched_at")
+
+  source DataSource @relation(fields: [sourceId], references: [id])
+
+  @@index([district])
+  @@index([estate])
+  @@index([transactionDate])
+  @@map("market_transactions")
+}
+
+model EstateStock {
+  id           String   @id @default(cuid())
+  sourceId     String   @map("source_id")
+  estate       String
+  district     String
+  totalUnits   Int      @map("total_units")
+  turnoverRate Float?   @map("turnover_rate")
+  fetchedAt    DateTime @map("fetched_at")
+
+  source DataSource @relation(fields: [sourceId], references: [id])
+
+  @@unique([sourceId, estate, district])
+  @@index([district])
+  @@map("estate_stocks")
+}
+
+model SyncLog {
+  id        String   @id @default(cuid())
+  sourceId  String   @map("source_id")
+  status    String
+  message   String?
+  itemCount Int      @default(0) @map("item_count")
+  startedAt DateTime @map("started_at")
+  endedAt   DateTime? @map("ended_at")
+
+  @@index([sourceId])
+  @@map("sync_logs")
+}

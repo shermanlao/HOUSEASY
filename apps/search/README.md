@@ -1,0 +1,89 @@
+# Property Searching
+
+香港物業買賣/租賃整合網站，僅使用合規開放資料來源。
+
+## 資料來源
+
+| 來源 | 用途 | 標註 |
+|------|------|------|
+| 28Hse | 樓盤列表 | 資料來源：28Hse |
+| Squarefoot | 樓盤列表 | 資料來源：Squarefoot |
+| 中原地產 Open Data | 成交、庫存統計 | 資料來源：政府統計處及中原地圖 |
+
+## 快速開始
+
+```bash
+npm install
+npm run db:generate
+npm run db:push
+npm run db:seed
+npm run dev
+```
+
+瀏覽本地資料庫（Prisma Studio）：
+
+```bash
+npm run db:studio    # http://localhost:5555
+npm run db:status    # 終端機顯示各表筆數
+```
+
+開啟 http://localhost:3000
+
+## 同步資料
+
+手動強制從外部來源抓取並**寫入本地 SQLite**：
+
+```bash
+npm run sync:h28
+npm run sync:squarefoot
+npm run sync:centanet
+npm run sync:all
+```
+
+或管理員在 `/rental/admin/search` 觸發同步。`POST /api/sync` 與 `GET /api/admin/status` 需帶 `Authorization: Bearer <SEARCH_ADMIN_TOKEN>`；body 可為 `{ "source": "all" | "h28" | "squarefoot" | "centanet" }`。
+
+網站所有頁面（搵樓、詳情、首頁）**只讀本地資料庫**，不會在每次瀏覽時請求 28Hse。
+
+## 自動同步與本地快取
+
+外部資料抓取後經 Prisma **upsert 存入 SQLite**（`PropertyListing`、`MarketTransaction` 等）。之後在快取有效期內，伺服器直接讀 DB，不再請求外部網站。
+
+- **`npm run dev`**：啟動時檢查本地快取；僅在資料庫為空或已過期時才背景抓取
+- **定時排程**：預設每 **6 小時**檢查一次（僅在過期時抓取）
+
+| 環境變數 | 預設 | 說明 |
+|----------|------|------|
+| `SYNC_MIN_INTERVAL_MINUTES` | `360` | 快取有效期（分鐘）；未過期則跳過抓取 |
+| `SYNC_CRON` | `0 */6 * * *` | 背景排程 cron 表達式 |
+| `SYNC_ON_DEV_START` | `true` | 設 `false` 關閉 dev 啟動檢查 |
+| `SYNC_FORCE_ON_DEV_START` | `false` | 設 `true` 強制 dev 啟動時全量抓取 |
+| `SYNC_SCHEDULER_ENABLED` | `true` | 設 `false` 關閉定時排程 |
+| `SEARCH_ADMIN_TOKEN` | （必填才開放同步 API） | 與 RentalEasy 共用，保護狀態／同步 API |
+| `JWT_SECRET` | （與租務相同） | 租務登入 cookie。已登入時頁首顯示用戶姓名；管理員另顯示「搜尋管理」 |
+
+日誌範例：
+
+```text
+[sync] Using cached database (97 listings) — fresh — last sync 45 min ago
+[sync-scheduler] Dev startup: skipped — fresh — last sync 45 min ago
+```
+
+強制重新抓取：執行 `npm run sync:all`，或由管理員在租務「搜尋管理」觸發。
+
+## 技術棧
+
+- Next.js 15 (App Router)
+- Prisma + SQLite
+- Tailwind CSS
+- Cheerio（28Hse / Squarefoot 同步）
+
+## 文件
+
+見 [markdown_index.md](./markdown_index.md)
+
+## 部署（houseasy.io）
+
+此專案作為 **http://houseasy.io/** 公開站（PM2 `houseasy-search`，port 3001）。  
+租務系統在 **/rental**（RentalEasy）。詳見 RentalEasy 的 `docs/DEPLOY-VPS-HOSTINGER.md`。
+
+頂部「登入」連到 `/rental/login`。
