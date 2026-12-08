@@ -2,7 +2,7 @@ import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import { getSession } from '@/lib/auth';
 import { getReceipt } from '@/actions/receipt';
-import { AddReceiptForm } from '@/app/tenancy/[id]/receipts/AddReceiptForm';
+import { EditReceiptForm } from './EditReceiptForm';
 import { PageShell } from '@/components/PageShell';
 import { toInputDate } from '@/lib/dates';
 
@@ -16,7 +16,7 @@ export default async function EditReceiptPage({
   const receipt = await getReceipt(id);
   if (!receipt) notFound();
 
-  const statementHref = `/tenancy/${receipt.statementId}/receipts`;
+  const statementHref = `/statements/${receipt.statementId}/receipts`;
 
   return (
     <PageShell role={session?.role} propertyId={receipt.statement.room.propertyId}>
@@ -31,13 +31,10 @@ export default async function EditReceiptPage({
       </p>
 
       <div className="card" style={{ marginTop: '1.5rem' }}>
-        <AddReceiptForm
-          statementId={receipt.statementId}
-          receipt={{
-            id: receipt.id,
-            paymentDate: toInputDate(receipt.paymentDate),
-            amountReceived: Number(receipt.amountReceived),
-          }}
+        <EditReceiptForm
+          receiptId={receipt.id}
+          paymentDate={toInputDate(receipt.paymentDate)}
+          amountReceived={Number(receipt.amountReceived)}
         />
       </div>
     </PageShell>

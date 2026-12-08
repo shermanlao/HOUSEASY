@@ -7,7 +7,7 @@ Git monorepo for the live [houseasy.io](https://houseasy.io) stack: a public pro
 | Phase | User experience | App | Package |
 |-------|-----------------|-----|---------|
 | **Before login** | Browse listings, market data, property details at `/` | PropertySearching | `apps/search` (`property-searching`) |
-| **After login** | RentalEasy UX under `/rental` (tenancy, receipts, admin) | RentalEasy | `apps/rental` (`rentaleasy`, `basePath: /rental`) |
+| **After login** | RentalEasy UX under `/rental` (leases, statements, receipts, admin) | RentalEasy | `apps/rental` (`rentaleasy`, `basePath: /rental`) |
 
 The rental app’s nav **首頁** links to `https://houseasy.io/` (search), not `/rental`.
 

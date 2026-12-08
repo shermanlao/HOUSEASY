@@ -1,24 +1,23 @@
-import Link from 'next/link';
+import { Link } from '@/components/NavLink';
 import { LogoutButton } from '@/components/LogoutButton';
 
 export function AppNav({
   role,
-  propertyId,
 }: {
   role?: string;
-  propertyId?: string;
 }) {
-  const roomsHref = propertyId ? `/properties/${propertyId}/rooms` : '/rooms';
-  const statementsHref = propertyId ? `/properties/${propertyId}/statements` : '/tenancy';
-
   return (
     <nav className="nav">
-      <a href="/">首頁</a>
-      <Link href="/properties">物業管理</Link>
-      <Link href={roomsHref}>房間管理</Link>
-      <Link href={statementsHref}>租單管理</Link>
-      {role === 'ADMIN' && <Link href="/admin/users">用戶管理</Link>}
-      {role === 'OWNER' && <Link href="/account">用戶管理</Link>}
+      <Link href="/">首頁</Link>
+      <Link href="/properties">物業</Link>
+      <Link href="/tenants">租客</Link>
+      <Link href="/leases">租約</Link>
+      <Link href="/statements">租單</Link>
+      {role === 'ADMIN' ? (
+        <Link href="/admin/users">用戶</Link>
+      ) : (
+        <Link href="/account">用戶</Link>
+      )}
       {role === 'ADMIN' && <Link href="/admin/deploy">版本管理</Link>}
       {role === 'ADMIN' && <Link href="/admin/search">搜尋管理</Link>}
       <LogoutButton />
