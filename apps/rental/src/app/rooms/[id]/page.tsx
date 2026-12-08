@@ -137,7 +137,7 @@ export default async function RoomDetailPage({
         )}
       </div>
 
-      <div className="card" style={{ marginTop: '1.5rem' }}>
+      <div className="card" style={{ marginTop: '1.5rem' }} id="statements">
         <h2 style={{ margin: '0 0 1rem 0', fontSize: '1.25rem' }}>租單</h2>
         {room.statements.length === 0 ? (
           <p style={{ color: 'var(--muted)' }}>尚無租單</p>
