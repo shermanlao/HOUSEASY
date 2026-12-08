@@ -3,6 +3,7 @@ import { redirect } from 'next/navigation';
 import { getSession } from '@/lib/auth';
 import { getPropertiesForUser } from '@/actions/property';
 import { PageShell } from '@/components/PageShell';
+import { PropertiesListTable, type PropertyListRow } from './PropertiesListTable';
 
 export default async function PropertiesPage() {
   const session = await getSession();
@@ -10,6 +11,47 @@ export default async function PropertiesPage() {
     redirect('/login');
   }
   const properties = await getPropertiesForUser();
+
+  const rows: PropertyListRow[] = properties.map((p) => {
+    const canEdit =
+      session.role === 'ADMIN' || p.owners.some((o) => o.userId === session.id);
+    const tenantCount = p.rooms.reduce(
+      (n, r) => n + r.tenants.filter((t) => t.isActive).length,
+      0
+    );
+    const statementCount = p.rooms.reduce((n, r) => n + r._count.statements, 0);
+    return {
+      id: p.id,
+      displayName: p.name || p.addressChinese || '-',
+      ownerNames:
+        p.owners
+          .map((o) => o.user.name)
+          .filter(Boolean)
+          .join(', ') || '—',
+      addressChinese: p.addressChinese,
+      addressEnglish: p.addressEnglish,
+      roomCount: p._count.rooms,
+      tenantCount,
+      statementCount,
+      canEdit,
+      rooms: p.rooms.map((r) => {
+        const active = r.tenants.find((t) => t.isActive);
+        return {
+          id: r.id,
+          name: r.name,
+          monthlyRent: r.monthlyRent,
+          activeTenant: active
+            ? {
+                id: active.id,
+                nameChinese: active.nameChinese,
+                nameEnglish: active.nameEnglish,
+              }
+            : null,
+          statementCount: r._count.statements,
+        };
+      }),
+    };
+  });
 
   return (
     <PageShell role={session.role}>
@@ -24,44 +66,7 @@ export default async function PropertiesPage() {
         {properties.length === 0 ? (
           <p style={{ color: 'var(--muted)' }}>尚無物業，請先新增。</p>
         ) : (
-          <table className="table">
-            <thead>
-              <tr>
-                <th>物業名稱</th>
-                {session.role === 'ADMIN' && <th>業主</th>}
-                <th>地址（中文）</th>
-                <th>地址（英文）</th>
-                <th>房間數</th>
-                <th>租客數</th>
-                <th>租單數</th>
-                <th>操作</th>
-              </tr>
-            </thead>
-            <tbody>
-              {properties.map((p) => {
-                const tenantCount = p.rooms.reduce((n, r) => n + r.tenants.filter((t) => t.isActive).length, 0);
-                const statementCount = p.rooms.reduce((n, r) => n + r._count.statements, 0);
-                return (
-                  <tr key={p.id}>
-                    <td>{p.name || p.addressChinese || '-'}</td>
-                    {session.role === 'ADMIN' && (
-                      <td>{p.owners.map((o) => o.user.name).filter(Boolean).join(', ') || '—'}</td>
-                    )}
-                    <td>{p.addressChinese}</td>
-                    <td>{p.addressEnglish}</td>
-                    <td>{p._count.rooms}</td>
-                    <td>{tenantCount}</td>
-                    <td>{statementCount}</td>
-                    <td>
-                      <Link href={`/properties/${p.id}`}>檢視</Link>
-                      {' | '}
-                      <Link href={`/properties/${p.id}/edit`}>編輯</Link>
-                    </td>
-                  </tr>
-                );
-              })}
-            </tbody>
-          </table>
+          <PropertiesListTable properties={rows} showOwnerColumn={session.role === 'ADMIN'} />
         )}
       </div>
     </PageShell>

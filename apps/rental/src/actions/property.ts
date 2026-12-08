@@ -6,9 +6,10 @@ import { canAccessProperty } from '@/lib/access';
 
 const propertyListInclude = {
   owners: {
-    include: { user: { select: { name: true } } },
+    include: { user: { select: { id: true, name: true } } },
   },
   rooms: {
+    orderBy: { createdAt: 'asc' as const },
     include: {
       tenants: true,
       _count: { select: { statements: true } },
