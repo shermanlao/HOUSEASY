@@ -32,7 +32,7 @@ export function ListingFilters({ districtOptions }: ListingFiltersProps) {
 
   function applyFilters(next: ListingFilters) {
     const params = serializeListingSearchParams({ ...next, page: 1 });
-    router.push(`/listings?${params.toString()}`);
+    router.push(`/listings?${params.toString()}`, { scroll: false });
   }
 
   function update(patch: Partial<ListingFilters>) {
@@ -40,7 +40,7 @@ export function ListingFilters({ districtOptions }: ListingFiltersProps) {
   }
 
   function resetAll() {
-    router.push("/listings");
+    router.push("/listings", { scroll: false });
   }
 
   const activeItems = useMemo(
