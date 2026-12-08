@@ -6,6 +6,7 @@ import {
   buildListingWhere,
 } from "@/lib/listing-filter-query";
 import type { ListingFilters } from "@/lib/listing-filters-shared";
+import { clampListingPage } from "@/lib/listings-pagination";
 import {
   parseListingMetadata,
   parseListingTags,
@@ -47,29 +48,30 @@ export async function getDistinctDistricts(region?: string) {
 }
 
 export async function getListings(filters: ListingFilters = {}) {
-  const page = filters.page ?? 1;
+  const requestedPage = filters.page ?? 1;
   const pageSize = filters.pageSize ?? 12;
-  const skip = (page - 1) * pageSize;
   const where = buildListingWhere(filters);
   const orderBy = buildListingOrderBy(filters.sort);
 
-  const [items, total] = await Promise.all([
-    prisma.propertyListing.findMany({
-      where,
-      include: { source: true },
-      orderBy,
-      skip,
-      take: pageSize,
-    }),
-    prisma.propertyListing.count({ where }),
-  ]);
+  const total = await prisma.propertyListing.count({ where });
+  const totalPages = Math.max(1, Math.ceil(total / pageSize));
+  const page = clampListingPage(requestedPage, totalPages);
+  const skip = (page - 1) * pageSize;
+
+  const items = await prisma.propertyListing.findMany({
+    where,
+    include: { source: true },
+    orderBy,
+    skip,
+    take: pageSize,
+  });
 
   return {
     items: items.map(parseListingRecord),
     total,
     page,
     pageSize,
-    totalPages: Math.ceil(total / pageSize),
+    totalPages,
   };
 }
 

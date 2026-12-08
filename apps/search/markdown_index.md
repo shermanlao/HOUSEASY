@@ -37,6 +37,8 @@
 | 樓盤 metadata | `src/lib/listing-metadata.ts` | 代理、校網、屋苑、POI 結構 |
 | 詳情頁 | `src/app/listings/[id]/page.tsx` | 極簡分組詳情版面 |
 | 列表頁 | `src/app/listings/page.tsx` | 搵樓與篩選 |
+| 列表分頁 | `src/components/ListingsPagination.tsx` | `?page=` 分頁列（上一頁／下一頁／頁碼） |
+| 分頁頁碼計算 | `src/lib/listings-pagination.ts` | 省略號頁碼與超出範圍修正 |
 | 樓盤圖片廊 | `src/components/ListingImageGallery.tsx` | 詳情頁相片瀏覽 |
 | 詳情摘要 | `src/components/ListingSummary.tsx` | 標題、價格、標籤、圖片 |
 | 詳情規格 | `src/components/ListingSpecsPanel.tsx` | 面積、房數、按揭估算 |
