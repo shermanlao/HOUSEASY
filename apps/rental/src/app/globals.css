@@ -250,3 +250,171 @@ input, select, textarea {
 .property-rooms-expand-row > td {
   border-bottom: 1px solid var(--border);
 }
+
+.action-links {
+  display: inline-flex;
+  gap: 0.35rem;
+  align-items: center;
+  flex-wrap: wrap;
+}
+
+.action-sep {
+  color: var(--muted);
+}
+
+/* Properties list: cards on narrow viewports, table from 768px */
+.properties-list-desktop {
+  display: none;
+}
+
+.properties-list-mobile {
+  display: flex;
+  flex-direction: column;
+  gap: 1rem;
+}
+
+@media (min-width: 768px) {
+  .properties-list-desktop {
+    display: block;
+  }
+
+  .properties-list-mobile {
+    display: none;
+  }
+}
+
+.property-list-card {
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 1rem;
+  background: #fff;
+}
+
+.property-list-card-header {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.5rem;
+}
+
+.property-list-card-title {
+  margin: 0;
+  font-size: 1rem;
+  font-weight: 600;
+  line-height: 1.4;
+  flex: 1;
+  min-width: 0;
+  word-break: break-word;
+}
+
+.property-list-card-fields {
+  margin: 0.75rem 0 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  font-size: 0.875rem;
+}
+
+.property-list-card-field dt,
+.property-list-card-stats dt,
+.property-room-card-meta dt {
+  font-size: 0.75rem;
+  font-weight: 500;
+  color: var(--muted);
+  margin: 0 0 0.15rem;
+}
+
+.property-list-card-field dd,
+.property-list-card-stats dd,
+.property-room-card-meta dd {
+  margin: 0;
+  word-break: break-word;
+}
+
+.property-list-card-stats {
+  margin: 0.75rem 0 0;
+  padding-top: 0.75rem;
+  border-top: 1px solid var(--border);
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.75rem 1.25rem;
+  font-size: 0.875rem;
+}
+
+.property-list-card-actions {
+  margin-top: 0.75rem;
+  padding-top: 0.75rem;
+  border-top: 1px solid var(--border);
+  font-size: 0.875rem;
+}
+
+.property-rooms-expand-panel--cards {
+  margin: 1rem -1rem -1rem;
+  padding: 0.75rem 1rem 1rem;
+  border-top: 1px solid var(--border);
+  background: #f9fafb;
+  border-radius: 0 0 8px 8px;
+}
+
+.property-rooms-expand-title {
+  margin: 0 0 0.5rem;
+  font-size: 0.8125rem;
+  font-weight: 600;
+  color: var(--muted);
+}
+
+.property-rooms-manage-link {
+  margin: 0.75rem 0 0;
+  font-size: 0.875rem;
+}
+
+.property-room-card-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+}
+
+.property-room-card {
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  padding: 0.75rem;
+  background: #fff;
+}
+
+.property-room-card-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 0.75rem;
+  font-weight: 600;
+  font-size: 0.875rem;
+}
+
+.property-room-card-name {
+  flex: 1;
+  min-width: 0;
+  word-break: break-word;
+}
+
+.property-room-card-rent {
+  flex-shrink: 0;
+  font-weight: 500;
+  color: var(--foreground);
+}
+
+.property-room-card-meta {
+  margin: 0.5rem 0 0;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.75rem 1.25rem;
+  font-size: 0.8125rem;
+}
+
+.property-room-card-actions {
+  margin-top: 0.5rem;
+  padding-top: 0.5rem;
+  border-top: 1px solid var(--border);
+  font-size: 0.8125rem;
+}
