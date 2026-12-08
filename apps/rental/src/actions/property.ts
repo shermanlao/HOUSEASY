@@ -12,7 +12,7 @@ const propertyListInclude = {
     orderBy: { createdAt: 'asc' as const },
     include: {
       tenants: true,
-      _count: { select: { statements: true } },
+      _count: { select: { statements: true, leases: true } },
     },
   },
   _count: { select: { rooms: true } },

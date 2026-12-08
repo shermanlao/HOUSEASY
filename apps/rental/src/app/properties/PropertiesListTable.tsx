@@ -10,6 +10,7 @@ export type PropertyListRoom = {
   monthlyRent: number | null;
   activeTenant: { id: string; nameChinese: string; nameEnglish: string } | null;
   statementCount: number;
+  hasLease: boolean;
 };
 
 export type PropertyListRow = {
@@ -159,12 +160,22 @@ export function PropertiesListTable({
                               <td>{r.statementCount}</td>
                               <td>
                                 <ActionLinks>
-                                  <Link href={`/properties/${p.id}/rooms/${r.id}`}>檢視</Link>
+                                  <Link href={`/rooms/${r.id}`}>檢視</Link>
                                   <Sep />
-                                  <Link href={`/properties/${p.id}/rooms/${r.id}/edit`}>編輯</Link>
+                                  <Link href={`/rooms/${r.id}/edit`}>編輯</Link>
                                   <Sep />
-                                  <Link href={`/properties/${p.id}/statements?roomId=${r.id}`}>檢視租單</Link>
-                                  {p.canEdit && r.activeTenant && (
+                                  <Link href={`/rooms/${r.id}`}>檢視租單</Link>
+                                  {p.canEdit && (
+                                    <>
+                                      <Sep />
+                                      <Link
+                                        href={`/leases/new?propertyId=${p.id}&roomId=${r.id}`}
+                                      >
+                                        新增租約
+                                      </Link>
+                                    </>
+                                  )}
+                                  {p.canEdit && r.hasLease && (
                                     <>
                                       <Sep />
                                       <Link
