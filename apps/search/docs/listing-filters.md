@@ -77,7 +77,9 @@
 
 ## 已選條件標籤列
 
-搵樓頁篩選區**上方**顯示 [`ActiveFilterPills`](../src/components/ActiveFilterPills.tsx)：所有生效條件（類型、來源、大區、地區、屋苑、關鍵字、售價／面積／樓齡範圍、房間、座向、樓層、包含／排除標籤）皆以可移除標籤呈現。點 × 清除該條件；「清除全部」重設為無篩選。
+搵樓頁篩選區**上方**顯示 [`ActiveFilterPills`](../src/components/ActiveFilterPills.tsx)：所有**已套用**（URL／列表結果）的條件（類型、來源、大區、地區、屋苑、關鍵字、售價／面積／樓齡範圍、房間、座向、樓層、包含／排除標籤）皆以可移除標籤呈現。點 × 會立即更新 URL；「清除全部」重設為無篩選並導向 `/listings`。
+
+篩選表單內的變更先寫入**草稿狀態**，與此列及下方列表一致，直至使用者按 **「套用」**（單次 `router.push`，`scroll: false`）。表單旁 ↺ 只重設草稿，不導航。
 
 由樓盤卡點入的條件（如 `type=sale`、`district=屯門`、`estate=綠怡居`、`include=私人屋苑`）也會出現在此列。
 
@@ -95,7 +97,11 @@
 
 副標題列若同時出現地區與屋苑名稱，亦會分別變成可點連結。連結由 `buildListingFilterHref`（`listing-filters-shared.ts`）產生。
 
-## 篩選與捲動
+## 套用與捲動
+
+篩選晶片、下拉、範圍輸入等**不會**在每次點擊時導航；須按 **「套用」** 才將草稿寫入 URL 並重新載入列表（頁碼重設為 `1`）。進階篩選展開時，手機版「套用」固定在畫面底部，方便選完多個標籤後送出。
+
+已套用與草稿相同時，「套用」按鈕會停用。
 
 篩選條件透過 Next.js App Router 更新 `/listings` 的 query string（`router.push`）。預設會捲動至頁首；`ListingFilters` 使用 `{ scroll: false }`，讓使用者在進階篩選區操作時維持目前捲動位置。
 

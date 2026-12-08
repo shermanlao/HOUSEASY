@@ -175,6 +175,46 @@ export function cycleTagMode(current: FilterMode): FilterMode {
   return "neutral";
 }
 
+function normStringArray(a: string[] | undefined): string[] {
+  return a?.length ? [...a].sort() : [];
+}
+
+/** Compare filter shapes for draft vs URL (ignores page / pageSize). */
+export function areListingFiltersEqual(
+  a: ListingFilters,
+  b: ListingFilters
+): boolean {
+  const norm = (f: ListingFilters) => ({
+    type: f.type ?? "",
+    source: f.source ?? "",
+    region: f.region ?? "",
+    district: f.district ?? "",
+    estate: f.estate ?? "",
+    q: f.q ?? "",
+    minPrice: f.minPrice,
+    maxPrice: f.maxPrice,
+    areaType: f.areaType ?? "saleable",
+    minArea: f.minArea,
+    maxArea: f.maxArea,
+    rooms: normStringArray(f.rooms),
+    orientation: f.orientation ?? "",
+    floor: f.floor ?? "",
+    minAge: f.minAge,
+    maxAge: f.maxAge,
+    minRooms: f.minRooms,
+    maxRooms: f.maxRooms,
+    includeTags: normStringArray(f.includeTags),
+    excludeTags: normStringArray(f.excludeTags),
+    sort: f.sort ?? "latest",
+  });
+
+  return JSON.stringify(norm(a)) === JSON.stringify(norm(b));
+}
+
+export function emptyListingFilters(): ListingFilters {
+  return { sort: "latest", areaType: "saleable" };
+}
+
 export function toggleTagInFilters(
   filters: ListingFilters,
   tag: string
