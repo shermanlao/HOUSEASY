@@ -1,7 +1,8 @@
 import { prisma } from "@/lib/db";
 
-const DEFAULT_MIN_INTERVAL_MINUTES = 360; // 6 hours
-const DEFAULT_CRON = "0 */6 * * *"; // every 6 hours at :00
+const DEFAULT_MIN_INTERVAL_MINUTES = 60; // hourly incremental default
+const DEFAULT_CRON = "0 * * * *"; // every hour at :00
+const DEFAULT_CRON_TIMEZONE = "Asia/Hong_Kong";
 
 export interface SyncStatus {
   listingCount: number;
@@ -20,6 +21,11 @@ function getMinIntervalMinutes(): number {
 
 export function getSyncCronExpression(): string {
   return process.env.SYNC_CRON?.trim() || DEFAULT_CRON;
+}
+
+/** IANA timezone for node-cron scheduled sync (VPS should use Asia/Hong_Kong). */
+export function getSyncCronTimezone(): string {
+  return process.env.SYNC_CRON_TIMEZONE?.trim() || DEFAULT_CRON_TIMEZONE;
 }
 
 /** Latest sync time across all configured data sources. */

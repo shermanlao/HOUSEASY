@@ -7,6 +7,8 @@ import {
   parseAreaSqft,
   parsePriceToHkd,
 } from "@/lib/normalize";
+import type { SyncFetchMode } from "@/lib/sync-mode";
+import { isIncrementalSyncMode } from "@/lib/sync-mode";
 import { fetchWithCompliance } from "./base";
 import { listingToDbData, type ScrapedListing } from "./h28";
 
@@ -88,13 +90,28 @@ function extractSquarefootListings(
   return listings.slice(0, 100);
 }
 
-export async function syncSquarefootListings(): Promise<number> {
+async function loadSquarefootExternalIds(): Promise<Set<string>> {
+  const rows = await prisma.propertyListing.findMany({
+    where: { sourceId: "squarefoot" },
+    select: { externalId: true },
+  });
+  return new Set(rows.map((row) => row.externalId));
+}
+
+export async function syncSquarefootListings(
+  mode: SyncFetchMode = "full"
+): Promise<number> {
   const sourceId = "squarefoot";
   const startedAt = new Date();
   let total = 0;
 
   try {
-    logSync("squarefoot", "Fetching list pages...");
+    const incremental = isIncrementalSyncMode(mode);
+    const knownExternalIds = incremental
+      ? await loadSquarefootExternalIds()
+      : undefined;
+
+    logSync("squarefoot", `Fetching list pages (${mode})...`);
     const allListings: ScrapedListing[] = [];
 
     for (const page of SF_LIST_PAGES) {
@@ -107,11 +124,21 @@ export async function syncSquarefootListings(): Promise<number> {
       logSync("squarefoot", `${label} — ${found.length} listings found`);
     }
 
-    logSync("squarefoot", `Upserting ${allListings.length} listings (deduped against 28Hse)...`);
+    const toProcess = incremental
+      ? allListings.filter((l) => !knownExternalIds!.has(l.externalId))
+      : allListings;
+
+    logSync(
+      "squarefoot",
+      incremental
+        ? `Incremental — ${toProcess.length}/${allListings.length} new IDs to upsert (deduped against 28Hse)...`
+        : `Upserting ${allListings.length} listings (deduped against 28Hse)...`
+    );
     const now = new Date();
     let skipped = 0;
+    let skippedKnown = incremental ? allListings.length - toProcess.length : 0;
 
-    for (const listing of allListings) {
+    for (const listing of toProcess) {
       const duplicate = await prisma.propertyListing.findFirst({
         where: {
           sourceId: "28hse",
@@ -144,7 +171,11 @@ export async function syncSquarefootListings(): Promise<number> {
       total++;
     }
 
-    logSync("squarefoot", `Done — ${total} upserted, ${skipped} skipped as 28Hse duplicates`);
+    logSync(
+      "squarefoot",
+      `Done — ${total} upserted, ${skipped} skipped as 28Hse duplicates` +
+        (skippedKnown ? `, ${skippedKnown} already in squarefoot DB` : "")
+    );
 
     await prisma.dataSource.update({
       where: { id: sourceId },
@@ -155,7 +186,7 @@ export async function syncSquarefootListings(): Promise<number> {
       data: {
         sourceId,
         status: "success",
-        message: `Synced ${total} listings (deduped against 28Hse)`,
+        message: `Synced ${total} listings (${mode}, deduped against 28Hse)`,
         itemCount: total,
         startedAt,
         endedAt: new Date(),

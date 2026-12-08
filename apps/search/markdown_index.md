@@ -25,6 +25,8 @@
 | 篩選 URL 共用 | `src/lib/listing-filters-shared.ts` | 參數序列化、`buildListingFilterHref` |
 | 樓盤卡 | `src/components/PropertyCard.tsx` | 列表卡；標籤／地區／屋苑可點擊篩選 |
 | 同步快取策略 | `src/lib/sync-policy.ts` | 本地 DB 快取有效期與是否需抓取 |
+| 同步模式 | `src/lib/sync-mode.ts` | 全量 vs 增量（排程／dev-if-stale） |
+| 同步排程 | `src/lib/sync-scheduler.ts` | node-cron 每小時 incremental |
 | 同步進度輸出 | `src/lib/sync-progress.ts` | 終端機即時進度 log（列表頁、upsert 百分比） |
 | 28Hse 篩選詞彙 | `src/lib/h28-filter-vocabulary.ts` | 篩選組與 canonical 標籤 |
 | 28Hse 標籤擷取 | `src/lib/h28-tag-extraction.ts` | 同步時標籤正規化 |

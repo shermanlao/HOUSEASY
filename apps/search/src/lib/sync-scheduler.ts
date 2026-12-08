@@ -1,5 +1,5 @@
 import cron from "node-cron";
-import { getSyncCronExpression } from "@/lib/sync-policy";
+import { getSyncCronExpression, getSyncCronTimezone } from "@/lib/sync-policy";
 import {
   runAllSyncs,
   runAllSyncsIfStale,
@@ -58,20 +58,26 @@ export function startSyncScheduler() {
   }
 
   const cronExpr = getSyncCronExpression();
-  cron.schedule(cronExpr, async () => {
-    console.log("[sync-scheduler] Scheduled sync: checking cache...");
-    try {
-      const result = await runAllSyncsIfStale();
-      logSyncResult("Scheduled sync", result);
-    } catch (error) {
-      console.error(
-        "[sync-scheduler] Sync failed:",
-        error instanceof Error ? error.message : error
-      );
-    }
-  });
+  const timezone = getSyncCronTimezone();
+  cron.schedule(
+    cronExpr,
+    async () => {
+      console.log("[sync-scheduler] Scheduled incremental sync: checking cache...");
+      try {
+        const result = await runAllSyncsIfStale();
+        logSyncResult("Scheduled sync", result);
+      } catch (error) {
+        console.error(
+          "[sync-scheduler] Sync failed:",
+          error instanceof Error ? error.message : error
+        );
+      }
+    },
+    { timezone }
+  );
 
   console.log(
-    `[sync-scheduler] Scheduled background sync (${cronExpr}); app reads from local database`
+    `[sync-scheduler] Scheduled background sync (${cronExpr}, ${timezone}); ` +
+      `incremental when stale; app reads from local database`
   );
 }

@@ -49,14 +49,16 @@ npm run sync:all
 外部資料抓取後經 Prisma **upsert 存入 SQLite**（`PropertyListing`、`MarketTransaction` 等）。之後在快取有效期內，伺服器直接讀 DB，不再請求外部網站。
 
 - **`npm run dev`**：啟動時檢查本地快取；僅在資料庫為空或已過期時才背景抓取
-- **定時排程**：預設每 **6 小時**檢查一次（僅在過期時抓取）
+- **定時排程**：預設每 **小時**檢查一次（僅在過期時抓取）；排程與 dev-if-stale 使用 **增量同步**（只掃最新列表頁直至無新 ID）
+- **全量同步**：`npm run sync:all`、管理員 `POST /api/sync`（列表分頁掃至上限／末頁）
 
 | 環境變數 | 預設 | 說明 |
 |----------|------|------|
-| `SYNC_MIN_INTERVAL_MINUTES` | `360` | 快取有效期（分鐘）；未過期則跳過抓取 |
-| `SYNC_CRON` | `0 */6 * * *` | 背景排程 cron 表達式 |
+| `SYNC_MIN_INTERVAL_MINUTES` | `60` | 快取有效期（分鐘）；未過期則跳過抓取 |
+| `SYNC_CRON` | `0 * * * *` | 背景排程 cron 表達式 |
+| `SYNC_CRON_TIMEZONE` | `Asia/Hong_Kong` | node-cron 時區（VPS 建議保持 HKT） |
 | `SYNC_ON_DEV_START` | `true` | 設 `false` 關閉 dev 啟動檢查 |
-| `SYNC_FORCE_ON_DEV_START` | `false` | 設 `true` 強制 dev 啟動時全量抓取 |
+| `SYNC_FORCE_ON_DEV_START` | `false` | 設 `true` 強制 dev 啟動時抓取（仍為 incremental if stale path） |
 | `SYNC_SCHEDULER_ENABLED` | `true` | 設 `false` 關閉定時排程 |
 | `SEARCH_ADMIN_TOKEN` | （必填才開放同步 API） | 與 RentalEasy 共用，保護狀態／同步 API |
 | `JWT_SECRET` | （與租務相同） | 租務登入 cookie。已登入時頁首顯示用戶姓名；管理員另顯示「搜尋管理」 |
