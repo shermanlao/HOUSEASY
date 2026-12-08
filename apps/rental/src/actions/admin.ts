@@ -5,14 +5,40 @@ import { requireAdmin } from '@/lib/auth';
 import { decodeSignaturePng } from '@/lib/signature-png';
 import * as bcrypt from 'bcryptjs';
 
-export async function addOwner(formData: FormData) {
+export async function createUser(data: {
+  email: string;
+  name: string;
+  role: string;
+  password: string;
+  signaturePng?: string;
+  nameChinese?: string;
+  nameEnglish?: string;
+  contact?: string;
+  landlordAddress?: string;
+  hkid?: string;
+}) {
   await requireAdmin();
-  const email = formData.get('email') as string;
-  const name = formData.get('name') as string;
-  const password = formData.get('password') as string;
+  const {
+    email,
+    name,
+    role,
+    password,
+    signaturePng,
+    nameChinese,
+    nameEnglish,
+    contact,
+    landlordAddress,
+    hkid,
+  } = data;
 
-  if (!email || !name || !password) {
-    return { error: '請填寫所有欄位' };
+  if (!email || !name || !role || !password) {
+    return { error: '請填寫所有必填欄位' };
+  }
+  if (role !== 'ADMIN' && role !== 'OWNER') {
+    return { error: '角色無效' };
+  }
+  if (password.length < 6) {
+    return { error: '密碼至少 6 位' };
   }
 
   const existing = await prisma.user.findUnique({ where: { email } });
@@ -20,10 +46,38 @@ export async function addOwner(formData: FormData) {
     return { error: '此電郵已存在' };
   }
 
-  const passwordHash = await bcrypt.hash(password, 10);
-  await prisma.user.create({
-    data: { email, name, passwordHash, role: 'OWNER' },
-  });
+  const createData: {
+    email: string;
+    name: string;
+    role: string;
+    passwordHash: string;
+    nameChinese?: string | null;
+    nameEnglish?: string | null;
+    contact?: string | null;
+    landlordAddress?: string | null;
+    hkid?: string | null;
+    signaturePng?: Buffer;
+  } = {
+    email,
+    name,
+    role,
+    passwordHash: await bcrypt.hash(password, 10),
+    nameChinese: nameChinese?.trim() || null,
+    nameEnglish: nameEnglish?.trim() || null,
+    contact: contact?.trim() || null,
+    landlordAddress: landlordAddress?.trim() || null,
+    hkid: hkid?.trim() || null,
+  };
+
+  if (signaturePng) {
+    const parsed = decodeSignaturePng(signaturePng);
+    if ('error' in parsed) {
+      return { error: parsed.error };
+    }
+    createData.signaturePng = parsed.bytes;
+  }
+
+  await prisma.user.create({ data: createData });
   return { success: true };
 }
 

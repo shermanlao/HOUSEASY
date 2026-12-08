@@ -3,7 +3,8 @@
 import { useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { withBasePath } from '@/lib/base-path';
-import { SignatureField, type SignatureChange } from './SignatureField';
+import { type SignatureChange } from './SignatureField';
+import { UserFormDialog } from './UserFormDialog';
 
 export type AdminUserRow = {
   id: string;
@@ -19,6 +20,23 @@ export type AdminUserRow = {
   hasSignature: boolean;
 };
 
+type DialogState = null | { mode: 'create' } | { mode: 'edit'; user: AdminUserRow };
+
+function formPayload(formData: FormData) {
+  const password = (formData.get('password') as string) || '';
+  return {
+    email: formData.get('email'),
+    name: formData.get('name'),
+    role: formData.get('role'),
+    password: password || undefined,
+    nameChinese: formData.get('nameChinese'),
+    nameEnglish: formData.get('nameEnglish'),
+    contact: formData.get('contact'),
+    landlordAddress: formData.get('landlordAddress'),
+    hkid: formData.get('hkid'),
+  };
+}
+
 export function UsersList({
   users,
   currentUserId,
@@ -27,12 +45,30 @@ export function UsersList({
   currentUserId: string;
 }) {
   const router = useRouter();
-  const [editing, setEditing] = useState<AdminUserRow | null>(null);
+  const [dialog, setDialog] = useState<DialogState>(null);
   const [error, setError] = useState('');
   const [listError, setListError] = useState('');
   const [saving, setSaving] = useState(false);
   const [deletingId, setDeletingId] = useState<string | null>(null);
   const [signatureChange, setSignatureChange] = useState<SignatureChange | null>(null);
+
+  function openCreate() {
+    setError('');
+    setSignatureChange(null);
+    setDialog({ mode: 'create' });
+  }
+
+  function openEdit(user: AdminUserRow) {
+    setError('');
+    setSignatureChange(null);
+    setDialog({ mode: 'edit', user });
+  }
+
+  function closeDialog() {
+    setDialog(null);
+    setError('');
+    setSignatureChange(null);
+  }
 
   async function handleDelete(user: AdminUserRow) {
     setListError('');
@@ -50,48 +86,69 @@ export function UsersList({
       setListError(data.error || '刪除失敗');
       return;
     }
-    if (editing?.id === user.id) setEditing(null);
+    if (dialog?.mode === 'edit' && dialog.user.id === user.id) closeDialog();
     router.refresh();
   }
 
-  async function handleSave(e: React.FormEvent<HTMLFormElement>) {
+  async function handleSubmit(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault();
-    if (!editing) return;
+    if (!dialog) return;
     setError('');
     setSaving(true);
-    const form = e.currentTarget;
-    const formData = new FormData(form);
-    const password = (formData.get('password') as string) || '';
-    const res = await fetch(withBasePath('/api/admin/users'), {
-      method: 'PATCH',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        id: editing.id,
-        email: formData.get('email'),
-        name: formData.get('name'),
-        role: formData.get('role'),
-        password: password || undefined,
-        nameChinese: formData.get('nameChinese'),
-        nameEnglish: formData.get('nameEnglish'),
-        contact: formData.get('contact'),
-        landlordAddress: formData.get('landlordAddress'),
-        hkid: formData.get('hkid'),
-        ...(signatureChange ?? {}),
-      }),
-    });
-    const data = await res.json();
-    setSaving(false);
-    if (!res.ok) {
-      setError(data.error || '更新失敗');
-      return;
+    const formData = new FormData(e.currentTarget);
+
+    if (dialog.mode === 'create') {
+      const password = (formData.get('password') as string) || '';
+      if (!password) {
+        setSaving(false);
+        setError('請填寫密碼');
+        return;
+      }
+      const res = await fetch(withBasePath('/api/admin/users'), {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          ...formPayload(formData),
+          password,
+          ...(signatureChange ?? {}),
+        }),
+      });
+      const data = await res.json();
+      setSaving(false);
+      if (!res.ok) {
+        setError(data.error || '新增失敗');
+        return;
+      }
+    } else {
+      const res = await fetch(withBasePath('/api/admin/users'), {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          id: dialog.user.id,
+          ...formPayload(formData),
+          ...(signatureChange ?? {}),
+        }),
+      });
+      const data = await res.json();
+      setSaving(false);
+      if (!res.ok) {
+        setError(data.error || '更新失敗');
+        return;
+      }
     }
-    setEditing(null);
-    setSignatureChange(null);
+
+    closeDialog();
     router.refresh();
   }
 
   return (
     <>
+      <div style={{ marginBottom: '1rem' }}>
+        <button type="button" className="btn btn-primary" onClick={openCreate}>
+          新增用戶
+        </button>
+      </div>
+
       {listError && (
         <div
           style={{
@@ -122,11 +179,7 @@ export function UsersList({
             return (
               <tr
                 key={u.id}
-                onClick={() => {
-                  setError('');
-                  setSignatureChange(null);
-                  setEditing(u);
-                }}
+                onClick={() => openEdit(u)}
                 style={{ cursor: 'pointer' }}
                 title="點擊編輯"
               >
@@ -156,151 +209,16 @@ export function UsersList({
         </tbody>
       </table>
 
-      {editing && (
-        <div
-          role="dialog"
-          aria-modal="true"
-          aria-labelledby="edit-user-title"
-          onClick={() => !saving && setEditing(null)}
-          style={{
-            position: 'fixed',
-            inset: 0,
-            background: 'rgba(0,0,0,0.4)',
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'center',
-            zIndex: 1000,
-            padding: '1rem',
-          }}
-        >
-          <div
-            className="card"
-            onClick={(e) => e.stopPropagation()}
-            style={{
-              width: '100%',
-              maxWidth: '560px',
-              margin: 0,
-              maxHeight: '90vh',
-              overflowY: 'auto',
-            }}
-          >
-            <h2 id="edit-user-title" style={{ marginBottom: '1rem' }}>
-              編輯用戶
-            </h2>
-            <form onSubmit={handleSave}>
-              {error && (
-                <div
-                  style={{
-                    padding: '0.5rem',
-                    marginBottom: '1rem',
-                    background: '#fef2f2',
-                    color: 'var(--error)',
-                    borderRadius: '6px',
-                  }}
-                >
-                  {error}
-                </div>
-              )}
-              <div className="form-group">
-                <label htmlFor="edit-email">電郵</label>
-                <input
-                  id="edit-email"
-                  name="email"
-                  type="email"
-                  required
-                  defaultValue={editing.email}
-                />
-              </div>
-              <div className="form-group">
-                <label htmlFor="edit-name">姓名</label>
-                <input
-                  id="edit-name"
-                  name="name"
-                  type="text"
-                  required
-                  defaultValue={editing.name}
-                />
-              </div>
-              <div className="form-group">
-                <label htmlFor="edit-role">角色</label>
-                <select id="edit-role" name="role" defaultValue={editing.role} required>
-                  <option value="OWNER">業主</option>
-                  <option value="ADMIN">管理員</option>
-                </select>
-              </div>
-              <p style={{ fontSize: '0.875rem', color: 'var(--muted)', marginBottom: '0.5rem' }}>
-                租約文件用業主資料（儲存於用戶帳戶）
-              </p>
-              <div className="lease-landlord-grid" style={{ marginBottom: '1rem' }}>
-                <div className="form-group" style={{ marginBottom: 0 }}>
-                  <label htmlFor="edit-nameChinese">中文姓名</label>
-                  <input
-                    id="edit-nameChinese"
-                    name="nameChinese"
-                    type="text"
-                    defaultValue={editing.nameChinese ?? ''}
-                  />
-                </div>
-                <div className="form-group" style={{ marginBottom: 0 }}>
-                  <label htmlFor="edit-nameEnglish">英文姓名</label>
-                  <input
-                    id="edit-nameEnglish"
-                    name="nameEnglish"
-                    type="text"
-                    defaultValue={editing.nameEnglish ?? ''}
-                  />
-                </div>
-                <div className="form-group lease-landlord-full" style={{ marginBottom: 0 }}>
-                  <label htmlFor="edit-landlordAddress">聯絡地址</label>
-                  <input
-                    id="edit-landlordAddress"
-                    name="landlordAddress"
-                    type="text"
-                    defaultValue={editing.landlordAddress ?? ''}
-                  />
-                </div>
-                <div className="form-group" style={{ marginBottom: 0 }}>
-                  <label htmlFor="edit-hkid">身份證號</label>
-                  <input id="edit-hkid" name="hkid" type="text" defaultValue={editing.hkid ?? ''} />
-                </div>
-                <div className="form-group" style={{ marginBottom: 0 }}>
-                  <label htmlFor="edit-contact">電話</label>
-                  <input id="edit-contact" name="contact" type="text" defaultValue={editing.contact ?? ''} />
-                </div>
-              </div>
-              <div className="form-group">
-                <label htmlFor="edit-password">新密碼（留空則不更改）</label>
-                <input
-                  id="edit-password"
-                  name="password"
-                  type="password"
-                  minLength={6}
-                  autoComplete="new-password"
-                />
-              </div>
-              <SignatureField
-                key={editing.id}
-                userId={editing.id}
-                hasSignature={editing.hasSignature}
-                disabled={saving}
-                onChange={setSignatureChange}
-              />
-              <div style={{ display: 'flex', gap: '0.5rem', justifyContent: 'flex-end' }}>
-                <button
-                  type="button"
-                  className="btn btn-secondary"
-                  disabled={saving}
-                  onClick={() => setEditing(null)}
-                >
-                  取消
-                </button>
-                <button type="submit" className="btn btn-primary" disabled={saving}>
-                  {saving ? '儲存中…' : '儲存'}
-                </button>
-              </div>
-            </form>
-          </div>
-        </div>
+      {dialog && (
+        <UserFormDialog
+          mode={dialog.mode}
+          user={dialog.mode === 'edit' ? dialog.user : undefined}
+          saving={saving}
+          error={error}
+          onSignatureChange={setSignatureChange}
+          onClose={closeDialog}
+          onSubmit={handleSubmit}
+        />
       )}
     </>
   );

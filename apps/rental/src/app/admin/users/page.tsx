@@ -1,7 +1,6 @@
 import { redirect } from 'next/navigation';
 import { getSession } from '@/lib/auth';
 import { getUsers } from '@/actions/admin';
-import { AddUserForm } from './AddUserForm';
 import { UsersList } from './UsersList';
 import { PageShell } from '@/components/PageShell';
 
@@ -19,11 +18,6 @@ export default async function AdminUsersPage() {
   return (
     <PageShell role={session.role}>
       <h1 style={{ marginTop: '1.5rem' }}>用戶管理</h1>
-
-      <div className="card" style={{ marginTop: '1.5rem' }}>
-        <h2 style={{ marginBottom: '1rem' }}>新增業主</h2>
-        <AddUserForm />
-      </div>
 
       <div className="card" style={{ marginTop: '1.5rem' }}>
         <h2 style={{ marginBottom: '1rem' }}>用戶列表</h2>

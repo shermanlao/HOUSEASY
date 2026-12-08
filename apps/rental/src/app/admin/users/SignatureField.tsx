@@ -18,7 +18,8 @@ export function SignatureField({
   disabled,
   onChange,
 }: {
-  userId: string;
+  /** Omit when creating a user (no stored signature yet). */
+  userId?: string;
   hasSignature: boolean;
   disabled?: boolean;
   onChange: (next: SignatureChange | null) => void;
@@ -32,9 +33,10 @@ export function SignatureField({
   const [busy, setBusy] = useState('');
   const [localError, setLocalError] = useState('');
 
-  const storedSrc = hasSignature && !cleared && !preview
-    ? withBasePath(`/api/admin/users?id=${encodeURIComponent(userId)}`)
-    : null;
+  const storedSrc =
+    userId && hasSignature && !cleared && !preview
+      ? withBasePath(`/api/admin/users?id=${encodeURIComponent(userId)}`)
+      : null;
   const shownSrc = preview || storedSrc;
 
   useEffect(() => {
@@ -42,7 +44,7 @@ export function SignatureField({
     if (!canvas) return;
     const id = requestAnimationFrame(() => resetDrawCanvas(canvas));
     return () => cancelAnimationFrame(id);
-  }, [userId]);
+  }, [userId ?? 'new']);
 
   function emitPng(dataUrl: string) {
     setLocalError('');

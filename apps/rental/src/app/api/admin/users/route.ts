@@ -1,8 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { prisma } from '@/lib/db';
 import { requireAdmin } from '@/lib/auth';
-import * as bcrypt from 'bcryptjs';
-import { deleteUser, getUserSignaturePng, updateUser } from '@/actions/admin';
+import { createUser, deleteUser, getUserSignaturePng, updateUser } from '@/actions/admin';
 
 export async function GET(request: NextRequest) {
   try {
@@ -38,27 +36,22 @@ export async function GET(request: NextRequest) {
 export async function POST(request: NextRequest) {
   try {
     await requireAdmin();
-    const formData = await request.formData();
-    const email = formData.get('email') as string;
-    const name = formData.get('name') as string;
-    const password = formData.get('password') as string;
-
-    if (!email || !name || !password) {
-      return Response.json(
-        { error: '請填寫所有欄位' },
-        { status: 400 }
-      );
-    }
-
-    const existing = await prisma.user.findUnique({ where: { email } });
-    if (existing) {
-      return Response.json({ error: '此電郵已存在' }, { status: 400 });
-    }
-
-    const passwordHash = await bcrypt.hash(password, 10);
-    await prisma.user.create({
-      data: { email, name, passwordHash, role: 'OWNER' },
+    const body = await request.json();
+    const result = await createUser({
+      email: body.email,
+      name: body.name,
+      role: body.role ?? 'OWNER',
+      password: body.password,
+      signaturePng: typeof body.signaturePng === 'string' ? body.signaturePng : undefined,
+      nameChinese: body.nameChinese,
+      nameEnglish: body.nameEnglish,
+      contact: body.contact,
+      landlordAddress: body.landlordAddress,
+      hkid: body.hkid,
     });
+    if (result.error) {
+      return Response.json({ error: result.error }, { status: 400 });
+    }
     return Response.json({ success: true });
   } catch (err: unknown) {
     if (err instanceof Error) {
