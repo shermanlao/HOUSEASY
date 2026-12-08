@@ -2,6 +2,8 @@
 
 Separate site from levolight.com on the same VPS (`187.7.21.12`).
 
+**GitHub monorepo:** `shermanlao/HOUSEASY` contains `apps/search` and `apps/rental`. Production still uses two directories on the VPS (below); map each deploy to the matching app folder when you pull from the monorepo.
+
 ## Architecture
 
 | Path / URL | App | Process | Port |
@@ -11,10 +13,10 @@ Separate site from levolight.com on the same VPS (`187.7.21.12`).
 
 Both apps use the same house favicon (`favicon.ico`, `icon.ico`, `apple-icon.png` in each app’s `src/app`). Search pages are served from `/favicon.ico`; rental pages from `/rental/favicon.ico`.
 
-- Search app path: `/var/www/houseasy-search`
-- Rental app path: `/var/www/houseasy-app`
-- Bare git (rental): `/var/git/houseasy.git`
-- Bare git (search): `/var/git/houseasy-search.git`
+- Search app path: `/var/www/houseasy-search` ← monorepo `apps/search`
+- Rental app path: `/var/www/houseasy-app` ← monorepo `apps/rental`
+- PM2 reference: [../ecosystem.config.js](../ecosystem.config.js)
+- Bare git (legacy on VPS): `/var/git/houseasy.git`, `/var/git/houseasy-search.git`
 - Do **not** change levolight.com (`/etc/nginx/sites-available/levo`, port `3000`)
 
 ## Environment
@@ -50,12 +52,7 @@ SEARCH_ADMIN_TOKEN="shared-secret-with-rental-app"
 HTTP (80) redirects to HTTPS; ACME challenges remain at `/.well-known/acme-challenge/`.  
 Certificate: Let's Encrypt (`/etc/letsencrypt/live/houseasy.io/`), auto-renew via Certbot.
 
-On the **443** server block, `/rental` must be declared before `/`:
-
-```nginx
-location /rental { proxy_pass http://127.0.0.1:3002; ... }
-location / { proxy_pass http://127.0.0.1:3001; ... }
-```
+On the **443** server block, `/rental` must be declared before `/`. See [nginx-houseasy.io.example.conf](nginx-houseasy.io.example.conf).
 
 Backup before edits:
 
@@ -66,9 +63,9 @@ nginx -t && systemctl reload nginx
 
 ## Version page
 
-Admins open `/rental/admin/deploy` for RentalEasy only. Versions sit on the left; Put up and Restart sit in the center. Put up pulls `main`, builds, and restarts. The server uses its existing git access, so the page does not ask for a token. LEVO is not on this page. See [DEPLOY-PANEL.md](DEPLOY-PANEL.md).
+Admins open `/rental/admin/deploy` for RentalEasy only. Versions sit on the left; Put up and Restart sit in the center. Put up pulls `main`, builds, and restarts. The server uses its existing git access, so the page does not ask for a token. LEVO is not on this page. See [../apps/rental/docs/DEPLOY-PANEL.md](../apps/rental/docs/DEPLOY-PANEL.md).
 
-Cursor chat can still run `/push-vps` to commit this repo and deploy RentalEasy only. That does not deploy LEVO.
+Cursor chat can still run `/push-vps` to commit this repo and deploy RentalEasy only. That does not deploy LEVO or restart `houseasy-search`.
 
 ## Deploy / update RentalEasy
 

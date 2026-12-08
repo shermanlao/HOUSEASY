@@ -1,94 +1,82 @@
-# RentalEasy 租務易
+# HOUSEASY (houseasy.io)
 
-租務文件管理系統，支援多業主物業、租單及收據生成。
+Git monorepo for the live [houseasy.io](https://houseasy.io) stack: a public property-search site and a post-login rental-management app, composed behind Nginx on one Hostinger VPS.
 
-## 功能
+## Product flow
 
-- **用戶管理**：管理員可新增及管理全部用戶，並可為用戶設定簽署（圖片、PDF 第 1 頁或螢幕手寫）。業主登入後可開啟「用戶管理」，列表只有自己，並可編輯自己的電郵、姓名與密碼
-- **物業管理**：建立物業、指派多位業主；可編輯物業資料。管理員的物業列表顯示每個物業所屬業主
-- **房間管理**：物業底下的可出租單位；月租掛在房間；可編輯房間
-- **租客管理**：記錄租客資料（含護照/身份證），掛在房間；可編輯租客
-- **租單管理**：建立與編輯租單。收費項目為選填，每項可按度數（上月／今月）或數量（QTY）計費，並可記錄上次繳款
-- **收據管理**：記錄與編輯繳款，生成收據
-- **文件列印**：租單及收據以中英雙語輸出，格式與範本一致；列印頁可下載 PDF。租單會印上該物業業主已設定的簽署
-- **搜尋管理**（僅管理員）：物業搜尋樓盤筆數與手動同步
-- **版本管理**（僅管理員）：租務易用 LightX 版本面板的版面（左邊版本，中間 Put up / Restart），不用每次輸入 token
-- **網站圖示**：瀏覽器分頁與列印頁使用藍色房屋圖示（`src/app/favicon.ico`、`icon.ico`、`apple-icon.png`）。重新產生：`node scripts/generate-house-icons.js`。houseasy.io 搜尋站（PropertySearching）使用同一組圖示，套在 `/` 底下所有頁面。
+| Phase | User experience | App | Package |
+|-------|-----------------|-----|---------|
+| **Before login** | Browse listings, market data, property details at `/` | PropertySearching | `apps/search` (`property-searching`) |
+| **After login** | RentalEasy UX under `/rental` (tenancy, receipts, admin) | RentalEasy | `apps/rental` (`rentaleasy`, `basePath: /rental`) |
 
-## 技術棧
+The rental app’s nav **首頁** links to `https://houseasy.io/` (search), not `/rental`.
 
-- Next.js 14 (App Router)
-- PostgreSQL + Prisma (Neon / 本地)
-- bcryptjs（密碼）
-- jose（JWT 會話）
+## Live architecture (production)
 
----
+Nginx on the VPS terminates HTTPS and proxies by path ( **`/rental` must be defined before `/`** ):
 
-## 文件索引
+| URL path | PM2 process | Listen | Deploy directory on VPS |
+|----------|-------------|--------|-------------------------|
+| `/`, `/listings`, … | `houseasy-search` | `127.0.0.1:3001` | `/var/www/houseasy-search` |
+| `/rental`, `/rental/login`, … | `houseasy-rental` | `127.0.0.1:3002` | `/var/www/houseasy-app` |
 
-見 [docs/markdown_index.md](docs/markdown_index.md)。
+Example location rules: [docs/nginx-houseasy.io.example.conf](docs/nginx-houseasy.io.example.conf). Full VPS notes (env vars, PM2, verify curls): [docs/DEPLOY-VPS-HOSTINGER.md](docs/DEPLOY-VPS-HOSTINGER.md).
 
-## 本地測試
+```
+                    ┌─────────────────────────────────────┐
+  HTTPS houseasy.io │            Nginx                     │
+                    └──────────┬──────────────┬───────────┘
+                               │              │
+                    /rental    │              │  /
+                               ▼              ▼
+                    ┌──────────────┐  ┌──────────────┐
+                    │ houseasy-    │  │ houseasy-    │
+                    │ rental :3002 │  │ search :3001 │
+                    │ RentalEasy   │  │ Property     │
+                    │              │  │ Searching    │
+                    └──────────────┘  └──────────────┘
+```
 
-使用 **PostgreSQL**（可用 `docker compose up -d`）。
+**Do not change** levolight.com on the same host (`/etc/nginx/sites-available/levo`, port `3000`).
 
-### 1. 安裝依賴
+Production today still uses **two working copies** on the VPS (`houseasy-search` and `houseasy-app`). This repository is the **combined source of truth** on GitHub; wiring a single monorepo deploy to both paths is a follow-up operational task.
+
+## Repository layout
+
+```
+apps/
+  search/   # PropertySearching (live tree; was not on GitHub before)
+  rental/   # RentalEasy (same lineage as former repo root)
+docs/       # Monorepo deployment & Nginx
+```
+
+Per-app READMEs and doc indexes:
+
+- [apps/search/README.md](apps/search/README.md) · [apps/search/markdown_index.md](apps/search/markdown_index.md)
+- [apps/rental/README.md](apps/rental/README.md) · [apps/rental/docs/markdown_index.md](apps/rental/docs/markdown_index.md)
+
+## Local build (each app is independent)
 
 ```bash
-npm install
+cd apps/search && npm install && npm run build
+cd apps/rental && npm install && npm run build
 ```
 
-> 若專案在網路磁碟（UNC 路徑如 `\\LIGHTX\...`）且 `npm install` 失敗，請複製到本機（如 `C:\projects\RentalEasy`）再執行。詳見 [docs/LOCAL-SETUP.md](docs/LOCAL-SETUP.md)。
+Dev servers default to port `3000`; for a layout closer to production, run search on `3001` and rental on `3002` (see app `.env.example` files). Rental expects `SEARCH_API_URL` pointing at the search app when using admin search sync.
 
-### 2. 設定 `.env`
-
-複製 `.env.example` 為 `.env`：
-
-```env
-DATABASE_URL="postgresql://postgres:postgres@localhost:5432/rentaleasy?schema=public"
-JWT_SECRET="your-secret-key-change-in-production"
-```
-
-### 3. 遷移與種子
+Optional convenience from the repo root:
 
 ```bash
-npx prisma migrate deploy
-npx prisma db seed
+npm run build:search
+npm run build:rental
 ```
 
-### 4. 啟動
+Use only `.env.example` as templates—never commit secrets.
 
-```bash
-npm run dev
-```
+## Private RentalEasy fork (leases)
 
-打開 http://localhost:3000，使用 `admin@rentaleasy.local` / `admin123` 登入。
+Tenancy-agreement / **`/leases`** work exists in the private repo `shermanlao/RentalEasy` and has **not** been merged into the VPS live tree. Porting that into `apps/rental` is intentional follow-up work; this monorepo matches what is deployed today.
 
----
+## Document index
 
-## 部署至 Hostinger VPS（houseasy.io）
-
-正式環境：Nginx → PM2 (`127.0.0.1:3001`) → Next.js，資料庫為 VPS 本機 PostgreSQL。  
-**不得改動 levolight.com。** 完整步驟見 [docs/DEPLOY-VPS-HOSTINGER.md](docs/DEPLOY-VPS-HOSTINGER.md)。
-
----
-
-## 部署至 Vercel + Neon
-
-詳見 [docs/DEPLOY-POSTGRESQL.md](docs/DEPLOY-POSTGRESQL.md)。需設定 `DATABASE_URL`、`JWT_SECRET`，部署後執行 `npx prisma migrate deploy` 與 `npx prisma db seed`。
-
-### 預設帳號（種子後）
-
-- 管理員：`admin@rentaleasy.local` / `admin123`
-- 業主：`owner@rentaleasy.local` / `owner123`
-
----
-
-## 指令摘要
-
-```bash
-npm run dev        # 開發
-npm run build      # 建置（含 prisma generate）
-npx prisma migrate deploy  # 正式環境遷移
-npx prisma db seed # 種子資料
-```
+See [docs/markdown_index.md](docs/markdown_index.md).

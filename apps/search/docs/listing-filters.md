@@ -1,0 +1,119 @@
+# 樓盤篩選（28Hse 風格 + 包含/排除）
+
+## 概覽
+
+搵樓頁（`/listings`）提供與 [28Hse 買樓篩選](https://www.28hse.com/buy/apartment) 對齊的進階篩選，並支援獨有的 **包含 / 排除** 三態標籤：
+
+- **第一次點擊**：包含（綠色 `+`）
+- **第二次點擊**：排除（紅色 `−`，例如排除 `唐樓`）
+- **第三次點擊**：清除
+
+## URL 參數
+
+| 參數 | 說明 | 範例 |
+|------|------|------|
+| `include` | 包含標籤（逗號分隔） | `include=私人屋苑,望海景` |
+| `exclude` | 排除標籤 | `exclude=唐樓,公屋` |
+| `region` | 大區 | `九龍` |
+| `district` | 地區（DB 實際值） | `沙田` |
+| `estate` | 屋苑名稱（contains） | `綠怡居` |
+| `type` | `sale` / `rent` | `sale` |
+| `source` | 資料來源 | `28hse` |
+| `minPrice` / `maxPrice` | 售價（**港元**；URL／查詢仍用 HKD） | `maxPrice=4000000` |
+| `areaType` | `saleable`（預設）/ `gross` | `saleable` |
+| `minArea` / `maxArea` | 面積（呎） | `minArea=500` |
+| `rooms` | 房間晶片（`studio`, `1`–`5+`） | `rooms=2,3` |
+| `minRooms` / `maxRooms` | 自訂房間數範圍 | `minRooms=2&maxRooms=3` |
+| `orientation` | 座向 | `東南` |
+| `floor` | 樓層 | `高層` |
+| `minAge` / `maxAge` | 樓齡範圍（年） | `minAge=5&maxAge=20` |
+| `q` | 關鍵字 | `愉景灣` |
+| `sort` | 排序（預設 `latest` = 最新放盤，按 `postedAt` 刊登時間） | `price_asc` |
+| `page` | 頁碼 | `2` |
+
+若同一標籤同時出現在 `include` 與 `exclude`，**排除優先**。
+
+## 查詢語意
+
+```
+跨篩選組 → AND（須同時符合類別、標籤、價格等）
+同組內多選 → OR（包含 居屋 或 私人屋苑）
+排除標籤 → AND NOT（排除 唐樓 且 排除 公屋）
+```
+
+範例：`include=私人屋苑,望海景&exclude=唐樓` → 私人屋苑或望海景，但絕不含唐樓。
+
+## 排序（與 28Hse 一致）
+
+| `sort` 值 | 28Hse 標籤 | 排序欄位 |
+|-----------|-----------|----------|
+| `latest`（預設） | 最新放盤 | `postedAt` ↓ → `sourceUpdatedAt` ↓ → `fetchedAt` ↓ |
+| `price_asc` / `price_desc` | 價錢 | `price` |
+| `area_gross_*` | 面積建築 | `grossArea` |
+| `area_saleable_*` | 面積實用 | `saleableArea` |
+| `psf_gross_*` | 呎價建築 | `pricePerGrossSqft` |
+| `psf_saleable_*` | 呎價實用 | `pricePerSaleableSqft` |
+
+預設不再按 `fetchedAt`（同步批次時間）排序，避免同一輪 sync 的樓盤順序錯亂。同步時會從列表卡「N 分鐘前 刊登」解析更精確的 `postedAt`。
+
+## 標籤正規化
+
+28Hse 同步時，[`h28-tag-extraction.ts`](../src/lib/h28-tag-extraction.ts) 從列表卡及詳情頁擷取標籤，並與 [`h28-filter-vocabulary.ts`](../src/lib/h28-filter-vocabulary.ts) 中的 canonical 字串對齊，包括：
+
+- 類別：私人屋苑、居屋、唐樓、公屋…
+- 景觀、裝修、車位、單位特色
+- 座向、業主/代理、樓層、廚房、發展商
+- 校網（動態，如 `88校網(沙田區)`）
+- 大學/大專（從文字或附近 POI 推斷）
+
+標籤儲存於 `PropertyListing.tags`（JSON 陣列字串），篩選以 SQLite `contains` 比對 `"標籤"` 引號包裹的 JSON token。
+
+## 售價篩選單位（萬）
+
+搵樓頁售價輸入（主篩選與進階「自訂售價」）以 **萬元** 顯示與輸入（例如輸入 `200` = $2,000,000）。[`FilterRangeInput`](../src/components/FilterRangeInput.tsx) 的 `unit="wan"` 在 UI 與 HKD 之間換算；URL 參數與 Prisma 查詢仍為港元整數，不變。面積／樓齡等其他範圍輸入維持 `unit="raw"`。
+
+## 已選條件標籤列
+
+搵樓頁篩選區**上方**顯示 [`ActiveFilterPills`](../src/components/ActiveFilterPills.tsx)：所有生效條件（類型、來源、大區、地區、屋苑、關鍵字、售價／面積／樓齡範圍、房間、座向、樓層、包含／排除標籤）皆以可移除標籤呈現。點 × 清除該條件；「清除全部」重設為無篩選。
+
+由樓盤卡點入的條件（如 `type=sale`、`district=屯門`、`estate=綠怡居`、`include=私人屋苑`）也會出現在此列。
+
+## 樓盤卡可點擊篩選
+
+[`PropertyCard`](../src/components/PropertyCard.tsx) 上的標籤／地區／屋苑可點擊，導向已套用對應條件的搵樓頁（單一篩選，不保留當前其他條件）：
+
+| 點擊項目 | URL 參數 | 範例 |
+|----------|----------|------|
+| 售盤 / 租盤 | `type` | `/listings?type=sale` |
+| 屋苑標題（如綠怡居） | `estate` | `/listings?estate=綠怡居` |
+| 地區（如屯門） | `district` | `/listings?district=屯門` |
+| 大區（如新界） | `region` | `/listings?region=新界` |
+| 特色標籤（如私人屋苑） | `include` | `/listings?include=私人屋苑` |
+
+副標題列若同時出現地區與屋苑名稱，亦會分別變成可點連結。連結由 `buildListingFilterHref`（`listing-filters-shared.ts`）產生。
+
+## 相關模組
+
+| 模組 | 路徑 |
+|------|------|
+| 篩選詞彙 | `src/lib/h28-filter-vocabulary.ts` |
+| 標籤擷取 | `src/lib/h28-tag-extraction.ts` |
+| 篩選引擎 | `src/lib/listing-filters.ts` |
+| 篩選 URL 共用 | `src/lib/listing-filters-shared.ts`（含 `buildListingFilterHref`） |
+| 地區對應 | `src/lib/hk-regions.ts` |
+| 篩選 UI | `src/components/ListingFilters.tsx` |
+| 範圍輸入 | `src/components/FilterRangeInput.tsx`（售價 `unit="wan"`） |
+| 進階篩選 | `src/components/ListingAdvancedFilters.tsx` |
+| 三態標籤 | `src/components/TriStateFilterChip.tsx` |
+| 已選條件標籤 | `src/components/ActiveFilterPills.tsx` |
+| 樓盤卡 | `src/components/PropertyCard.tsx` |
+
+## 回填標籤
+
+既有 28Hse 樓盤需執行：
+
+```bash
+npx tsx scripts/backfill-h28-listings.ts
+```
+
+以從詳情頁重新擷取完整標籤。
