@@ -95,6 +95,10 @@
 
 副標題列若同時出現地區與屋苑名稱，亦會分別變成可點連結。連結由 `buildListingFilterHref`（`listing-filters-shared.ts`）產生。
 
+## 篩選與捲動
+
+篩選條件透過 Next.js App Router 更新 `/listings` 的 query string（`router.push`）。預設會捲動至頁首；`ListingFilters` 使用 `{ scroll: false }`，讓使用者在進階篩選區操作時維持目前捲動位置。
+
 ## 相關模組
 
 | 模組 | 路徑 |
