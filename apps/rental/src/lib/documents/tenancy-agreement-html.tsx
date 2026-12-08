@@ -9,7 +9,10 @@ import {
   ordinalDayEn,
   parseInventoryFromEquipment,
   parseMeterReadings,
+  parsePaymentReceipts,
+  parseKeysPhotos,
 } from './lease-document-utils';
+import { readLeaseUpload, mimeFromStorageKey } from '@/lib/lease-uploads';
 
 function num(n: unknown): number {
   if (typeof n === 'number') return n;
@@ -170,12 +173,12 @@ export function renderTenancyAgreementHTML(lease: LeaseWithRelations): string {
   const rentDueDay = lease.rentDueDay ?? s2.rentDueDay ?? 1;
   const rentDueOrdinal = ordinalDayEn(rentDueDay);
 
-  const rentReceived1 = s2.rentReceived1 != null ? roundCurrency(s2.rentReceived1) : null;
-  const rentReceived2 = s2.rentReceived2 != null ? roundCurrency(s2.rentReceived2) : null;
+  const paymentReceipts = parsePaymentReceipts(s2);
   const carParkIncluded = s2.carParkIncluded === true;
   const carParkText = carParkIncluded ? s2.carParkDetails?.trim() || '有 Yes' : '';
   const keysCount = s2.keysCount ?? 0;
   const keyCardsCount = s2.keyCardsCount ?? 0;
+  const keysPhotoKeys = parseKeysPhotos(s2);
   const hasRentFree = Boolean(s2.rentFreeFrom?.trim() && s2.rentFreeTo?.trim());
   const rentFreeFrom = hasRentFree ? toHKDate(s2.rentFreeFrom!) : '';
   const rentFreeTo = hasRentFree ? toHKDate(s2.rentFreeTo!) : '';
@@ -194,36 +197,41 @@ export function renderTenancyAgreementHTML(lease: LeaseWithRelations): string {
     </tr>`;
   }).join('');
 
-  const receiptBlock1 =
-    rentReceived1 != null
-      ? `
-      <p style="margin-top:8px;">業主確認收到租客款項，港幣 <strong>${rentReceived1.toLocaleString()}</strong><br>
-      Landlord confirms receipt from Tenant, HKD ${rentReceived1.toLocaleString()}</p>
+  const receiptBlocks = paymentReceipts
+    .map((row) => {
+      const amt = roundCurrency(row.amount);
+      return `
+      <p style="margin-top:8px;">業主確認收到租客款項，港幣 <strong>${amt.toLocaleString()}</strong><br>
+      Landlord confirms receipt from Tenant, HKD ${amt.toLocaleString()}</p>
       ${
-        s2.rentReceived1CheckNo?.trim()
-          ? `<p>支票號碼(如有) Check #(If Any) ${s2.rentReceived1CheckNo.trim()}</p>`
+        row.checkNo?.trim()
+          ? `<p>支票號碼(如有) Check #(If Any) ${row.checkNo.trim()}</p>`
           : ''
       }
-`
-      : '';
-  const receiptBlock2 =
-    rentReceived2 != null
-      ? `
-      <p style="margin-top:8px;">業主確認收到租客款項，港幣 <strong>${rentReceived2.toLocaleString()}</strong><br>
-      Landlord confirms receipt from Tenant, HKD ${rentReceived2.toLocaleString()}</p>
-      ${
-        s2.rentReceived2CheckNo?.trim()
-          ? `<p>支票號碼(如有) Check #(If Any) ${s2.rentReceived2CheckNo.trim()}</p>`
-          : ''
-      }
-`
-      : '';
+`;
+    })
+    .join('');
+  const keysPhotoImgs = keysPhotoKeys
+    .map((storageKey) => {
+      const buf = readLeaseUpload(storageKey);
+      if (!buf) return '';
+      const mime = mimeFromStorageKey(storageKey);
+      const dataUrl = `data:${mime};base64,${buf.toString('base64')}`;
+      return `<img src="${dataUrl}" alt="Keys" style="max-height:72px;max-width:120px;object-fit:cover;border:1px solid #ccc;margin:4px 6px 0 0;border-radius:4px;" />`;
+    })
+    .filter(Boolean)
+    .join('');
   const keysBlock =
-    keysCount > 0 || keyCardsCount > 0
+    keysCount > 0 || keyCardsCount > 0 || keysPhotoImgs
       ? `
       <p style="margin-top:8px;">租客確認接收到業主所交屬該物業的鎖匙及匙卡<br>
       Tenant confirms receipt of keys and key cards for the Premises</p>
-      <p><strong>${keysCount}</strong> 條鎖匙/key(s) 及/And <strong>${keyCardsCount}</strong> 匙卡/key card(s)</p>
+      ${
+        keysCount > 0 || keyCardsCount > 0
+          ? `<p><strong>${keysCount}</strong> 條鎖匙/key(s) 及/And <strong>${keyCardsCount}</strong> 匙卡/key card(s)</p>`
+          : ''
+      }
+      ${keysPhotoImgs ? `<div style="margin-top:6px;">${keysPhotoImgs}</div>` : ''}
 `
       : '';
 
@@ -545,8 +553,7 @@ ${getPdfDownloadScript(`住宅租約-${lease.tenantRef.nameChinese}-${toYMD(leas
   <div class="sign-row">
     <div class="sign-block">
       <p><strong>業主確認接受這合約內所有條款的約束：</strong><br>Confirmed and accepted all the terms and conditions herein by the Landlord:</p>
-      ${receiptBlock1}
-      ${receiptBlock2}
+      ${receiptBlocks}
       <p style="margin-top:24px;">簽署 Signed by the Landlord: _________________________</p>
       <p><strong>身份證/商業登記證號碼 HK ID / BR No.</strong> ${landlordHkid}</p>
       <p style="margin-top:12px;">日期 Date: _________________________</p>

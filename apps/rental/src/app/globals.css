@@ -56,6 +56,55 @@ input, select, textarea {
   padding: 1.5rem;
 }
 
+.lease-form-card {
+  max-width: min(100%, 56rem);
+  width: 100%;
+}
+
+.lease-form .lease-form-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(16rem, 1fr));
+  gap: 0 1.25rem;
+}
+
+.lease-landlord-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(14rem, 1fr));
+  gap: 0.75rem 1rem;
+}
+
+.lease-landlord-grid .lease-landlord-full {
+  grid-column: 1 / -1;
+}
+
+.lease-key-photos {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  margin-bottom: 0.5rem;
+}
+
+.lease-key-photo-item {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 0.25rem;
+}
+
+.lease-key-photo-item img {
+  width: 96px;
+  height: 72px;
+  object-fit: cover;
+  border-radius: 4px;
+  border: 1px solid var(--border);
+}
+
+@media (max-width: 640px) {
+  .lease-receipt-row {
+    grid-template-columns: 1fr !important;
+  }
+}
+
 .btn {
   display: inline-flex;
   align-items: center;

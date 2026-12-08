@@ -1,11 +1,13 @@
 'use client';
 
+import { useRef, useState } from 'react';
 import {
   DEFAULT_FEE_RESPONSIBILITIES,
   FEE_ROWS,
   type FeeKey,
   type FeeParty,
 } from '@/lib/documents/lease-document-utils';
+import { withBasePath } from '@/lib/base-path';
 
 /** Preset meter types for 錶數 (reading) */
 const READING_PRESET = ['電費', '水費'] as const;
@@ -35,7 +37,7 @@ export type EquipmentRecord = {
 };
 export type KeyValueRecord = { name: string; details: string };
 
-/** 錶數 - key-value with preset 電費, 水費 */
+/** 錶數 — empty by default; optional preset 電費／水費 via dropdown */
 export function ReadingField({
   records,
   onChange,
@@ -50,58 +52,66 @@ export function ReadingField({
     onChange(next);
   };
   const add = () => onChange([...records, { name: '', details: '' }]);
+  const addPreset = (name: string) => {
+    if (records.some((r) => r.name === name)) return;
+    onChange([...records, { name, details: '' }]);
+  };
   const remove = (i: number) => onChange(records.filter((_, idx) => idx !== i));
+  const unselectedPreset = READING_PRESET.filter((p) => !records.some((r) => r.name === p));
 
   return (
     <div className="form-group">
       <label>錶數</label>
       <div style={{ display: 'flex', flexDirection: 'column', gap: '0.5rem' }}>
-        {READING_PRESET.map((p) => {
-          const rec = records.find((r) => r.name === p);
-          const details = rec?.details ?? '';
-          return (
-            <div key={p} style={{ display: 'flex', gap: '0.5rem', alignItems: 'center' }}>
-              <span style={{ minWidth: '4rem' }}>{p}</span>
-              <input
-                type="text"
-                placeholder="讀數"
-                value={details}
-                onChange={(e) => {
-                  const next = records.filter((r) => r.name !== p);
-                  if (e.target.value) next.push({ name: p, details: e.target.value });
-                  onChange(next);
-                }}
-                style={{ flex: 1 }}
-              />
-            </div>
-          );
-        })}
-        {records
-          .filter((r) => !READING_PRESET.includes(r.name as any))
-          .map((r, i) => (
-            <div key={`custom-${i}`} style={{ display: 'flex', gap: '0.5rem', alignItems: 'center' }}>
-              <input
-                type="text"
-                placeholder="項目名稱"
-                value={r.name}
-                onChange={(e) => update(records.findIndex((x) => x === r), 'name', e.target.value)}
-                style={{ width: '6rem' }}
-              />
-              <input
-                type="text"
-                placeholder="讀數"
-                value={r.details}
-                onChange={(e) => update(records.findIndex((x) => x === r), 'details', e.target.value)}
-                style={{ flex: 1 }}
-              />
-              <button type="button" className="btn" style={{ padding: '0.25rem 0.5rem' }} onClick={() => remove(records.findIndex((x) => x === r))}>
-                刪除
-              </button>
-            </div>
-          ))}
-        <button type="button" className="btn" style={{ alignSelf: 'flex-start' }} onClick={add}>
-          + 新增項目
-        </button>
+        {records.length === 0 && (
+          <p style={{ color: 'var(--muted)', fontSize: '0.875rem', margin: 0 }}>
+            預設不留項目；可按「+ 新增項目」或從預設加入電費／水費。
+          </p>
+        )}
+        {records.map((r, i) => (
+          <div key={`reading-${i}`} style={{ display: 'flex', gap: '0.5rem', alignItems: 'center', flexWrap: 'wrap' }}>
+            <input
+              type="text"
+              placeholder="項目名稱"
+              value={r.name}
+              onChange={(e) => update(i, 'name', e.target.value)}
+              style={{ width: '7rem' }}
+            />
+            <input
+              type="text"
+              placeholder="讀數"
+              value={r.details}
+              onChange={(e) => update(i, 'details', e.target.value)}
+              style={{ flex: 1, minWidth: '8rem' }}
+            />
+            <button type="button" className="btn" style={{ padding: '0.25rem 0.5rem' }} onClick={() => remove(i)}>
+              刪除
+            </button>
+          </div>
+        ))}
+        <div style={{ display: 'flex', gap: '0.5rem', flexWrap: 'wrap', alignItems: 'center' }}>
+          <button type="button" className="btn" onClick={add}>
+            + 新增項目
+          </button>
+          {unselectedPreset.length > 0 && (
+            <select
+              defaultValue=""
+              onChange={(e) => {
+                const v = e.target.value;
+                if (v) addPreset(v);
+                e.target.value = '';
+              }}
+              style={{ maxWidth: '12rem' }}
+            >
+              <option value="">+ 從預設新增</option>
+              {unselectedPreset.map((p) => (
+                <option key={p} value={p}>
+                  {p}
+                </option>
+              ))}
+            </select>
+          )}
+        </div>
       </div>
     </div>
   );
@@ -218,55 +228,53 @@ export function LandlordField({
   return (
     <div className="form-group">
       <label>業主（供租約文件使用）</label>
-      <div style={{ display: 'flex', flexDirection: 'column', gap: '0.5rem' }}>
-        <div style={{ display: 'flex', gap: '0.5rem', alignItems: 'center' }}>
-          <span style={{ minWidth: '5rem' }}>中文姓名</span>
+      <p style={{ color: 'var(--muted)', fontSize: '0.875rem', marginBottom: '0.5rem' }}>
+        預設從物業業主帳戶帶入，可於此覆寫僅影響本租約文件。
+      </p>
+      <div className="lease-landlord-grid">
+        <div className="form-group" style={{ marginBottom: 0 }}>
+          <label style={{ fontSize: '0.8125rem' }}>中文姓名</label>
           <input
             type="text"
             placeholder="例如：張三"
             value={nameChinese}
             onChange={(e) => onChange({ nameChinese: e.target.value, nameEnglish, address, hkid, phone })}
-            style={{ flex: 1 }}
           />
         </div>
-        <div style={{ display: 'flex', gap: '0.5rem', alignItems: 'center' }}>
-          <span style={{ minWidth: '5rem' }}>英文姓名</span>
+        <div className="form-group" style={{ marginBottom: 0 }}>
+          <label style={{ fontSize: '0.8125rem' }}>英文姓名</label>
           <input
             type="text"
             placeholder="例如：Cheung Sam"
             value={nameEnglish}
             onChange={(e) => onChange({ nameChinese, nameEnglish: e.target.value, address, hkid, phone })}
-            style={{ flex: 1 }}
           />
         </div>
-        <div style={{ display: 'flex', gap: '0.5rem', alignItems: 'center' }}>
-          <span style={{ minWidth: '5rem' }}>聯絡地址</span>
+        <div className="form-group lease-landlord-full" style={{ marginBottom: 0 }}>
+          <label style={{ fontSize: '0.8125rem' }}>聯絡地址</label>
           <input
             type="text"
             placeholder="例如：九龍塘開心街15號開心大廈12樓A室"
             value={address ?? ''}
             onChange={(e) => onChange({ nameChinese, nameEnglish, address: e.target.value, hkid, phone })}
-            style={{ flex: 1 }}
           />
         </div>
-        <div style={{ display: 'flex', gap: '0.5rem', alignItems: 'center' }}>
-          <span style={{ minWidth: '5rem' }}>身份證號</span>
+        <div className="form-group" style={{ marginBottom: 0 }}>
+          <label style={{ fontSize: '0.8125rem' }}>身份證號</label>
           <input
             type="text"
             placeholder="例如：A123456(7)"
             value={hkid ?? ''}
             onChange={(e) => onChange({ nameChinese, nameEnglish, address, hkid: e.target.value, phone })}
-            style={{ flex: 1 }}
           />
         </div>
-        <div style={{ display: 'flex', gap: '0.5rem', alignItems: 'center' }}>
-          <span style={{ minWidth: '5rem' }}>電話</span>
+        <div className="form-group" style={{ marginBottom: 0 }}>
+          <label style={{ fontSize: '0.8125rem' }}>電話</label>
           <input
             type="text"
             placeholder="例如：98765432"
             value={phone ?? ''}
             onChange={(e) => onChange({ nameChinese, nameEnglish, address, hkid, phone: e.target.value })}
-            style={{ flex: 1 }}
           />
         </div>
       </div>
@@ -443,12 +451,15 @@ export type FeeResponsibilities = Record<FeeKey, FeeParty>;
 
 /** Schedule II data for HK tenancy agreement */
 export interface Schedule2Data {
+  /** @deprecated legacy — use paymentReceipts */
   rentReceived1?: string;
   rentReceived1CheckNo?: string;
   rentReceived2?: string;
   rentReceived2CheckNo?: string;
+  paymentReceipts?: PaymentReceiptRow[];
   keysCount?: string;
   keyCardsCount?: string;
+  keysPhotos?: string[];
   carParkIncluded?: boolean;
   carParkDetails?: string;
   rentFreeFrom?: string;
@@ -459,6 +470,16 @@ export interface Schedule2Data {
   feeResponsibilities?: Partial<FeeResponsibilities>;
 }
 
+const MAX_KEY_PHOTOS = 6;
+
+function attachmentPreviewUrl(storageKey: string): string {
+  const encoded = storageKey
+    .split('/')
+    .map((p) => encodeURIComponent(p))
+    .join('/');
+  return withBasePath(`/api/leases/attachments/${encoded}`);
+}
+
 export function defaultFeeResponsibilities(): FeeResponsibilities {
   return { ...DEFAULT_FEE_RESPONSIBILITIES };
 }
@@ -467,10 +488,15 @@ export function defaultFeeResponsibilities(): FeeResponsibilities {
 export function Schedule2Field({
   data,
   onChange,
+  leaseId,
 }: {
   data: Schedule2Data;
   onChange: (data: Schedule2Data) => void;
+  leaseId?: string;
 }) {
+  const uploadInputRef = useRef<HTMLInputElement>(null);
+  const [uploadError, setUploadError] = useState('');
+
   const update = (k: keyof Schedule2Data, v: string | boolean | undefined) => {
     onChange({ ...data, [k]: v });
   };
@@ -478,6 +504,51 @@ export function Schedule2Field({
   const setFee = (key: FeeKey, party: FeeParty) => {
     onChange({ ...data, feeResponsibilities: { ...fees, [key]: party } });
   };
+
+  const receipts: PaymentReceiptRow[] =
+    data.paymentReceipts ??
+    (() => {
+      const legacy: PaymentReceiptRow[] = [];
+      if (data.rentReceived1 != null && data.rentReceived1 !== '') {
+        legacy.push({ amount: data.rentReceived1, checkNo: data.rentReceived1CheckNo });
+      }
+      if (data.rentReceived2 != null && data.rentReceived2 !== '') {
+        legacy.push({ amount: data.rentReceived2, checkNo: data.rentReceived2CheckNo });
+      }
+      return legacy;
+    })();
+
+  const setReceipts = (next: PaymentReceiptRow[]) => {
+    onChange({
+      ...data,
+      paymentReceipts: next,
+      rentReceived1: undefined,
+      rentReceived1CheckNo: undefined,
+      rentReceived2: undefined,
+      rentReceived2CheckNo: undefined,
+    });
+  };
+
+  const keysPhotos = data.keysPhotos ?? [];
+
+  async function handlePhotoPick(file: File | null) {
+    setUploadError('');
+    if (!file) return;
+    if (keysPhotos.length >= MAX_KEY_PHOTOS) {
+      setUploadError(`最多 ${MAX_KEY_PHOTOS} 張相片`);
+      return;
+    }
+    const formData = new FormData();
+    formData.set('file', file);
+    if (leaseId) formData.set('leaseId', leaseId);
+    const res = await fetch(withBasePath('/api/leases/attachments'), { method: 'POST', body: formData });
+    const json = await res.json();
+    if (!res.ok) {
+      setUploadError(json.error || '上傳失敗');
+      return;
+    }
+    onChange({ ...data, keysPhotos: [...keysPhotos, json.storageKey as string] });
+  }
 
   return (
     <div className="form-group">
@@ -507,68 +578,136 @@ export function Schedule2Field({
         </div>
         <div style={{ border: '1px solid #ddd', padding: '0.75rem', borderRadius: '6px' }}>
           <strong style={{ fontSize: '0.875rem' }}>簽署確認：業主收到款項（列印於業主簽名欄）</strong>
-          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '0.5rem', marginTop: '0.5rem' }}>
-            <div>
-              <label style={{ fontSize: '0.8125rem' }}>第一筆 (如按金) HK$</label>
-              <input
-                type="number"
-                step="0.01"
-                min="0"
-                placeholder="0"
-                value={data.rentReceived1 ?? ''}
-                onChange={(e) => update('rentReceived1', e.target.value)}
-                style={{ width: '100%' }}
-              />
-              <input
-                type="text"
-                placeholder="支票號碼 (如有)"
-                value={data.rentReceived1CheckNo ?? ''}
-                onChange={(e) => update('rentReceived1CheckNo', e.target.value)}
-                style={{ width: '100%', marginTop: '0.25rem', fontSize: '0.875rem' }}
-              />
-            </div>
-            <div>
-              <label style={{ fontSize: '0.8125rem' }}>第二筆 (如首月租金) HK$</label>
-              <input
-                type="number"
-                step="0.01"
-                min="0"
-                placeholder="0"
-                value={data.rentReceived2 ?? ''}
-                onChange={(e) => update('rentReceived2', e.target.value)}
-                style={{ width: '100%' }}
-              />
-              <input
-                type="text"
-                placeholder="支票號碼 (如有)"
-                value={data.rentReceived2CheckNo ?? ''}
-                onChange={(e) => update('rentReceived2CheckNo', e.target.value)}
-                style={{ width: '100%', marginTop: '0.25rem', fontSize: '0.875rem' }}
-              />
-            </div>
+          <div style={{ display: 'flex', flexDirection: 'column', gap: '0.75rem', marginTop: '0.5rem' }}>
+            {receipts.map((row, i) => (
+              <div
+                key={`receipt-${i}`}
+                className="lease-receipt-row"
+                style={{
+                  display: 'grid',
+                  gridTemplateColumns: 'minmax(8rem, 1fr) minmax(8rem, 1fr) auto',
+                  gap: '0.5rem',
+                  alignItems: 'end',
+                }}
+              >
+                <div>
+                  <label style={{ fontSize: '0.8125rem' }}>
+                    第 {i + 1} 筆金額 HK$
+                  </label>
+                  <input
+                    type="number"
+                    step="0.01"
+                    min="0"
+                    placeholder="0"
+                    value={row.amount}
+                    onChange={(e) => {
+                      const next = [...receipts];
+                      next[i] = { ...next[i], amount: e.target.value };
+                      setReceipts(next);
+                    }}
+                    style={{ width: '100%' }}
+                  />
+                </div>
+                <div>
+                  <label style={{ fontSize: '0.8125rem' }}>支票號碼 (如有)</label>
+                  <input
+                    type="text"
+                    placeholder="支票號碼 (如有)"
+                    value={row.checkNo ?? ''}
+                    onChange={(e) => {
+                      const next = [...receipts];
+                      next[i] = { ...next[i], checkNo: e.target.value };
+                      setReceipts(next);
+                    }}
+                    style={{ width: '100%' }}
+                  />
+                </div>
+                <button
+                  type="button"
+                  className="btn"
+                  style={{ padding: '0.35rem 0.65rem' }}
+                  onClick={() => setReceipts(receipts.filter((_, idx) => idx !== i))}
+                >
+                  刪除
+                </button>
+              </div>
+            ))}
+            <button
+              type="button"
+              className="btn"
+              style={{ alignSelf: 'flex-start' }}
+              onClick={() => setReceipts([...receipts, { amount: '', checkNo: '' }])}
+            >
+              + 新增收款確認
+            </button>
           </div>
         </div>
         <div style={{ border: '1px solid #ddd', padding: '0.75rem', borderRadius: '6px' }}>
           <strong style={{ fontSize: '0.875rem' }}>簽署確認：鎖匙／匙卡（列印於租客簽名欄）</strong>
           <div style={{ display: 'flex', gap: '1rem', alignItems: 'center', flexWrap: 'wrap', marginTop: '0.5rem' }}>
-          <span style={{ minWidth: '5rem' }}>鎖匙 Keys</span>
-          <input
-            type="number"
-            min="0"
-            placeholder="0"
-            value={data.keysCount ?? ''}
-            onChange={(e) => update('keysCount', e.target.value)}
-            style={{ width: '4rem' }}
-          />
-          <span style={{ minWidth: '5rem' }}>匙卡 Key cards</span>
-          <input
-            type="number"
-            min="0"
-            placeholder="0"
-            value={data.keyCardsCount ?? ''}
-            onChange={(e) => update('keyCardsCount', e.target.value)}
-            style={{ width: '4rem' }}
-          />
+            <span style={{ minWidth: '5rem' }}>鎖匙 Keys</span>
+            <input
+              type="number"
+              min="0"
+              placeholder="0"
+              value={data.keysCount ?? ''}
+              onChange={(e) => update('keysCount', e.target.value)}
+              style={{ width: '4rem' }}
+            />
+            <span style={{ minWidth: '5rem' }}>匙卡 Key cards</span>
+            <input
+              type="number"
+              min="0"
+              placeholder="0"
+              value={data.keyCardsCount ?? ''}
+              onChange={(e) => update('keyCardsCount', e.target.value)}
+              style={{ width: '4rem' }}
+            />
+          </div>
+          <div style={{ marginTop: '0.75rem' }}>
+            <p style={{ fontSize: '0.8125rem', color: 'var(--muted)', marginBottom: '0.5rem' }}>
+              上傳鎖匙／匙卡相片（列印為縮圖，最多 {MAX_KEY_PHOTOS} 張，每張 ≤ 2MB）
+            </p>
+            {uploadError && (
+              <p style={{ color: 'var(--error)', fontSize: '0.8125rem', marginBottom: '0.5rem' }}>{uploadError}</p>
+            )}
+            <div className="lease-key-photos">
+              {keysPhotos.map((key) => (
+                <div key={key} className="lease-key-photo-item">
+                  {/* eslint-disable-next-line @next/next/no-img-element */}
+                  <img src={attachmentPreviewUrl(key)} alt="鎖匙相片" />
+                  <button
+                    type="button"
+                    className="btn"
+                    style={{ padding: '0.2rem 0.4rem', fontSize: '0.75rem' }}
+                    onClick={() =>
+                      onChange({ ...data, keysPhotos: keysPhotos.filter((k) => k !== key) })
+                    }
+                  >
+                    移除
+                  </button>
+                </div>
+              ))}
+            </div>
+            <input
+              ref={uploadInputRef}
+              type="file"
+              accept="image/jpeg,image/png,image/webp"
+              style={{ display: 'none' }}
+              onChange={(e) => {
+                const f = e.target.files?.[0] ?? null;
+                void handlePhotoPick(f);
+                e.target.value = '';
+              }}
+            />
+            <button
+              type="button"
+              className="btn"
+              disabled={keysPhotos.length >= MAX_KEY_PHOTOS}
+              onClick={() => uploadInputRef.current?.click()}
+            >
+              上傳相片
+            </button>
           </div>
         </div>
         <div style={{ border: '1px solid #ddd', padding: '0.75rem', borderRadius: '6px' }}>
@@ -654,6 +793,8 @@ export function Schedule2Field({
     </div>
   );
 }
+
+export type PaymentReceiptRow = { amount: string; checkNo?: string };
 
 export type StampDutyStatus = 'not_started' | 'stamped';
 export type Cr109Status = 'not_started' | 'submitted';
@@ -755,6 +896,10 @@ export function parseSchedule2Json(json: string | null | undefined): Schedule2Da
       rentReceived2CheckNo: obj.rentReceived2CheckNo != null ? String(obj.rentReceived2CheckNo) : undefined,
       keysCount: obj.keysCount != null ? String(obj.keysCount) : undefined,
       keyCardsCount: obj.keyCardsCount != null ? String(obj.keyCardsCount) : undefined,
+      keysPhotos: Array.isArray(obj.keysPhotos)
+        ? obj.keysPhotos.map((k) => String(k)).filter(Boolean)
+        : undefined,
+      paymentReceipts: parsePaymentReceiptsFromJson(obj),
       carParkIncluded: obj.carParkIncluded === true,
       carParkDetails: obj.carParkDetails != null ? String(obj.carParkDetails) : undefined,
       rentFreeFrom: obj.rentFreeFrom != null ? String(obj.rentFreeFrom) : undefined,
@@ -767,6 +912,33 @@ export function parseSchedule2Json(json: string | null | undefined): Schedule2Da
   } catch {
     return {};
   }
+}
+
+function parsePaymentReceiptsFromJson(obj: Record<string, unknown>): PaymentReceiptRow[] | undefined {
+  const raw = obj.paymentReceipts;
+  if (Array.isArray(raw) && raw.length > 0) {
+    return raw.map((item) => {
+      const o = item as Record<string, unknown>;
+      return {
+        amount: o.amount != null ? String(o.amount) : '',
+        checkNo: o.checkNo != null ? String(o.checkNo) : '',
+      };
+    });
+  }
+  const legacy: PaymentReceiptRow[] = [];
+  if (obj.rentReceived1 != null) {
+    legacy.push({
+      amount: String(obj.rentReceived1),
+      checkNo: obj.rentReceived1CheckNo != null ? String(obj.rentReceived1CheckNo) : '',
+    });
+  }
+  if (obj.rentReceived2 != null) {
+    legacy.push({
+      amount: String(obj.rentReceived2),
+      checkNo: obj.rentReceived2CheckNo != null ? String(obj.rentReceived2CheckNo) : '',
+    });
+  }
+  return legacy.length > 0 ? legacy : undefined;
 }
 
 function parseFeeResponsibilities(raw: unknown): Partial<FeeResponsibilities> | undefined {
@@ -782,12 +954,30 @@ function parseFeeResponsibilities(raw: unknown): Partial<FeeResponsibilities> | 
 /** Schedule2 data to JSON */
 export function toSchedule2Json(data: Schedule2Data): string {
   const obj: Record<string, unknown> = {};
-  if (data.rentReceived1 != null && data.rentReceived1 !== '') obj.rentReceived1 = parseFloat(data.rentReceived1);
-  if (data.rentReceived1CheckNo?.trim()) obj.rentReceived1CheckNo = data.rentReceived1CheckNo.trim();
-  if (data.rentReceived2 != null && data.rentReceived2 !== '') obj.rentReceived2 = parseFloat(data.rentReceived2);
-  if (data.rentReceived2CheckNo?.trim()) obj.rentReceived2CheckNo = data.rentReceived2CheckNo.trim();
+  const receiptRows =
+    data.paymentReceipts ??
+    (() => {
+      const legacy: PaymentReceiptRow[] = [];
+      if (data.rentReceived1 != null && data.rentReceived1 !== '') {
+        legacy.push({ amount: data.rentReceived1, checkNo: data.rentReceived1CheckNo });
+      }
+      if (data.rentReceived2 != null && data.rentReceived2 !== '') {
+        legacy.push({ amount: data.rentReceived2, checkNo: data.rentReceived2CheckNo });
+      }
+      return legacy;
+    })();
+  const paymentReceipts = receiptRows
+    .filter((r) => r.amount !== '' && !Number.isNaN(parseFloat(r.amount)))
+    .map((r) => {
+      const amount = parseFloat(r.amount);
+      const entry: Record<string, unknown> = { amount };
+      if (r.checkNo?.trim()) entry.checkNo = r.checkNo.trim();
+      return entry;
+    });
+  if (paymentReceipts.length > 0) obj.paymentReceipts = paymentReceipts;
   if (data.keysCount != null && data.keysCount !== '') obj.keysCount = parseInt(data.keysCount, 10);
   if (data.keyCardsCount != null && data.keyCardsCount !== '') obj.keyCardsCount = parseInt(data.keyCardsCount, 10);
+  if (data.keysPhotos && data.keysPhotos.length > 0) obj.keysPhotos = data.keysPhotos;
   if (data.carParkIncluded) {
     obj.carParkIncluded = true;
     if (data.carParkDetails?.trim()) obj.carParkDetails = data.carParkDetails.trim();

@@ -22,7 +22,7 @@ export default async function EditAccountPage() {
       <h1 style={{ marginTop: '1rem' }}>編輯用戶</h1>
 
       <div className="card" style={{ marginTop: '1.5rem' }}>
-        <AccountForm user={{ email: user.email, name: user.name }} />
+        <AccountForm user={user} />
       </div>
     </PageShell>
   );

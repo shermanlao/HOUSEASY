@@ -37,3 +37,6 @@ prisma/dev.db
 prisma/dev.db-journal
 *.db
 *.db-journal
+
+# Lease key photos (server-local uploads)
+apps/rental/data/lease-uploads

@@ -4,11 +4,17 @@ import { useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { withBasePath } from '@/lib/base-path';
 
-export function AccountForm({
-  user,
-}: {
-  user: { email: string; name: string };
-}) {
+export type AccountFormUser = {
+  email: string;
+  name: string;
+  nameChinese?: string | null;
+  nameEnglish?: string | null;
+  contact?: string | null;
+  landlordAddress?: string | null;
+  hkid?: string | null;
+};
+
+export function AccountForm({ user }: { user: AccountFormUser }) {
   const router = useRouter();
   const [error, setError] = useState('');
   const [saving, setSaving] = useState(false);
@@ -26,6 +32,11 @@ export function AccountForm({
       body: JSON.stringify({
         email: formData.get('email'),
         name: formData.get('name'),
+        nameChinese: formData.get('nameChinese'),
+        nameEnglish: formData.get('nameEnglish'),
+        contact: formData.get('contact'),
+        landlordAddress: formData.get('landlordAddress'),
+        hkid: formData.get('hkid'),
         password: password || undefined,
       }),
     });
@@ -40,7 +51,7 @@ export function AccountForm({
   }
 
   return (
-    <form onSubmit={handleSubmit} style={{ maxWidth: '400px' }}>
+    <form onSubmit={handleSubmit} className="lease-form" style={{ maxWidth: '36rem' }}>
       {error && (
         <div
           style={{
@@ -59,10 +70,40 @@ export function AccountForm({
         <input id="email" name="email" type="email" required defaultValue={user.email} />
       </div>
       <div className="form-group">
-        <label htmlFor="name">姓名</label>
+        <label htmlFor="name">顯示姓名</label>
         <input id="name" name="name" type="text" required defaultValue={user.name} />
       </div>
-      <div className="form-group">
+      <p style={{ fontSize: '0.875rem', color: 'var(--muted)', marginBottom: '0.75rem' }}>
+        以下資料用於租約文件「業主」欄位自動帶入，儲存於業主帳戶。
+      </p>
+      <div className="lease-landlord-grid">
+        <div className="form-group" style={{ marginBottom: 0 }}>
+          <label htmlFor="nameChinese">中文姓名</label>
+          <input id="nameChinese" name="nameChinese" type="text" defaultValue={user.nameChinese ?? ''} />
+        </div>
+        <div className="form-group" style={{ marginBottom: 0 }}>
+          <label htmlFor="nameEnglish">英文姓名</label>
+          <input id="nameEnglish" name="nameEnglish" type="text" defaultValue={user.nameEnglish ?? ''} />
+        </div>
+        <div className="form-group lease-landlord-full" style={{ marginBottom: 0 }}>
+          <label htmlFor="landlordAddress">聯絡地址</label>
+          <input
+            id="landlordAddress"
+            name="landlordAddress"
+            type="text"
+            defaultValue={user.landlordAddress ?? ''}
+          />
+        </div>
+        <div className="form-group" style={{ marginBottom: 0 }}>
+          <label htmlFor="hkid">身份證號</label>
+          <input id="hkid" name="hkid" type="text" defaultValue={user.hkid ?? ''} />
+        </div>
+        <div className="form-group" style={{ marginBottom: 0 }}>
+          <label htmlFor="contact">電話</label>
+          <input id="contact" name="contact" type="text" defaultValue={user.contact ?? ''} />
+        </div>
+      </div>
+      <div className="form-group" style={{ marginTop: '1rem' }}>
         <label htmlFor="role">角色</label>
         <input id="role" value="業主" readOnly />
       </div>

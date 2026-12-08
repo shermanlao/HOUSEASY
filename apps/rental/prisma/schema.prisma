@@ -14,9 +14,11 @@ model User {
   nameChinese   String?
   nameEnglish   String?
   passwordHash  String
-  role          String   @default("OWNER")
-  contact       String?
-  signaturePng  Bytes?
+  role             String   @default("OWNER")
+  contact         String?
+  landlordAddress String?
+  hkid            String?
+  signaturePng    Bytes?
   createdAt     DateTime @default(now())
   updatedAt     DateTime @updatedAt
 

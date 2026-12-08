@@ -86,6 +86,11 @@ export async function PATCH(request: NextRequest) {
       password: body.password || undefined,
       signaturePng: typeof body.signaturePng === 'string' ? body.signaturePng : undefined,
       clearSignature: body.clearSignature === true,
+      nameChinese: body.nameChinese,
+      nameEnglish: body.nameEnglish,
+      contact: body.contact,
+      landlordAddress: body.landlordAddress,
+      hkid: body.hkid,
     });
     if (result.error) {
       return Response.json({ error: result.error }, { status: 400 });

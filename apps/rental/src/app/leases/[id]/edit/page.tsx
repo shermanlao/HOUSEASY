@@ -92,7 +92,7 @@ export default async function EditLeasePage({
         </>
       }
     >
-      <div className="card" style={{ marginTop: '1rem', maxWidth: '600px' }}>
+      <div className="card lease-form-card" style={{ marginTop: '1rem' }}>
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '1rem' }}>
           <h1 style={{ margin: 0 }}>編輯租約</h1>
           <Link href={`/leases/${id}/print`} className="btn btn-secondary" target="_blank" rel="noopener">

@@ -9,6 +9,11 @@ export type AdminUserRow = {
   id: string;
   email: string;
   name: string;
+  nameChinese?: string | null;
+  nameEnglish?: string | null;
+  contact?: string | null;
+  landlordAddress?: string | null;
+  hkid?: string | null;
   role: string;
   createdAt: string | Date;
   hasSignature: boolean;
@@ -66,6 +71,11 @@ export function UsersList({
         name: formData.get('name'),
         role: formData.get('role'),
         password: password || undefined,
+        nameChinese: formData.get('nameChinese'),
+        nameEnglish: formData.get('nameEnglish'),
+        contact: formData.get('contact'),
+        landlordAddress: formData.get('landlordAddress'),
+        hkid: formData.get('hkid'),
         ...(signatureChange ?? {}),
       }),
     });
@@ -217,6 +227,46 @@ export function UsersList({
                   <option value="OWNER">業主</option>
                   <option value="ADMIN">管理員</option>
                 </select>
+              </div>
+              <p style={{ fontSize: '0.875rem', color: 'var(--muted)', marginBottom: '0.5rem' }}>
+                租約文件用業主資料（儲存於用戶帳戶）
+              </p>
+              <div className="lease-landlord-grid" style={{ marginBottom: '1rem' }}>
+                <div className="form-group" style={{ marginBottom: 0 }}>
+                  <label htmlFor="edit-nameChinese">中文姓名</label>
+                  <input
+                    id="edit-nameChinese"
+                    name="nameChinese"
+                    type="text"
+                    defaultValue={editing.nameChinese ?? ''}
+                  />
+                </div>
+                <div className="form-group" style={{ marginBottom: 0 }}>
+                  <label htmlFor="edit-nameEnglish">英文姓名</label>
+                  <input
+                    id="edit-nameEnglish"
+                    name="nameEnglish"
+                    type="text"
+                    defaultValue={editing.nameEnglish ?? ''}
+                  />
+                </div>
+                <div className="form-group lease-landlord-full" style={{ marginBottom: 0 }}>
+                  <label htmlFor="edit-landlordAddress">聯絡地址</label>
+                  <input
+                    id="edit-landlordAddress"
+                    name="landlordAddress"
+                    type="text"
+                    defaultValue={editing.landlordAddress ?? ''}
+                  />
+                </div>
+                <div className="form-group" style={{ marginBottom: 0 }}>
+                  <label htmlFor="edit-hkid">身份證號</label>
+                  <input id="edit-hkid" name="hkid" type="text" defaultValue={editing.hkid ?? ''} />
+                </div>
+                <div className="form-group" style={{ marginBottom: 0 }}>
+                  <label htmlFor="edit-contact">電話</label>
+                  <input id="edit-contact" name="contact" type="text" defaultValue={editing.contact ?? ''} />
+                </div>
               </div>
               <div className="form-group">
                 <label htmlFor="edit-password">新密碼（留空則不更改）</label>

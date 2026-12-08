@@ -8,13 +8,33 @@ export async function getOwnAccount() {
   const session = await requireAuth();
   const user = await prisma.user.findUnique({
     where: { id: session.id },
-    select: { id: true, email: true, name: true, role: true, createdAt: true },
+    select: {
+      id: true,
+      email: true,
+      name: true,
+      nameChinese: true,
+      nameEnglish: true,
+      contact: true,
+      landlordAddress: true,
+      hkid: true,
+      role: true,
+      createdAt: true,
+    },
   });
   if (!user || user.role !== 'OWNER') return null;
   return user;
 }
 
-export async function updateOwnAccount(data: { email: string; name: string; password?: string }) {
+export async function updateOwnAccount(data: {
+  email: string;
+  name: string;
+  password?: string;
+  nameChinese?: string;
+  nameEnglish?: string;
+  contact?: string;
+  landlordAddress?: string;
+  hkid?: string;
+}) {
   const session = await requireAuth();
   if (session.role !== 'OWNER') {
     return { error: '權限不足' };
@@ -48,6 +68,11 @@ export async function updateOwnAccount(data: { email: string; name: string; pass
     data: {
       email,
       name,
+      nameChinese: data.nameChinese?.trim() || null,
+      nameEnglish: data.nameEnglish?.trim() || null,
+      contact: data.contact?.trim() || null,
+      landlordAddress: data.landlordAddress?.trim() || null,
+      hkid: data.hkid?.trim() || null,
       ...(password ? { passwordHash: await bcrypt.hash(password, 10) } : {}),
     },
   });
