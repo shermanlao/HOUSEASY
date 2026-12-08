@@ -31,7 +31,18 @@ export async function getUsers() {
   await requireAdmin();
   const users = await prisma.user.findMany({
     orderBy: { createdAt: 'desc' },
-    select: { id: true, email: true, name: true, role: true, createdAt: true },
+    select: {
+      id: true,
+      email: true,
+      name: true,
+      nameChinese: true,
+      nameEnglish: true,
+      contact: true,
+      landlordAddress: true,
+      hkid: true,
+      role: true,
+      createdAt: true,
+    },
   });
   const signed = await prisma.user.findMany({
     where: { signaturePng: { not: null } },
@@ -59,9 +70,27 @@ export async function updateUser(data: {
   password?: string;
   signaturePng?: string;
   clearSignature?: boolean;
+  nameChinese?: string;
+  nameEnglish?: string;
+  contact?: string;
+  landlordAddress?: string;
+  hkid?: string;
 }) {
   await requireAdmin();
-  const { id, email, name, role, password, signaturePng, clearSignature } = data;
+  const {
+    id,
+    email,
+    name,
+    role,
+    password,
+    signaturePng,
+    clearSignature,
+    nameChinese,
+    nameEnglish,
+    contact,
+    landlordAddress,
+    hkid,
+  } = data;
 
   if (!id || !email || !name || !role) {
     return { error: '請填寫所有必填欄位' };
@@ -91,7 +120,21 @@ export async function updateUser(data: {
     role: string;
     passwordHash?: string;
     signaturePng?: Buffer | null;
-  } = { email, name, role };
+    nameChinese?: string | null;
+    nameEnglish?: string | null;
+    contact?: string | null;
+    landlordAddress?: string | null;
+    hkid?: string | null;
+  } = {
+    email,
+    name,
+    role,
+    nameChinese: nameChinese?.trim() || null,
+    nameEnglish: nameEnglish?.trim() || null,
+    contact: contact?.trim() || null,
+    landlordAddress: landlordAddress?.trim() || null,
+    hkid: hkid?.trim() || null,
+  };
 
   if (password) {
     updateData.passwordHash = await bcrypt.hash(password, 10);

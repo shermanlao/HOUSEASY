@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useCallback, useRef } from 'react';
 import { useRouter } from 'next/navigation';
 import { Link } from '@/components/NavLink';
 import { ErrorMessage } from '@/components/ErrorMessage';
@@ -31,6 +31,7 @@ import type {
   StampDutyStatus,
   Cr109Status,
 } from '@/components/LeaseJsonFields';
+import { useLandlordAutofill, type LeaseLandlordFormState } from '@/components/useLandlordAutofill';
 
 type Property = {
   id: string;
@@ -82,9 +83,11 @@ export function EditLeaseForm({
 }) {
   const router = useRouter();
   const [error, setError] = useState('');
-  const [selectedPropertyId, setSelectedPropertyId] = useState(
-    () => properties.find((p) => p.rooms.some((r) => r.id === lease.roomId))?.id ?? ''
+  const initialPropertyIdRef = useRef(
+    properties.find((p) => p.rooms.some((r) => r.id === lease.roomId))?.id ?? ''
   );
+  const [landlordAutofillOnPropertyChange, setLandlordAutofillOnPropertyChange] = useState(false);
+  const [selectedPropertyId, setSelectedPropertyId] = useState(() => initialPropertyIdRef.current);
   const [selectedRoomId, setSelectedRoomId] = useState(lease.roomId);
   const [selectedTenantId, setSelectedTenantId] = useState(lease.tenantId);
   const [issueDate, setIssueDate] = useState(lease.issueDate);
@@ -106,6 +109,15 @@ export function EditLeaseForm({
 
   const selectedProperty = properties.find((p) => p.id === selectedPropertyId);
   const roomsToShow = selectedProperty?.rooms ?? [];
+
+  const applyLandlordFromOwner = useCallback((data: LeaseLandlordFormState) => {
+    setLandlordData(data);
+  }, []);
+  useLandlordAutofill(
+    selectedPropertyId,
+    landlordAutofillOnPropertyChange && Boolean(selectedPropertyId),
+    applyLandlordFromOwner
+  );
 
   useEffect(() => {
     if (selectedRoomId) {
@@ -150,7 +162,7 @@ export function EditLeaseForm({
   }
 
   return (
-    <form onSubmit={handleSubmit}>
+    <form className="lease-form" onSubmit={handleSubmit}>
       {error && <ErrorMessage message={error} />}
       <input type="hidden" name="id" value={lease.id} />
       <div className="form-group">
@@ -160,9 +172,13 @@ export function EditLeaseForm({
           required
           value={selectedPropertyId}
           onChange={(e) => {
-            setSelectedPropertyId(e.target.value);
+            const v = e.target.value;
+            setSelectedPropertyId(v);
             setSelectedRoomId('');
             setSelectedTenantId('');
+            if (v && v !== initialPropertyIdRef.current) {
+              setLandlordAutofillOnPropertyChange(true);
+            }
           }}
         >
           <option value="">請選擇物業</option>
@@ -217,46 +233,48 @@ export function EditLeaseForm({
           可選：若房間已有租客，會自動帶入
         </p>
       </div>
-      <div className="form-group">
-        <label>發出日期</label>
-        <input name="issueDate" type="date" value={issueDate} onChange={(e) => setIssueDate(e.target.value)} />
-      </div>
-      <div className="form-group">
-        <label>簽署日期</label>
-        <input name="signDate" type="date" value={signDate} onChange={(e) => setSignDate(e.target.value)} />
-      </div>
-      <div className="form-group">
-        <label>起租日</label>
-        <input name="startDate" type="date" value={startDate} onChange={(e) => setStartDate(e.target.value)} />
-      </div>
-      <div className="form-group">
-        <label>到期日</label>
-        <input name="endDate" type="date" value={endDate} onChange={(e) => setEndDate(e.target.value)} />
-      </div>
-      <div className="form-group">
-        <label>租期</label>
-        <input name="duration" type="text" placeholder="例如 12 months" value={duration} onChange={(e) => setDuration(e.target.value)} />
-      </div>
-      <div className="form-group">
-        <label>租金 (HK$)</label>
-        <input name="rent" type="number" step="0.01" min="0" placeholder="0" value={rent} onChange={(e) => setRent(e.target.value)} />
-      </div>
-      <div className="form-group">
-        <label>每月繳租日（條款 1）</label>
-        <input
-          name="rentDueDay"
-          type="number"
-          min={1}
-          max={31}
-          value={rentDueDay}
-          onChange={(e) => setRentDueDay(e.target.value)}
-          style={{ width: '5rem' }}
-        />
-        <span style={{ marginLeft: '0.5rem', color: 'var(--muted)', fontSize: '0.875rem' }}>號或以前</span>
-      </div>
-      <div className="form-group">
-        <label>按金 (HK$)</label>
-        <input name="deposit" type="number" step="0.01" min="0" placeholder="0" value={deposit} onChange={(e) => setDeposit(e.target.value)} />
+      <div className="lease-form-grid">
+        <div className="form-group">
+          <label>發出日期</label>
+          <input name="issueDate" type="date" value={issueDate} onChange={(e) => setIssueDate(e.target.value)} />
+        </div>
+        <div className="form-group">
+          <label>簽署日期</label>
+          <input name="signDate" type="date" value={signDate} onChange={(e) => setSignDate(e.target.value)} />
+        </div>
+        <div className="form-group">
+          <label>起租日</label>
+          <input name="startDate" type="date" value={startDate} onChange={(e) => setStartDate(e.target.value)} />
+        </div>
+        <div className="form-group">
+          <label>到期日</label>
+          <input name="endDate" type="date" value={endDate} onChange={(e) => setEndDate(e.target.value)} />
+        </div>
+        <div className="form-group">
+          <label>租期</label>
+          <input name="duration" type="text" placeholder="例如 12 months" value={duration} onChange={(e) => setDuration(e.target.value)} />
+        </div>
+        <div className="form-group">
+          <label>租金 (HK$)</label>
+          <input name="rent" type="number" step="0.01" min="0" placeholder="0" value={rent} onChange={(e) => setRent(e.target.value)} />
+        </div>
+        <div className="form-group">
+          <label>每月繳租日（條款 1）</label>
+          <input
+            name="rentDueDay"
+            type="number"
+            min={1}
+            max={31}
+            value={rentDueDay}
+            onChange={(e) => setRentDueDay(e.target.value)}
+            style={{ width: '5rem' }}
+          />
+          <span style={{ marginLeft: '0.5rem', color: 'var(--muted)', fontSize: '0.875rem' }}>號或以前</span>
+        </div>
+        <div className="form-group">
+          <label>按金 (HK$)</label>
+          <input name="deposit" type="number" step="0.01" min="0" placeholder="0" value={deposit} onChange={(e) => setDeposit(e.target.value)} />
+        </div>
       </div>
       <div className="form-group">
         <label>備註</label>
@@ -274,7 +292,7 @@ export function EditLeaseForm({
         onChange={setLandlordData}
       />
       <ExtraDataField records={extraDataRecords} onChange={setExtraDataRecords} />
-      <Schedule2Field data={schedule2Data} onChange={setSchedule2Data} />
+      <Schedule2Field data={schedule2Data} onChange={setSchedule2Data} leaseId={lease.id} />
       <LeaseComplianceField
         stampDutyStatus={stampDutyStatus}
         cr109Status={cr109Status}

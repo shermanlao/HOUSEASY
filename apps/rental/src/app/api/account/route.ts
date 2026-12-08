@@ -8,6 +8,11 @@ export async function PATCH(request: NextRequest) {
       email: body.email,
       name: body.name,
       password: body.password || undefined,
+      nameChinese: body.nameChinese,
+      nameEnglish: body.nameEnglish,
+      contact: body.contact,
+      landlordAddress: body.landlordAddress,
+      hkid: body.hkid,
     });
     if (result.error) {
       return Response.json({ error: result.error }, { status: 400 });

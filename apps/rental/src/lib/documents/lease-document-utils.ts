@@ -79,6 +79,48 @@ export function parseInventoryFromEquipment(equipment: unknown): InventoryItem[]
   return result.filter((i) => i.name);
 }
 
+export type PaymentReceipt = { amount: number; checkNo?: string };
+
+/** N payment confirmations; merges legacy rentReceived1/2 fields. */
+export function parsePaymentReceipts(schedule2: unknown): PaymentReceipt[] {
+  if (!schedule2 || typeof schedule2 !== 'object' || Array.isArray(schedule2)) return [];
+  const s2 = schedule2 as Record<string, unknown>;
+  const raw = s2.paymentReceipts;
+  if (Array.isArray(raw) && raw.length > 0) {
+    const out: PaymentReceipt[] = [];
+    for (const item of raw) {
+      if (!item || typeof item !== 'object') continue;
+      const o = item as Record<string, unknown>;
+      const amount = o.amount != null ? Number(o.amount) : NaN;
+      if (Number.isNaN(amount)) continue;
+      const checkNo = o.checkNo != null ? String(o.checkNo).trim() : '';
+      out.push(checkNo ? { amount, checkNo } : { amount });
+    }
+    return out;
+  }
+  const legacy: PaymentReceipt[] = [];
+  if (s2.rentReceived1 != null && !Number.isNaN(Number(s2.rentReceived1))) {
+    legacy.push({
+      amount: Number(s2.rentReceived1),
+      checkNo: s2.rentReceived1CheckNo != null ? String(s2.rentReceived1CheckNo).trim() : undefined,
+    });
+  }
+  if (s2.rentReceived2 != null && !Number.isNaN(Number(s2.rentReceived2))) {
+    legacy.push({
+      amount: Number(s2.rentReceived2),
+      checkNo: s2.rentReceived2CheckNo != null ? String(s2.rentReceived2CheckNo).trim() : undefined,
+    });
+  }
+  return legacy;
+}
+
+export function parseKeysPhotos(schedule2: unknown): string[] {
+  if (!schedule2 || typeof schedule2 !== 'object' || Array.isArray(schedule2)) return [];
+  const raw = (schedule2 as Record<string, unknown>).keysPhotos;
+  if (!Array.isArray(raw)) return [];
+  return raw.map((k) => String(k).trim()).filter(Boolean);
+}
+
 export function parseMeterReadings(reading: unknown): { name: string; value: string }[] {
   if (!reading || typeof reading !== 'object' || Array.isArray(reading)) return [];
   return Object.entries(reading as Record<string, unknown>)

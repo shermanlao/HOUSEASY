@@ -15,3 +15,4 @@
 | [DEPLOY-PANEL.md](DEPLOY-PANEL.md) | Admin git versions and Put up for RentalEasy (`/rental/admin/deploy`) |
 | [PRINT.md](PRINT.md) | Statement and receipt print page, including Download PDF |
 | [NAVIGATION-IA.md](NAVIGATION-IA.md) | Navbar, `/leases`, `/statements`, room redirects, lease-before-statement |
+| [LEASES.md](LEASES.md) | Lease form UX, landlord autofill, receipts, key photos, print |

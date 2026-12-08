@@ -2,6 +2,8 @@
 
 import { prisma } from '@/lib/db';
 import { requireAuth } from '@/lib/auth';
+import { canAccessProperty } from '@/lib/access';
+import { landlordProfileFromUser, type LandlordProfile } from '@/lib/landlord-profile';
 import { Prisma } from '@prisma/client';
 
 export async function getLeasesForUser() {
@@ -145,17 +147,52 @@ export async function getLeaseForPrint(id: string) {
   return lease;
 }
 
-/** Get current user's nameChinese/nameEnglish for landlord autofill when creating new lease */
-export async function getCurrentUserForLandlord() {
+const landlordUserSelect = {
+  name: true,
+  nameChinese: true,
+  nameEnglish: true,
+  landlordAddress: true,
+  hkid: true,
+  contact: true,
+} as const;
+
+/** Get current user's landlord profile for lease form fallback */
+export async function getCurrentUserForLandlord(): Promise<LandlordProfile> {
   const session = await requireAuth();
   const user = await prisma.user.findUnique({
     where: { id: session.id },
-    select: { nameChinese: true, nameEnglish: true },
+    select: landlordUserSelect,
   });
-  return {
-    nameChinese: user?.nameChinese ?? '',
-    nameEnglish: user?.nameEnglish ?? '',
-  };
+  return landlordProfileFromUser(user ?? {});
+}
+
+/** Prefill lease landlord section from a property's owner record(s). */
+export async function getLandlordDefaultsForProperty(propertyId: string): Promise<LandlordProfile | null> {
+  const session = await requireAuth();
+  if (!(await canAccessProperty(propertyId, session))) return null;
+
+  const property = await prisma.property.findUnique({
+    where: { id: propertyId },
+    include: {
+      owners: {
+        include: { user: { select: landlordUserSelect } },
+        orderBy: { userId: 'asc' },
+      },
+    },
+  });
+  if (!property) return null;
+
+  const owners = property.owners ?? [];
+  if (owners.length === 0) {
+    const self = await prisma.user.findUnique({
+      where: { id: session.id },
+      select: landlordUserSelect,
+    });
+    return landlordProfileFromUser(self ?? {});
+  }
+
+  const preferred = owners.find((o) => o.userId === session.id) ?? owners[0];
+  return landlordProfileFromUser(preferred.user);
 }
 
 /** Get leases for rooms in a property, ordered by updatedAt desc (most recent first). Used for statement form. */

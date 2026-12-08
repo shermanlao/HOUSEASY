@@ -46,7 +46,7 @@ export default async function NewLeasePage({
       session={session}
       breadcrumb={<Link href="/leases">← 返回租約列表</Link>}
     >
-      <div className="card" style={{ marginTop: '1rem', maxWidth: '600px' }}>
+      <div className="card lease-form-card" style={{ marginTop: '1rem' }}>
         <h1>新增租約</h1>
         {propertiesForForm.length === 0 || tenants.length === 0 ? (
           <p style={{ color: 'var(--muted)' }}>請先新增物業、房間及租客</p>
