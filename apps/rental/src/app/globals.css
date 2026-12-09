@@ -160,7 +160,7 @@ input, select, textarea {
   font-weight: 500;
 }
 
-.form-group input,
+.form-group input:not([type='checkbox']):not([type='radio']),
 .form-group select,
 .form-group textarea {
   width: 100%;
@@ -168,6 +168,12 @@ input, select, textarea {
   border: 1px solid var(--border);
   border-radius: 6px;
   font-size: 0.875rem;
+}
+
+.form-group input[type='checkbox'],
+.form-group input[type='radio'] {
+  width: auto;
+  flex-shrink: 0;
 }
 
 .form-group input:focus,

@@ -24,6 +24,9 @@ export async function createActiveTenant(data: {
   nameEnglish: string;
   phone: string;
   passportOrHkid?: string;
+  isWholeUnit?: boolean;
+  startDate?: Date;
+  monthlyRent?: number | null;
 }) {
   try {
     return await prisma.$transaction(async (tx) => {
@@ -32,8 +35,16 @@ export async function createActiveTenant(data: {
         select: { id: true },
       });
       if (active) throw new Error(ACTIVE_TENANT_ERROR);
+      const { monthlyRent, startDate, isWholeUnit, passportOrHkid, ...rest } = data;
       return tx.tenant.create({
-        data: { ...data, isActive: true },
+        data: {
+          ...rest,
+          passportOrHkid: passportOrHkid ?? null,
+          isWholeUnit: isWholeUnit ?? false,
+          ...(startDate !== undefined ? { startDate } : {}),
+          ...(monthlyRent !== undefined ? { monthlyRent } : {}),
+          isActive: true,
+        },
       });
     });
   } catch (err) {

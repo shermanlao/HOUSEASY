@@ -1,6 +1,7 @@
 import { NextRequest } from 'next/server';
 import { prisma } from '@/lib/db';
 import { requireAuth } from '@/lib/auth';
+import { normalizeTenantNames, validateTenantFormFields } from '@/lib/tenant-form';
 
 function num(n: unknown): number {
   if (typeof n === 'number') return n;
@@ -69,20 +70,27 @@ export async function PATCH(
     const { id } = await params;
 
     const formData = await request.formData();
-    const nameChinese = formData.get('nameChinese') as string;
-    const nameEnglish = formData.get('nameEnglish') as string;
-    const phone = formData.get('phone') as string;
+    const { nameChinese, nameEnglish } = normalizeTenantNames(
+      formData.get('nameChinese'),
+      formData.get('nameEnglish')
+    );
+    const phone = formData.get('phone');
     const passportOrHkid = (formData.get('passportOrHkid') as string) || undefined;
     const isWholeUnit = formData.get('isWholeUnit') === '1';
     const startDateStr = formData.get('startDate') as string | null;
     const monthlyRentStr = formData.get('monthlyRent') as string | null;
 
-    if (!nameChinese || !nameEnglish || !phone) {
-      return Response.json(
-        { error: '請填寫必填欄位' },
-        { status: 400 }
-      );
+    const validationError = validateTenantFormFields({
+      roomId: 'x',
+      nameChinese,
+      nameEnglish,
+      phone,
+      requireRoom: false,
+    });
+    if (validationError) {
+      return Response.json({ error: validationError }, { status: 400 });
     }
+    const phoneStr = (phone as string).trim();
 
     const tenant = await prisma.tenant.findUnique({
       where: { id },
@@ -107,7 +115,7 @@ export async function PATCH(
     const updateData: Record<string, unknown> = {
       nameChinese,
       nameEnglish,
-      phone,
+      phone: phoneStr,
       passportOrHkid,
       isWholeUnit,
     };
