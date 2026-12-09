@@ -29,6 +29,7 @@ JWT_SECRET="long-random-string"
 COOKIE_SECURE="true"
 SEARCH_ADMIN_TOKEN="shared-secret-with-search-app"
 SEARCH_API_URL="http://127.0.0.1:3001"
+VISITOR_INGEST_TOKEN="shared-secret-with-search-app"
 PORT=3002
 HOSTNAME=127.0.0.1
 NODE_ENV=production
@@ -45,6 +46,8 @@ HOSTNAME=127.0.0.1
 NODE_ENV=production
 JWT_SECRET="same-as-rental-app"
 SEARCH_ADMIN_TOKEN="shared-secret-with-rental-app"
+RENTAL_VISITOR_INGEST_URL="http://127.0.0.1:3002/rental/api/visitor-ingest"
+VISITOR_INGEST_TOKEN="shared-secret-with-rental-app"
 ```
 
 ## Nginx (HTTPS)

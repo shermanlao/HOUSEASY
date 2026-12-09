@@ -181,3 +181,20 @@ model Payment {
 
   user User @relation(fields: [userId], references: [id], onDelete: Cascade)
 }
+
+/// Public page visits (search + rental). IPs stored as salted hash only.
+model SiteVisit {
+  id         String   @id @default(cuid())
+  visitedAt  DateTime @default(now())
+  app        String
+  path       String
+  referrer   String?
+  userAgent  String?
+  deviceHint String?
+  ipHash     String?
+  isBot      Boolean  @default(false)
+
+  @@index([visitedAt])
+  @@index([app, visitedAt])
+  @@index([ipHash, visitedAt])
+}
