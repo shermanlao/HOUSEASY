@@ -1,4 +1,4 @@
-import type { H28Region } from "@/lib/h28-filter-vocabulary";
+import { H28_REGIONS, type H28Region } from "@/lib/h28-filter-vocabulary";
 
 /** Map sub-district labels (as stored in DB) to 28Hse macro regions */
 export const DISTRICT_TO_REGION: Record<string, H28Region> = {
@@ -127,6 +127,25 @@ export function getDistrictsForRegion(region: H28Region): string[] {
   return Object.entries(DISTRICT_TO_REGION)
     .filter(([, r]) => r === region)
     .map(([d]) => d);
+}
+
+export function isDistrictInRegion(
+  district: string,
+  region: H28Region
+): boolean {
+  return getRegionForDistrict(district) === region;
+}
+
+/** Restrict DB district labels to those mapped to `region`; no region = full list. */
+export function filterDistrictOptionsByRegion(
+  districtOptions: string[],
+  region?: string
+): string[] {
+  if (!region || !(H28_REGIONS as readonly string[]).includes(region)) {
+    return districtOptions;
+  }
+  const macro = region as H28Region;
+  return districtOptions.filter((d) => isDistrictInRegion(d, macro));
 }
 
 export function regionMetadataContains(region: H28Region): string {

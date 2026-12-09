@@ -31,7 +31,7 @@
 | 28Hse 篩選詞彙 | `src/lib/h28-filter-vocabulary.ts` | 篩選組與 canonical 標籤 |
 | 28Hse 標籤擷取 | `src/lib/h28-tag-extraction.ts` | 同步時標籤正規化 |
 | 相片連結 | `src/lib/image-urls.ts` | 同步只存 URL，不下載圖片 |
-| 香港地區對應 | `src/lib/hk-regions.ts` | 大區 ↔ 地區映射 |
+| 香港地區對應 | `src/lib/hk-regions.ts` | 大區 ↔ 地區映射；篩選 UI 以 `filterDistrictOptionsByRegion` 收窄地區下拉 |
 | 篩選 UI | `src/components/ListingFilters.tsx` | 搵樓篩選（含三態包含/排除） |
 | 範圍輸入 | `src/components/FilterRangeInput.tsx` | 售價以萬元輸入；URL 仍為港元 |
 | 已選條件標籤 | `src/components/ActiveFilterPills.tsx` | 篩選區上方顯示可移除條件標籤 |
