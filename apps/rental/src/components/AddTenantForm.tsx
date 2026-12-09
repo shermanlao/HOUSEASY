@@ -25,6 +25,14 @@ export function AddTenantForm({
     e.preventDefault();
     setError('');
     const form = e.currentTarget;
+    const nameChinese =
+      (form.querySelector('[name="nameChinese"]') as HTMLInputElement)?.value?.trim() ?? '';
+    const nameEnglish =
+      (form.querySelector('[name="nameEnglish"]') as HTMLInputElement)?.value?.trim() ?? '';
+    if (!nameChinese && !nameEnglish) {
+      setError('請填寫中文或英文姓名其中一項');
+      return;
+    }
     const formData = new FormData(form);
     formData.set('roomId', roomId);
     if (tenant) formData.set('id', tenant.id);
@@ -64,11 +72,21 @@ export function AddTenantForm({
       <div style={{ display: 'flex', flexWrap: 'wrap', gap: '1rem', alignItems: 'flex-end' }}>
         <div className="form-group" style={{ marginBottom: 0, minWidth: '120px' }}>
           <label>姓名（中文）</label>
-          <input name="nameChinese" type="text" required defaultValue={tenant?.nameChinese || ''} />
+          <input
+            name="nameChinese"
+            type="text"
+            placeholder="中文或英文至少填一項"
+            defaultValue={tenant?.nameChinese || ''}
+          />
         </div>
         <div className="form-group" style={{ marginBottom: 0, minWidth: '140px' }}>
           <label>姓名（英文）</label>
-          <input name="nameEnglish" type="text" required defaultValue={tenant?.nameEnglish || ''} />
+          <input
+            name="nameEnglish"
+            type="text"
+            placeholder="中文或英文至少填一項"
+            defaultValue={tenant?.nameEnglish || ''}
+          />
         </div>
         <div className="form-group" style={{ marginBottom: 0, minWidth: '100px' }}>
           <label>電話</label>

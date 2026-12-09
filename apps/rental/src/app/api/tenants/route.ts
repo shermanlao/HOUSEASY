@@ -3,30 +3,53 @@ import { prisma } from '@/lib/db';
 import { requireAuth } from '@/lib/auth';
 import { canAccessRoom } from '@/lib/access';
 import { ACTIVE_TENANT_ERROR, createActiveTenant, deleteInactiveTenant, setTenantActive } from '@/lib/tenant';
+import {
+  normalizeTenantNames,
+  parseTenantExtendedFields,
+  validateTenantFormFields,
+} from '@/lib/tenant-form';
 
 export async function POST(request: NextRequest) {
   try {
     const session = await requireAuth();
     const formData = await request.formData();
-    const roomId = formData.get('roomId') as string;
-    const nameChinese = formData.get('nameChinese') as string;
-    const nameEnglish = formData.get('nameEnglish') as string;
-    const phone = formData.get('phone') as string;
+    const roomId = formData.get('roomId');
+    const { nameChinese, nameEnglish } = normalizeTenantNames(
+      formData.get('nameChinese'),
+      formData.get('nameEnglish')
+    );
+    const phone = formData.get('phone');
     const passportOrHkid = (formData.get('passportOrHkid') as string) || undefined;
-
-    if (!roomId || !nameChinese || !nameEnglish || !phone) {
-      return Response.json(
-        { error: '請填寫必填欄位' },
-        { status: 400 }
-      );
+    const validationError = validateTenantFormFields({
+      roomId,
+      nameChinese,
+      nameEnglish,
+      phone,
+    });
+    if (validationError) {
+      return Response.json({ error: validationError }, { status: 400 });
     }
 
-    if (!(await canAccessRoom(roomId, session))) {
+    const roomIdStr = roomId as string;
+    const phoneStr = (phone as string).trim();
+
+    if (!(await canAccessRoom(roomIdStr, session))) {
       return Response.json({ error: '權限不足' }, { status: 403 });
     }
 
+    const extended = parseTenantExtendedFields(formData);
+
     try {
-      await createActiveTenant({ roomId, nameChinese, nameEnglish, phone, passportOrHkid });
+      await createActiveTenant({
+        roomId: roomIdStr,
+        nameChinese,
+        nameEnglish,
+        phone: phoneStr,
+        passportOrHkid,
+        isWholeUnit: extended.isWholeUnit,
+        startDate: extended.startDate,
+        monthlyRent: extended.monthlyRent,
+      });
     } catch (err) {
       if (err instanceof Error && err.message === ACTIVE_TENANT_ERROR) {
         return Response.json({ error: ACTIVE_TENANT_ERROR }, { status: 400 });
@@ -65,14 +88,24 @@ export async function PATCH(request: NextRequest) {
       });
     }
 
-    const nameChinese = formData.get('nameChinese') as string;
-    const nameEnglish = formData.get('nameEnglish') as string;
-    const phone = formData.get('phone') as string;
+    const { nameChinese, nameEnglish } = normalizeTenantNames(
+      formData.get('nameChinese'),
+      formData.get('nameEnglish')
+    );
+    const phone = formData.get('phone');
     const passportOrHkid = (formData.get('passportOrHkid') as string) || null;
 
-    if (!id || !nameChinese || !nameEnglish || !phone) {
-      return Response.json({ error: '請填寫必填欄位' }, { status: 400 });
+    const validationError = validateTenantFormFields({
+      roomId: 'x',
+      nameChinese,
+      nameEnglish,
+      phone,
+      requireRoom: false,
+    });
+    if (!id || validationError) {
+      return Response.json({ error: validationError ?? '租客不存在' }, { status: 400 });
     }
+    const phoneStr = (phone as string).trim();
 
     const tenant = await prisma.tenant.findUnique({
       where: { id },
@@ -85,7 +118,7 @@ export async function PATCH(request: NextRequest) {
 
     await prisma.tenant.update({
       where: { id },
-      data: { nameChinese, nameEnglish, phone, passportOrHkid },
+      data: { nameChinese, nameEnglish, phone: phoneStr, passportOrHkid },
     });
     return Response.json({
       success: true,

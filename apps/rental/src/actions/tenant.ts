@@ -4,6 +4,11 @@ import { prisma } from '@/lib/db';
 import { requireAuth } from '@/lib/auth';
 import { accessiblePropertyIds, canAccessProperty, canAccessRoom } from '@/lib/access';
 import { ACTIVE_TENANT_ERROR, createActiveTenant } from '@/lib/tenant';
+import {
+  normalizeTenantNames,
+  parseTenantExtendedFields,
+  validateTenantFormFields,
+} from '@/lib/tenant-form';
 
 export async function getTenantsForUser(propertyId?: string) {
   const session = await requireAuth();
@@ -59,22 +64,42 @@ export async function getTenantsForRoomReassign(propertyId: string) {
 
 export async function createTenant(formData: FormData) {
   const session = await requireAuth();
-  const roomId = formData.get('roomId') as string;
-  const nameChinese = formData.get('nameChinese') as string;
-  const nameEnglish = formData.get('nameEnglish') as string;
-  const phone = formData.get('phone') as string;
+  const roomId = formData.get('roomId');
+  const { nameChinese, nameEnglish } = normalizeTenantNames(
+    formData.get('nameChinese'),
+    formData.get('nameEnglish')
+  );
+  const phone = formData.get('phone');
   const passportOrHkid = (formData.get('passportOrHkid') as string) || undefined;
 
-  if (!roomId || !nameChinese || !nameEnglish || !phone) {
-    return { error: '請填寫必填欄位' };
-  }
+  const validationError = validateTenantFormFields({
+    roomId,
+    nameChinese,
+    nameEnglish,
+    phone,
+  });
+  if (validationError) return { error: validationError };
 
-  if (!(await canAccessRoom(roomId, session))) {
+  const roomIdStr = roomId as string;
+  const phoneStr = (phone as string).trim();
+
+  if (!(await canAccessRoom(roomIdStr, session))) {
     return { error: '權限不足' };
   }
 
+  const extended = parseTenantExtendedFields(formData);
+
   try {
-    await createActiveTenant({ roomId, nameChinese, nameEnglish, phone, passportOrHkid });
+    await createActiveTenant({
+      roomId: roomIdStr,
+      nameChinese,
+      nameEnglish,
+      phone: phoneStr,
+      passportOrHkid,
+      isWholeUnit: extended.isWholeUnit,
+      startDate: extended.startDate,
+      monthlyRent: extended.monthlyRent,
+    });
   } catch (err) {
     if (err instanceof Error && err.message === ACTIVE_TENANT_ERROR) {
       return { error: ACTIVE_TENANT_ERROR };
@@ -108,16 +133,24 @@ export async function updateTenant(
   const tenant = await prisma.tenant.findUnique({ where: { id } });
   if (!tenant) return { error: '租客不存在' };
   if (!(await canAccessRoom(tenant.roomId, session))) return { error: '權限不足' };
-  if (!data.nameChinese || !data.nameEnglish || !data.phone) {
-    return { error: '請填寫必填欄位' };
-  }
+  const nameChinese = data.nameChinese.trim();
+  const nameEnglish = data.nameEnglish.trim();
+  const phone = data.phone.trim();
+  const validationError = validateTenantFormFields({
+    roomId: 'x',
+    nameChinese,
+    nameEnglish,
+    phone,
+    requireRoom: false,
+  });
+  if (validationError) return { error: validationError };
 
   await prisma.tenant.update({
     where: { id },
     data: {
-      nameChinese: data.nameChinese,
-      nameEnglish: data.nameEnglish,
-      phone: data.phone,
+      nameChinese,
+      nameEnglish,
+      phone,
       passportOrHkid: data.passportOrHkid || null,
     },
   });
