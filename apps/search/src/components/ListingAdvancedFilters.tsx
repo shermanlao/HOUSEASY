@@ -8,7 +8,9 @@ import {
   H28_PRICE_PRESETS,
   H28_REGIONS,
   H28_ROOM_OPTIONS,
+  type H28Region,
 } from "@/lib/h28-filter-vocabulary";
+import { isDistrictInRegion } from "@/lib/hk-regions";
 import type { FilterMode, ListingFilters } from "@/lib/listing-filters-shared";
 import { getFilterGroups, getTagMode } from "@/lib/listing-filters-shared";
 
@@ -52,9 +54,20 @@ export function ListingAdvancedFilters({
             <select
               className="rounded-lg border border-slate-300 px-3 py-2"
               value={filters.region ?? ""}
-              onChange={(e) =>
-                onUpdate({ region: e.target.value || undefined, district: undefined })
-              }
+              onChange={(e) => {
+                const region = (e.target.value || undefined) as
+                  | H28Region
+                  | undefined;
+                const patch: Partial<ListingFilters> = { region };
+                if (
+                  region &&
+                  filters.district &&
+                  !isDistrictInRegion(filters.district, region)
+                ) {
+                  patch.district = undefined;
+                }
+                onUpdate(patch);
+              }}
             >
               <option value="">不限</option>
               {H28_REGIONS.map((r) => (

@@ -13,7 +13,7 @@ interface PageProps {
 export default async function ListingsPage({ searchParams }: PageProps) {
   const params = await searchParams;
   const filters = parseListingSearchParams(params);
-  const districtOptions = await getDistinctDistricts(filters.region);
+  const districtOptions = await getDistinctDistricts();
   const result = await getListings(filters);
 
   return (

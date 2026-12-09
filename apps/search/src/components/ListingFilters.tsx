@@ -8,6 +8,7 @@ import {
 } from "./ActiveFilterPills";
 import { FilterRangeInput } from "./FilterRangeInput";
 import { ListingAdvancedFilters } from "./ListingAdvancedFilters";
+import { filterDistrictOptionsByRegion } from "@/lib/hk-regions";
 import {
   areListingFiltersEqual,
   emptyListingFilters,
@@ -71,6 +72,11 @@ export function ListingFilters({ districtOptions }: ListingFiltersProps) {
   );
 
   const sortOptions = getSortOptions();
+
+  const draftDistrictOptions = useMemo(
+    () => filterDistrictOptionsByRegion(districtOptions, draft.region),
+    [districtOptions, draft.region]
+  );
 
   return (
     <div className="space-y-4">
@@ -181,7 +187,7 @@ export function ListingFilters({ districtOptions }: ListingFiltersProps) {
           <div className="mt-4 border-t border-slate-100 pt-4">
             <ListingAdvancedFilters
               filters={draft}
-              districtOptions={districtOptions}
+              districtOptions={draftDistrictOptions}
               onToggleTag={(tag) =>
                 setDraft((prev) => toggleTagInFilters(prev, tag))
               }
