@@ -9,3 +9,4 @@
 | [apps/search/markdown_index.md](../apps/search/markdown_index.md) | Search app doc index |
 | [apps/rental/README.md](../apps/rental/README.md) | RentalEasy app |
 | [apps/rental/docs/markdown_index.md](../apps/rental/docs/markdown_index.md) | Rental app doc index |
+| [apps/rental/docs/VISITOR-MONITOR.md](../apps/rental/docs/VISITOR-MONITOR.md) | Public visitor monitor (admin) |

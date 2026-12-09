@@ -10,6 +10,7 @@
 - Monorepo 總覽：[../../README.md](../../README.md)
 - 生產部署：與 RentalEasy 共用 Hostinger VPS；本站為 `/`，租務為 `/rental`（見 [../../docs/DEPLOY-VPS-HOSTINGER.md](../../docs/DEPLOY-VPS-HOSTINGER.md)）
 - 管理員搜尋控制台在租務 `/rental/admin/search`（見 [../rental/docs/SEARCH-ADMIN.md](../rental/docs/SEARCH-ADMIN.md)）；同步 API 需 `SEARCH_ADMIN_TOKEN`
+- 公開訪客記錄由 middleware 轉發至租務 `POST /rental/api/visitor-ingest`（見 [../rental/docs/VISITOR-MONITOR.md](../rental/docs/VISITOR-MONITOR.md)）
 
 ## 模組對應
 

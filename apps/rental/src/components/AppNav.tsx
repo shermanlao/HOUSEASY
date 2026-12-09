@@ -20,6 +20,7 @@ export function AppNav({
       )}
       {role === 'ADMIN' && <Link href="/admin/deploy">版本管理</Link>}
       {role === 'ADMIN' && <Link href="/admin/search">搜尋管理</Link>}
+      {role === 'ADMIN' && <Link href="/admin/visitors">訪客監察</Link>}
       <LogoutButton />
     </nav>
   );
