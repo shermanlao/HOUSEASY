@@ -8,7 +8,7 @@ Admin page: `/rental/admin/users` (admin only).
 - **用戶列表** — click a row to open an edit dialog; save via `PATCH /api/admin/users`
 - **刪除** — button on each row; `DELETE /api/admin/users`. The signed-in account and the last remaining admin cannot be deleted. Property-owner links for that user are removed with the account.
 
-Editable fields: email, name, role (`ADMIN` | `OWNER`), 租約文件用業主資料（中文/英文姓名、聯絡地址、身份證號、電話）、password (required on create; optional on edit), and **簽署**.
+Editable fields: email, name, role (`ADMIN` | `OWNER`), 租約文件用業主資料（中文/英文姓名、聯絡地址、身份證/商業登記證號碼（HK ID / BR No.）、電話）、password (required on create; optional on edit), and **簽署**. The `hkid` column stores either an HKID or a BR number (free text; no format validation).
 
 ## 簽署
 

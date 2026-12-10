@@ -19,7 +19,7 @@
 | 租單 | `/rental/tenancy/[id]/edit` | 租單列表、租單詳情 |
 | 收據 | `/rental/receipts/[id]/edit` | 收據管理列表 |
 | 用戶（管理員） | `/rental/admin/users` 編輯對話框（含簽署） | 管理員用戶列表（點擊列） |
-| 用戶（業主） | `/rental/account/edit` | 業主「用戶管理」列表，只有自己一列；含租約用業主姓名／地址／身份證／電話 |
+| 用戶（業主） | `/rental/account/edit` | 業主「用戶管理」列表，只有自己一列；含租約用業主姓名／地址／身份證或商業登記證號碼／電話 |
 | 租約 | `/rental/leases/new`、`/rental/leases/[id]/edit` | 租約列表、房間詳情；見 [LEASES.md](LEASES.md) |
 
 儲存走既有集合 API 的 `PATCH`（`/api/properties`、`/api/rooms`、`/api/tenants`、`/api/statements`、`/api/receipts`、`/api/account`）。權限與檢視相同：業主只能改自己物業底下的資料，以及自己的用戶帳號。

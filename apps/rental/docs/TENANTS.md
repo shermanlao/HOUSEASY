@@ -10,7 +10,7 @@ Required:
 
 Optional on create (persisted via `POST /api/tenants`):
 
-- `passportOrHkid`
+- `passportOrHkid` — passport, HKID, or business registration (BR) number; free text in column `passportOrHkid`. UI label: `護照/身份證/商業登記證號碼` (`TENANT_ID_NUMBER_LABEL` in `src/lib/identity-labels.ts`).
 - `startDate`
 - `monthlyRent` (number or cleared to `null`)
 - `isWholeUnit` (`1` / `true` when checked)

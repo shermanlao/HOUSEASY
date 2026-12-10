@@ -6,6 +6,7 @@ import { AddTenantForm } from '@/components/AddTenantForm';
 import { DeleteTenantButton } from '@/components/DeleteTenantButton';
 import { TenantActiveButton } from '@/components/TenantActiveButton';
 import { PageShell } from '@/components/PageShell';
+import { TENANT_ID_NUMBER_LABEL } from '@/lib/identity-labels';
 import { formatMonthlyRent } from '@/lib/rent';
 
 export default async function RoomDetailPage({
@@ -69,7 +70,7 @@ export default async function RoomDetailPage({
                 <th>姓名（中文）</th>
                 <th>姓名（英文）</th>
                 <th>電話</th>
-                <th>護照/身份證</th>
+                <th>{TENANT_ID_NUMBER_LABEL}</th>
                 <th>狀態</th>
                 <th>操作</th>
               </tr>

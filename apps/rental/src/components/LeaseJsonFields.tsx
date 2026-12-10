@@ -8,6 +8,7 @@ import {
   type FeeParty,
 } from '@/lib/documents/lease-document-utils';
 import { withBasePath } from '@/lib/base-path';
+import { LANDLORD_ID_NUMBER_LABEL, LANDLORD_ID_NUMBER_PLACEHOLDER } from '@/lib/identity-labels';
 
 /** Preset meter types for 錶數 (reading) */
 const READING_PRESET = ['電費', '水費'] as const;
@@ -260,10 +261,10 @@ export function LandlordField({
           />
         </div>
         <div className="form-group" style={{ marginBottom: 0 }}>
-          <label style={{ fontSize: '0.8125rem' }}>身份證號</label>
+          <label style={{ fontSize: '0.8125rem' }}>{LANDLORD_ID_NUMBER_LABEL}</label>
           <input
             type="text"
-            placeholder="例如：A123456(7)"
+            placeholder={LANDLORD_ID_NUMBER_PLACEHOLDER}
             value={hkid ?? ''}
             onChange={(e) => onChange({ nameChinese, nameEnglish, address, hkid: e.target.value, phone })}
           />
@@ -301,13 +302,15 @@ export function ExtraDataField({
   return (
     <div className="form-group">
       <label>額外資料</label>
-      <p style={{ color: 'var(--muted)', fontSize: '0.875rem', marginBottom: '0.5rem' }}>供租約文件使用，如身份證號、地址等</p>
+      <p style={{ color: 'var(--muted)', fontSize: '0.875rem', marginBottom: '0.5rem' }}>
+        供租約文件使用，如身份證/商業登記證號碼、地址等
+      </p>
       <div style={{ display: 'flex', flexDirection: 'column', gap: '0.5rem' }}>
         {records.map((r, i) => (
           <div key={i} style={{ display: 'flex', gap: '0.5rem', alignItems: 'center' }}>
             <input
               type="text"
-              placeholder="項目名稱（如：身份證）"
+              placeholder="項目名稱（如：身份證/商業登記證號碼）"
               value={r.name}
               onChange={(e) => update(i, 'name', e.target.value)}
               style={{ width: '8rem' }}

@@ -3,6 +3,7 @@
 import { useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { withBasePath } from '@/lib/base-path';
+import { LANDLORD_ID_NUMBER_LABEL, LANDLORD_ID_NUMBER_PLACEHOLDER } from '@/lib/identity-labels';
 
 export type AccountFormUser = {
   email: string;
@@ -95,8 +96,14 @@ export function AccountForm({ user }: { user: AccountFormUser }) {
           />
         </div>
         <div className="form-group" style={{ marginBottom: 0 }}>
-          <label htmlFor="hkid">身份證號</label>
-          <input id="hkid" name="hkid" type="text" defaultValue={user.hkid ?? ''} />
+          <label htmlFor="hkid">{LANDLORD_ID_NUMBER_LABEL}</label>
+          <input
+            id="hkid"
+            name="hkid"
+            type="text"
+            placeholder={LANDLORD_ID_NUMBER_PLACEHOLDER}
+            defaultValue={user.hkid ?? ''}
+          />
         </div>
         <div className="form-group" style={{ marginBottom: 0 }}>
           <label htmlFor="contact">電話</label>

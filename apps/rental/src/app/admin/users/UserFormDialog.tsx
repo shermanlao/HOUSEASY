@@ -1,5 +1,6 @@
 'use client';
 
+import { LANDLORD_ID_NUMBER_LABEL, LANDLORD_ID_NUMBER_PLACEHOLDER } from '@/lib/identity-labels';
 import { SignatureField, type SignatureChange } from './SignatureField';
 import type { AdminUserRow } from './UsersList';
 
@@ -134,8 +135,14 @@ export function UserFormDialog({
               />
             </div>
             <div className="form-group" style={{ marginBottom: 0 }}>
-              <label htmlFor="user-hkid">身份證號</label>
-              <input id="user-hkid" name="hkid" type="text" defaultValue={user?.hkid ?? ''} />
+              <label htmlFor="user-hkid">{LANDLORD_ID_NUMBER_LABEL}</label>
+              <input
+                id="user-hkid"
+                name="hkid"
+                type="text"
+                placeholder={LANDLORD_ID_NUMBER_PLACEHOLDER}
+                defaultValue={user?.hkid ?? ''}
+              />
             </div>
             <div className="form-group" style={{ marginBottom: 0 }}>
               <label htmlFor="user-contact">電話</label>
