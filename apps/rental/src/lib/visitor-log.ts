@@ -4,16 +4,18 @@ import {
   sanitizePublicPath,
   truncate,
 } from '@/lib/visitor-request';
-
-const BOT_UA =
-  /bot|crawler|spider|slurp|facebookexternalhit|whatsapp|telegram|preview|headless|lighthouse|pagespeed|bingpreview|googlebot|bingbot|yandex|baiduspider|duckduckbot|semrush|ahrefs|petalbot/i;
+import { classifyVisitorBot } from '@/lib/visitor-bot';
+import { parseUtmFromSearch } from '@/lib/visitor-source';
 
 const MAX_REFERRER = 500;
 const MAX_USER_AGENT = 400;
 
+export const VISIT_IDLE_MS = 30 * 60 * 1000;
+
 export type VisitorIngestPayload = {
   app: 'search' | 'rental';
   path: string;
+  search?: string | null;
   referrer?: string | null;
   userAgent?: string | null;
   ip?: string | null;
@@ -28,9 +30,9 @@ export function hashIp(ip: string | null | undefined): string | null {
   return createHash('sha256').update(`${salt}:${ip}`).digest('hex').slice(0, 16);
 }
 
+/** @deprecated Use classifyVisitorBot — kept for tests/callers expecting boolean bots. */
 export function isBotUserAgent(userAgent: string | null | undefined): boolean {
-  if (!userAgent) return false;
-  return BOT_UA.test(userAgent);
+  return classifyVisitorBot(userAgent) !== null;
 }
 
 export function deviceHintFromUserAgent(userAgent: string | null | undefined): string | null {
@@ -49,6 +51,19 @@ export function deviceHintFromUserAgent(userAgent: string | null | undefined): s
   return `${form} · ${browser}`;
 }
 
+export type DeviceFilterBucket = 'mobile' | 'desktop';
+
+export function deviceHintMatchesFilter(
+  deviceHint: string | null | undefined,
+  filter: DeviceFilterBucket,
+): boolean {
+  if (!deviceHint) return filter === 'desktop';
+  if (filter === 'mobile') {
+    return /Mobile|Tablet/.test(deviceHint);
+  }
+  return /Desktop/.test(deviceHint);
+}
+
 /** Start of current calendar day in Asia/Hong_Kong, as UTC Date. */
 export function hktDayStartUtc(now = new Date()): Date {
   const parts = new Intl.DateTimeFormat('en-CA', {
@@ -62,6 +77,12 @@ export function hktDayStartUtc(now = new Date()): Date {
   const d = parts.find((p) => p.type === 'day')?.value;
   if (!y || !m || !d) return now;
   return new Date(`${y}-${m}-${d}T00:00:00+08:00`);
+}
+
+export function hktRangeStartUtc(days: 1 | 7 | 30, now = new Date()): Date {
+  const todayStart = hktDayStartUtc(now);
+  if (days === 1) return todayStart;
+  return new Date(todayStart.getTime() - (days - 1) * 24 * 60 * 60 * 1000);
 }
 
 export function formatHktDateTime(iso: string): string {
@@ -78,7 +99,9 @@ export function buildVisitRecord(payload: VisitorIngestPayload) {
   const userAgent = payload.userAgent ? truncate(payload.userAgent, MAX_USER_AGENT) : null;
   const referrer = payload.referrer ? truncate(payload.referrer, MAX_REFERRER) : null;
   const ipHash = hashIp(payload.ip);
-  const isBot = isBotUserAgent(userAgent);
+  const botKind = classifyVisitorBot(userAgent);
+  const isBot = botKind !== null;
+  const utm = parseUtmFromSearch(payload.search);
 
   return {
     app: payload.app,
@@ -88,5 +111,9 @@ export function buildVisitRecord(payload: VisitorIngestPayload) {
     deviceHint: deviceHintFromUserAgent(userAgent),
     ipHash,
     isBot,
+    botKind,
+    utmSource: utm.utmSource ?? null,
+    utmMedium: utm.utmMedium ?? null,
+    utmCampaign: utm.utmCampaign ?? null,
   };
 }

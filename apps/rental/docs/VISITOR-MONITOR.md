@@ -14,18 +14,31 @@ Sherman and other **ADMIN** users can review public-site traffic at **`/rental/a
 |-------|--------|
 | `visitedAt` | Server time (displayed in Asia/Hong_Kong) |
 | `app` | `search` (houseasy.io `/`) or `rental` (`/rental/...`) |
-| `path` | Public URL path (e.g. `/listings`, `/rental/login`) |
-| `referrer` | `Referer` header if present, truncated |
-| `userAgent` | Truncated; not shown in UI list (used for bot detection) |
+| `path` | Public URL pathname (e.g. `/listings`, `/rental/login`) |
+| `utmSource` / `utmMedium` / `utmCampaign` | From query string on landing request only (parsed at ingest) |
+| `referrer` | Raw `Referer` header if present, truncated (not shown as source when internal) |
+| `userAgent` | Truncated; used for bot classification |
 | `deviceHint` | e.g. `Mobile · Chrome` |
 | `ipHash` | First 16 hex chars of SHA-256(salt + client IP); **not** raw IP |
-| `isBot` | Heuristic from user-agent |
+| `botKind` | `null` (真人), `ai_crawler`, or `scraper` |
+| `isBot` | `true` when `botKind` is set (legacy-friendly) |
+| `visitSessionId` | Same id for pages in one visit (30‑minute idle timeout, same `ipHash`) |
+| `entryChannel` | Channel at visit entry: Direct, 搜尋器, 社交, WhatsApp / Telegram, 其他網站 |
+| `entrySourceLabel` | UTM, external referrer label, or 直接到訪 |
+| `continuesVisit` | `true` for in-visit page views (UI shows 「沿用今次到訪入口」) |
 
-**Not** logged: cookies, request bodies, query strings with sensitive form data (only path; standard query params on URLs are stored as part of `path`).
+**Not** logged: cookies, request bodies, full IP, or `HEAD` requests. Only **GET** HTML navigations are ingested.
 
 ## Public routes excluded
 
 `/api/*`, `/_next/*`, static assets, and `/rental/admin/*` are not logged.
+
+## Admin UI
+
+- Date range: **今日**, **7 日**, **30 日** (HKT).
+- Filters: app (搜尋 / 租務) and device (手機 / 電腦).
+- Summary cards, daily trend (views + unique visitors), top pages, landing pages, external referrers, channel breakdown, new vs returning visitors (by `ipHash` before range).
+- **來源** ignores same-site `houseasy.io` referrers; prefers UTM, then external referrer, else Direct.
 
 ## Auth
 
@@ -36,7 +49,7 @@ Sherman and other **ADMIN** users can review public-site traffic at **`/rental/a
 
 After deploy:
 
-1. **RentalEasy** — `npx prisma migrate deploy` (creates `SiteVisit`).
+1. **RentalEasy** — `npx prisma migrate deploy` (see `20261210120000_site_visit_analytics`).
 2. Set on **both** apps (or rely on `SEARCH_ADMIN_TOKEN` fallback):
    - `VISITOR_INGEST_TOKEN` (rental + search)
    - `RENTAL_VISITOR_INGEST_URL=http://127.0.0.1:3002/rental/api/visitor-ingest` (search only)
@@ -45,6 +58,10 @@ After deploy:
 ## Code
 
 - Model: `prisma/schema.prisma` → `SiteVisit`
+- Source / channel: `src/lib/visitor-source.ts`
+- Bot classes: `src/lib/visitor-bot.ts`
+- Session: `src/lib/visitor-session.ts`
+- Analytics: `src/lib/visitor-analytics.ts`
 - Ingest: `src/app/api/visitor-ingest/route.ts`
 - Admin API: `src/app/api/admin/visitors/route.ts`
 - UI: `src/app/admin/visitors/`

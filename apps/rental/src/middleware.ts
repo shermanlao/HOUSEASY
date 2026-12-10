@@ -21,6 +21,7 @@ function queueRentalVisitLog(request: NextRequest, sitePath: string) {
   const body = JSON.stringify({
     app: 'rental',
     path: sitePath,
+    search: request.nextUrl.search || undefined,
     referrer,
     userAgent,
     ip,
@@ -37,7 +38,7 @@ function queueRentalVisitLog(request: NextRequest, sitePath: string) {
 }
 
 export function middleware(request: NextRequest) {
-  if (request.method !== 'GET' && request.method !== 'HEAD') {
+  if (request.method !== 'GET') {
     return NextResponse.next();
   }
 
