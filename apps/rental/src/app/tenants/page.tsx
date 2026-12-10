@@ -3,6 +3,7 @@ import { getSession } from '@/lib/auth';
 import { getTenantsForUser } from '@/actions/tenant';
 import { getPropertiesForUser } from '@/actions/property';
 import { PageLayout } from '@/components/PageLayout';
+import { TENANT_ID_NUMBER_LABEL } from '@/lib/identity-labels';
 import { DeleteTenantButton } from './DeleteTenantButton';
 
 export default async function TenantsPage({
@@ -64,7 +65,7 @@ export default async function TenantsPage({
                 <th>房間</th>
                 <th>物業</th>
                 <th>電話</th>
-                <th>護照/身份證</th>
+                <th>{TENANT_ID_NUMBER_LABEL}</th>
                 <th>類型</th>
                 <th>操作</th>
               </tr>
@@ -93,7 +94,7 @@ export default async function TenantsPage({
                     )}
                   </td>
                   <td data-label="電話">{t.phone}</td>
-                  <td data-label="護照/身份證">{t.passportOrHkid || '-'}</td>
+                  <td data-label={TENANT_ID_NUMBER_LABEL}>{t.passportOrHkid || '-'}</td>
                   <td data-label="類型">{t.isWholeUnit ? '全單位' : '-'}</td>
                   <td data-label="操作">
                     <Link href={`/tenants/${t.id}/edit`}>編輯</Link>

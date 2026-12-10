@@ -5,6 +5,7 @@ import { ErrorMessage } from '@/components/ErrorMessage';
 import { useRouter } from 'next/navigation';
 import { Link } from '@/components/NavLink';
 import { withBasePath } from '@/lib/base-path';
+import { TENANT_ID_NUMBER_LABEL } from '@/lib/identity-labels';
 
 type Property = {
   id: string;
@@ -121,7 +122,7 @@ export function AddTenantFormForTenantsPage({
         <input name="phone" type="text" required />
       </div>
       <div className="form-group">
-        <label>護照/身份證</label>
+        <label>{TENANT_ID_NUMBER_LABEL}</label>
         <input name="passportOrHkid" type="text" />
       </div>
       <div className="form-group">

@@ -3,6 +3,7 @@
 import { useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { withBasePath } from '@/lib/base-path';
+import { TENANT_ID_NUMBER_LABEL } from '@/lib/identity-labels';
 
 export function AddTenantForm({
   roomId,
@@ -93,7 +94,7 @@ export function AddTenantForm({
           <input name="phone" type="text" required defaultValue={tenant?.phone || ''} />
         </div>
         <div className="form-group" style={{ marginBottom: 0, minWidth: '120px' }}>
-          <label>護照/身份證</label>
+          <label>{TENANT_ID_NUMBER_LABEL}</label>
           <input name="passportOrHkid" type="text" defaultValue={tenant?.passportOrHkid || ''} />
         </div>
         <button type="submit" className="btn btn-primary">
