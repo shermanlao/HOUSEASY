@@ -6,7 +6,7 @@ import {
   resolveEntrySource,
   type VisitorChannel,
 } from '@/lib/visitor-source';
-import { botKindLabel } from '@/lib/visitor-bot';
+import { botKindLabel, effectiveBotKind } from '@/lib/visitor-bot';
 import { deviceHintMatchesFilter, hktDayStartUtc, type DeviceFilterBucket } from '@/lib/visitor-log';
 
 export type VisitorsRangeDays = 1 | 7 | 30;
@@ -30,6 +30,7 @@ export type SiteVisitRow = {
   entrySourceLabel: string | null;
   continuesVisit: boolean;
   ipHash: string | null;
+  userAgent: string | null;
 };
 
 function matchesApp(row: SiteVisitRow, app: AppFilter): boolean {
@@ -43,7 +44,7 @@ function matchesDevice(row: SiteVisitRow, device: DeviceFilter): boolean {
 }
 
 function isHuman(row: SiteVisitRow): boolean {
-  return !row.botKind && !row.isBot;
+  return effectiveBotKind(row.userAgent, row.botKind, row.isBot) === null;
 }
 
 export function buildVisitWhere(
@@ -93,7 +94,11 @@ export function displaySourceForRow(row: SiteVisitRow): {
 }
 
 export function typeLabelForRow(row: SiteVisitRow): string {
-  return botKindLabel(row.botKind as 'ai_crawler' | 'scraper' | null, row.isBot);
+  return botKindLabel(
+    row.botKind as 'ai_crawler' | 'scraper' | null,
+    row.isBot,
+    row.userAgent,
+  );
 }
 
 function hktDayKey(date: Date): string {
@@ -122,7 +127,7 @@ export function aggregateVisitorAnalytics(
   let aiCrawler = 0;
   let scraper = 0;
   for (const r of filtered) {
-    const kind = r.botKind || (r.isBot ? 'scraper' : null);
+    const kind = effectiveBotKind(r.userAgent, r.botKind, r.isBot);
     if (kind === 'ai_crawler') aiCrawler += 1;
     else if (kind === 'scraper') scraper += 1;
   }
@@ -143,6 +148,7 @@ export function aggregateVisitorAnalytics(
   const channelCounts = new Map<VisitorChannel, number>();
   const landingCounts = new Map<string, number>();
   const seenSessionLanding = new Set<string>();
+  const seenSessionChannel = new Set<string>();
 
   let newVisitors = 0;
   let returningVisitors = 0;
@@ -162,10 +168,18 @@ export function aggregateVisitorAnalytics(
 
     pageCounts.set(row.path, (pageCounts.get(row.path) || 0) + 1);
 
-    const display = displaySourceForRow(row);
-    channelCounts.set(display.channel, (channelCounts.get(display.channel) || 0) + 1);
-
     if (!row.continuesVisit) {
+      const display = displaySourceForRow(row);
+      const sessionKey = row.visitSessionId;
+      if (sessionKey) {
+        if (!seenSessionChannel.has(sessionKey)) {
+          seenSessionChannel.add(sessionKey);
+          channelCounts.set(display.channel, (channelCounts.get(display.channel) || 0) + 1);
+        }
+      } else {
+        channelCounts.set(display.channel, (channelCounts.get(display.channel) || 0) + 1);
+      }
+
       if (row.visitSessionId) {
         if (!seenSessionLanding.has(row.visitSessionId)) {
           seenSessionLanding.add(row.visitSessionId);

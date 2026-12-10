@@ -16,6 +16,17 @@ export function sanitizePublicPath(pathname: string): string | null {
   return pathname.length > 500 ? pathname.slice(0, 500) : pathname;
 }
 
+/** Keep in sync with apps/rental/src/lib/visitor-request.ts — search app has no shared import. */
+export function shouldSkipVisitorNavigation(request: NextRequest): boolean {
+  if (request.nextUrl.searchParams.has('_rsc')) return true;
+  const purpose = request.headers.get('Purpose') || request.headers.get('Sec-Purpose');
+  if (purpose === 'prefetch') return true;
+  if (request.headers.get('Next-Router-Prefetch') === '1') return true;
+  if (request.headers.get('X-Middleware-Prefetch') === '1') return true;
+  if (request.headers.get('RSC') === '1') return true;
+  return false;
+}
+
 export function shouldSkipVisitorLog(pathname: string): boolean {
   if (!pathname) return true;
   if (pathname.startsWith('/api/')) return true;

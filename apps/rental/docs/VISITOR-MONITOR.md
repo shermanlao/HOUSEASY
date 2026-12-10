@@ -27,7 +27,9 @@ Sherman and other **ADMIN** users can review public-site traffic at **`/rental/a
 | `entrySourceLabel` | UTM, external referrer label, or 直接到訪 |
 | `continuesVisit` | `true` for in-visit page views (UI shows 「沿用今次到訪入口」) |
 
-**Not** logged: cookies, request bodies, full IP, or `HEAD` requests. Only **GET** HTML navigations are ingested.
+**Not** logged: cookies, request bodies, full IP, `HEAD` requests, Next.js RSC flights (`?_rsc=`), or router prefetch requests (`RSC: 1`, `Next-Router-Prefetch`, `Purpose: prefetch`). Only **GET** full HTML navigations are ingested.
+
+Historical rows before this filter may include client-navigation duplicates; query strings were not stored, so those rows cannot be removed retroactively.
 
 ## Public routes excluded
 
@@ -37,7 +39,9 @@ Sherman and other **ADMIN** users can review public-site traffic at **`/rental/a
 
 - Date range: **今日**, **7 日**, **30 日** (HKT).
 - Filters: app (搜尋 / 租務) and device (手機 / 電腦).
-- Summary cards, daily trend (views + unique visitors), top pages, landing pages, external referrers, channel breakdown, new vs returning visitors (by `ipHash` before range).
+- Summary cards: **瀏覽次數** (human page views) vs **不重複訪客** (distinct `ipHash`, human only), plus new/returning visitors, AI 爬蟲 / 爬蟲 request counts.
+- Daily trend, top pages (by views), landing pages (visit entry), external referrers, **渠道分佈** (one count per visit session at entry — not every page in the visit).
+- Bot UA rules include `GoogleOther` and similar Google fetchers as 爬蟲. Stored rows are reclassified on read from `userAgent` when rules change (no DB migration required for display).
 - **來源** ignores same-site `houseasy.io` referrers; prefers UTM, then external referrer, else Direct.
 
 ## Auth
