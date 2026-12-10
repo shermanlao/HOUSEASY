@@ -27,9 +27,13 @@ Sherman and other **ADMIN** users can review public-site traffic at **`/rental/a
 | `entrySourceLabel` | UTM, external referrer label, or 直接到訪 |
 | `continuesVisit` | `true` for in-visit page views (UI shows 「沿用今次到訪入口」) |
 
-**Not** logged: cookies, request bodies, full IP, `HEAD` requests, Next.js RSC flights (`?_rsc=`), or router prefetch requests (`RSC: 1`, `Next-Router-Prefetch`, `Purpose: prefetch`). Only **GET** full HTML navigations are ingested.
+**Not** logged: cookies, request bodies, full IP, or `HEAD` requests. Only **GET** requests to public HTML routes (per matcher) are ingested.
 
-Historical rows before this filter may include client-navigation duplicates; query strings were not stored, so those rows cannot be removed retroactively.
+### RSC / prefetch vs 瀏覽次數（Next 14 / 15）
+
+Middleware runs **after** Next normalizes the URL (`_rsc` is stripped from `nextUrl`; see `stripInternalSearchParams` in the framework). Flight headers are not a reliable signal for “prefetch only” vs “user clicked a link” — App Router client navigations also use RSC. We **do not** skip RSC-shaped requests in middleware: doing so would undercount real in-app page changes, and the signals are usually invisible here anyway (`skipMiddlewareUrlNormalize` is not enabled).
+
+Soft client-side navigations can therefore each produce a visit row (aligned with 「每次打開或切換頁面計一筆」). Use **不重複訪客** (`ipHash`) when interpreting traffic volume. Query strings are not stored on `SiteVisit`, so past rows cannot be reclassified as RSC vs document load.
 
 ## Public routes excluded
 

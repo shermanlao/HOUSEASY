@@ -5,7 +5,6 @@ import {
   rentalPublicSitePath,
   sanitizePublicPath,
   shouldSkipVisitorLog,
-  shouldSkipVisitorNavigation,
 } from '@/lib/visitor-request';
 import { visitorIngestToken } from '@/lib/visitor-ingest-auth';
 
@@ -40,10 +39,6 @@ function queueRentalVisitLog(request: NextRequest, sitePath: string) {
 
 export function middleware(request: NextRequest) {
   if (request.method !== 'GET') {
-    return NextResponse.next();
-  }
-
-  if (shouldSkipVisitorNavigation(request)) {
     return NextResponse.next();
   }
 
