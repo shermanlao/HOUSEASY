@@ -51,11 +51,15 @@ export function SiteFooterAttribution() {
   return (
     <footer className="mt-auto border-t border-slate-200 bg-white px-4 py-6 text-sm text-slate-600">
       <p className="mx-auto max-w-6xl leading-relaxed">
-        本網站僅整合 28Hse、Squarefoot 及中原地產 Open Data
-        等開放資料，資料僅供參考，以各平台官方網站為準。本網站不涵蓋中原地產主站、美聯、House730
-        等需授權平台之盤源。
+        Houseasy 是物業資訊搜尋平台，樓盤資料整理自 28Hse、Squarefoot
+        等第三方網站，並附原站連結；樓市統計整理自中原地產 Open Data
+        及政府統計處。所有資料僅供參考，可能有延誤或誤差，請以原站刊登內容及有關方面最新公布為準。Houseasy
+        並非地產代理，不提供地產代理服務，亦不代表或獲任何資料來源網站授權或認可。
       </p>
-      <div className="mx-auto mt-3 flex max-w-6xl flex-wrap gap-4">
+      <div className="mx-auto mt-3 flex max-w-6xl flex-wrap items-center gap-4">
+        <Link href="/terms" className="text-blue-600 hover:underline">
+          使用條款及免責聲明
+        </Link>
         {Object.values(DATA_SOURCES).map((source) => (
           <Link
             key={source.id}

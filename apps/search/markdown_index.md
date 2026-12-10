@@ -7,6 +7,7 @@
 - [docs/data-sources.md](./docs/data-sources.md) — 開放資料來源與標註規範
 - [docs/listing-filters.md](./docs/listing-filters.md) — 28Hse 風格篩選與包含/排除
 - [docs/prisma-database.md](./docs/prisma-database.md) — Prisma / SQLite 資料表與 Studio
+- [docs/terms-page.md](./docs/terms-page.md) — 公開使用條款及免責聲明頁（`/terms`）
 - Monorepo 總覽：[../../README.md](../../README.md)
 - 生產部署：與 RentalEasy 共用 Hostinger VPS；本站為 `/`，租務為 `/rental`（見 [../../docs/DEPLOY-VPS-HOSTINGER.md](../../docs/DEPLOY-VPS-HOSTINGER.md)）
 - 管理員搜尋控制台在租務 `/rental/admin/search`（見 [../rental/docs/SEARCH-ADMIN.md](../rental/docs/SEARCH-ADMIN.md)）；同步 API 需 `SEARCH_ADMIN_TOKEN`

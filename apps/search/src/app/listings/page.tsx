@@ -21,7 +21,8 @@ export default async function ListingsPage({ searchParams }: PageProps) {
       <div>
         <h1 className="text-3xl font-bold">搵樓</h1>
         <p className="mt-2 text-slate-600">
-          搜尋 28Hse 及 Squarefoot 合規開放來源樓盤 · 支援包含/排除篩選
+          搜尋 28Hse 及 Squarefoot 等第三方網站的樓盤，並附原站連結 ·
+          支援包含／排除篩選
         </p>
       </div>
 
