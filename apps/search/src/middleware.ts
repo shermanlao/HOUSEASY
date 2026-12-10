@@ -2,7 +2,7 @@ import { NextResponse, type NextRequest } from 'next/server';
 import { queueSearchVisitLog, shouldSkipVisitorLog } from '@/lib/visitor-log';
 
 export function middleware(request: NextRequest) {
-  if (request.method !== 'GET' && request.method !== 'HEAD') {
+  if (request.method !== 'GET') {
     return NextResponse.next();
   }
 

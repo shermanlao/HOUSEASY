@@ -1,6 +1,6 @@
 'use client';
 
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState, type CSSProperties } from 'react';
 import { withBasePath } from '@/lib/base-path';
 
 type VisitRow = {
@@ -8,19 +8,34 @@ type VisitRow = {
   visitedAt: string;
   app: string;
   path: string;
-  referrer: string | null;
   deviceHint: string | null;
-  isBot: boolean;
+  typeLabel: string;
+  channelLabel: string;
+  sourceLabel: string;
+  sourceTitle: string;
 };
 
 type VisitorsResponse = {
+  filters: { rangeDays: number; app: string; device: string };
   totals: {
-    visitsToday: number;
-    uniqueVisitorsToday: number;
-    botsToday: number;
+    views: number;
+    uniqueVisitors: number;
+    aiCrawlerRequests: number;
+    scraperRequests: number;
+    newVisitors: number;
+    returningVisitors: number;
   };
+  dailyTrend: { date: string; views: number; uniqueVisitors: number }[];
+  topPages: { label: string; count: number }[];
+  landingPages: { label: string; count: number }[];
+  topReferrers: { label: string; count: number }[];
+  channels: { channel: string; label: string; count: number }[];
   visits: VisitRow[];
 };
+
+type RangeDays = '1' | '7' | '30';
+type AppFilter = 'all' | 'search' | 'rental';
+type DeviceFilter = 'all' | 'mobile' | 'desktop';
 
 function formatHkt(iso: string) {
   return new Date(iso).toLocaleString('zh-Hant', {
@@ -33,13 +48,148 @@ function appLabel(app: string) {
   return app === 'search' ? '搜尋' : app === 'rental' ? '租務' : app;
 }
 
+function formatHktDay(dateKey: string) {
+  const [y, m, d] = dateKey.split('-');
+  return `${y}/${m}/${d}`;
+}
+
+function TrendChart({ trend }: { trend: VisitorsResponse['dailyTrend'] }) {
+  const maxViews = Math.max(1, ...trend.map((t) => t.views));
+  const maxUnique = Math.max(1, ...trend.map((t) => t.uniqueVisitors));
+  const chartH = 120;
+
+  if (trend.length <= 1) {
+    const point = trend[0];
+    return (
+      <p style={{ fontSize: '0.875rem', color: 'var(--muted)' }}>
+        瀏覽 {point?.views ?? 0} · 不重複訪客 {point?.uniqueVisitors ?? 0}
+      </p>
+    );
+  }
+
+  return (
+    <div>
+      <div style={{ display: 'flex', gap: '1rem', fontSize: '0.8125rem', marginBottom: '0.5rem' }}>
+        <span>
+          <span
+            style={{
+              display: 'inline-block',
+              width: '0.75rem',
+              height: '0.75rem',
+              background: 'var(--primary, #2563eb)',
+              marginRight: '0.35rem',
+              verticalAlign: 'middle',
+            }}
+          />
+          瀏覽
+        </span>
+        <span>
+          <span
+            style={{
+              display: 'inline-block',
+              width: '0.75rem',
+              height: '0.75rem',
+              background: '#16a34a',
+              marginRight: '0.35rem',
+              verticalAlign: 'middle',
+            }}
+          />
+          不重複訪客
+        </span>
+      </div>
+      <svg width="100%" height={chartH + 28} viewBox={`0 0 ${trend.length * 48} ${chartH + 28}`} role="img">
+        {trend.map((point, i) => {
+          const barW = 14;
+          const gap = 34;
+          const x = i * 48 + 8;
+          const viewH = (point.views / maxViews) * (chartH - 8);
+          const uniqH = (point.uniqueVisitors / maxUnique) * (chartH - 8);
+          return (
+            <g key={point.date}>
+              <rect
+                x={x}
+                y={chartH - viewH}
+                width={barW}
+                height={viewH}
+                fill="var(--primary, #2563eb)"
+                rx={2}
+              />
+              <rect
+                x={x + barW + 4}
+                y={chartH - uniqH}
+                width={barW}
+                height={uniqH}
+                fill="#16a34a"
+                rx={2}
+              />
+              <text x={x} y={chartH + 18} fontSize={9} fill="var(--muted)">
+                {formatHktDay(point.date).slice(5)}
+              </text>
+            </g>
+          );
+        })}
+      </svg>
+    </div>
+  );
+}
+
+function RankingList({
+  title,
+  items,
+  emptyLabel,
+}: {
+  title: string;
+  items: { label: string; count: number }[];
+  emptyLabel: string;
+}) {
+  return (
+    <div className="card" style={{ minHeight: '12rem' }}>
+      <h3 style={{ marginBottom: '0.75rem', fontSize: '1rem' }}>{title}</h3>
+      {!items.length ? (
+        <p style={{ color: 'var(--muted)', fontSize: '0.875rem' }}>{emptyLabel}</p>
+      ) : (
+        <ol style={{ margin: 0, paddingLeft: '1.25rem', fontSize: '0.875rem' }}>
+          {items.map((item) => (
+            <li key={item.label} style={{ marginBottom: '0.35rem' }}>
+              <code style={{ fontSize: '0.8125rem' }}>{item.label}</code>
+              <span style={{ color: 'var(--muted)', marginLeft: '0.5rem' }}>{item.count}</span>
+            </li>
+          ))}
+        </ol>
+      )}
+    </div>
+  );
+}
+
+function filterBtnStyle(active: boolean): CSSProperties {
+  return {
+    padding: '0.35rem 0.75rem',
+    borderRadius: '6px',
+    border: active ? '1px solid var(--primary, #2563eb)' : '1px solid var(--border, #ddd)',
+    background: active ? 'rgba(37, 99, 235, 0.08)' : 'transparent',
+    cursor: 'pointer',
+    fontSize: '0.875rem',
+  };
+}
+
 export function VisitorsMonitor() {
   const [data, setData] = useState<VisitorsResponse | null>(null);
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(true);
+  const [range, setRange] = useState<RangeDays>('1');
+  const [app, setApp] = useState<AppFilter>('all');
+  const [device, setDevice] = useState<DeviceFilter>('all');
+
+  const query = useMemo(() => {
+    const p = new URLSearchParams();
+    p.set('range', range);
+    if (app !== 'all') p.set('app', app);
+    if (device !== 'all') p.set('device', device);
+    return p.toString();
+  }, [range, app, device]);
 
   const load = useCallback(async () => {
-    const res = await fetch(withBasePath('/api/admin/visitors'));
+    const res = await fetch(withBasePath(`/api/admin/visitors?${query}`));
     const json = await res.json().catch(() => ({}));
     if (!res.ok) {
       setError(json.error || '讀取失敗');
@@ -48,7 +198,7 @@ export function VisitorsMonitor() {
     }
     setError('');
     setData(json);
-  }, []);
+  }, [query]);
 
   useEffect(() => {
     let cancelled = false;
@@ -65,6 +215,7 @@ export function VisitorsMonitor() {
   }, [load]);
 
   const totals = data?.totals;
+  const rangeLabel = range === '1' ? '今日' : range === '7' ? '近 7 日' : '近 30 日';
 
   return (
     <>
@@ -74,36 +225,156 @@ export function VisitorsMonitor() {
 
       <div
         style={{
+          display: 'flex',
+          flexWrap: 'wrap',
+          gap: '0.5rem',
+          marginBottom: '1rem',
+          alignItems: 'center',
+        }}
+      >
+        <span style={{ fontSize: '0.875rem', color: 'var(--muted)', marginRight: '0.25rem' }}>期間</span>
+        {(['1', '7', '30'] as const).map((r) => (
+          <button
+            key={r}
+            type="button"
+            style={filterBtnStyle(range === r)}
+            onClick={() => setRange(r)}
+          >
+            {r === '1' ? '今日' : r === '7' ? '7 日' : '30 日'}
+          </button>
+        ))}
+        <span style={{ width: '0.5rem' }} />
+        <span style={{ fontSize: '0.875rem', color: 'var(--muted)', marginRight: '0.25rem' }}>應用</span>
+        {(
+          [
+            ['all', '全部'],
+            ['search', '搜尋'],
+            ['rental', '租務'],
+          ] as const
+        ).map(([value, label]) => (
+          <button
+            key={value}
+            type="button"
+            style={filterBtnStyle(app === value)}
+            onClick={() => setApp(value)}
+          >
+            {label}
+          </button>
+        ))}
+        <span style={{ width: '0.5rem' }} />
+        <span style={{ fontSize: '0.875rem', color: 'var(--muted)', marginRight: '0.25rem' }}>裝置</span>
+        {(
+          [
+            ['all', '全部'],
+            ['mobile', '手機'],
+            ['desktop', '電腦'],
+          ] as const
+        ).map(([value, label]) => (
+          <button
+            key={value}
+            type="button"
+            style={filterBtnStyle(device === value)}
+            onClick={() => setDevice(value as DeviceFilter)}
+          >
+            {label}
+          </button>
+        ))}
+      </div>
+
+      <div
+        style={{
           display: 'grid',
-          gridTemplateColumns: 'repeat(auto-fit, minmax(10rem, 1fr))',
+          gridTemplateColumns: 'repeat(auto-fit, minmax(9rem, 1fr))',
           gap: '1rem',
           marginBottom: '1.5rem',
         }}
       >
         <div className="card">
-          <div style={{ fontSize: '0.875rem', color: 'var(--muted)' }}>今日瀏覽（非機器人）</div>
+          <div style={{ fontSize: '0.875rem', color: 'var(--muted)' }}>{rangeLabel}瀏覽（真人）</div>
           <div style={{ fontSize: '1.75rem', fontWeight: 600, marginTop: '0.25rem' }}>
-            {loading && !totals ? '…' : (totals?.visitsToday ?? 0)}
+            {loading && !totals ? '…' : (totals?.views ?? 0)}
           </div>
         </div>
         <div className="card">
-          <div style={{ fontSize: '0.875rem', color: 'var(--muted)' }}>今日不重複訪客</div>
+          <div style={{ fontSize: '0.875rem', color: 'var(--muted)' }}>{rangeLabel}不重複訪客</div>
           <div style={{ fontSize: '1.75rem', fontWeight: 600, marginTop: '0.25rem' }}>
-            {loading && !totals ? '…' : (totals?.uniqueVisitorsToday ?? 0)}
+            {loading && !totals ? '…' : (totals?.uniqueVisitors ?? 0)}
           </div>
         </div>
         <div className="card">
-          <div style={{ fontSize: '0.875rem', color: 'var(--muted)' }}>今日機器人請求</div>
+          <div style={{ fontSize: '0.875rem', color: 'var(--muted)' }}>新訪客</div>
           <div style={{ fontSize: '1.75rem', fontWeight: 600, marginTop: '0.25rem' }}>
-            {loading && !totals ? '…' : (totals?.botsToday ?? 0)}
+            {loading && !totals ? '…' : (totals?.newVisitors ?? 0)}
+          </div>
+        </div>
+        <div className="card">
+          <div style={{ fontSize: '0.875rem', color: 'var(--muted)' }}>回訪客</div>
+          <div style={{ fontSize: '1.75rem', fontWeight: 600, marginTop: '0.25rem' }}>
+            {loading && !totals ? '…' : (totals?.returningVisitors ?? 0)}
+          </div>
+        </div>
+        <div className="card">
+          <div style={{ fontSize: '0.875rem', color: 'var(--muted)' }}>AI crawler</div>
+          <div style={{ fontSize: '1.75rem', fontWeight: 600, marginTop: '0.25rem' }}>
+            {loading && !totals ? '…' : (totals?.aiCrawlerRequests ?? 0)}
+          </div>
+        </div>
+        <div className="card">
+          <div style={{ fontSize: '0.875rem', color: 'var(--muted)' }}>Scraper</div>
+          <div style={{ fontSize: '1.75rem', fontWeight: 600, marginTop: '0.25rem' }}>
+            {loading && !totals ? '…' : (totals?.scraperRequests ?? 0)}
           </div>
         </div>
       </div>
 
+      <div className="card" style={{ marginBottom: '1.5rem' }}>
+        <h2 style={{ marginBottom: '0.75rem' }}>每日趨勢（香港時間）</h2>
+        {loading && !data?.dailyTrend?.length ? (
+          <p style={{ color: 'var(--muted)' }}>載入中…</p>
+        ) : (
+          <TrendChart trend={data?.dailyTrend ?? []} />
+        )}
+      </div>
+
+      <div
+        style={{
+          display: 'grid',
+          gridTemplateColumns: 'repeat(auto-fit, minmax(14rem, 1fr))',
+          gap: '1rem',
+          marginBottom: '1.5rem',
+        }}
+      >
+        <RankingList title="熱門頁面" items={data?.topPages ?? []} emptyLabel="暫無資料" />
+        <RankingList title="登陸頁" items={data?.landingPages ?? []} emptyLabel="暫無資料" />
+        <RankingList title="外部來源" items={data?.topReferrers ?? []} emptyLabel="暫無資料" />
+      </div>
+
+      {data?.channels?.length ? (
+        <div className="card" style={{ marginBottom: '1.5rem' }}>
+          <h2 style={{ marginBottom: '0.75rem' }}>渠道分佈</h2>
+          <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.75rem' }}>
+            {data.channels.map((ch) => (
+              <div
+                key={ch.channel}
+                style={{
+                  padding: '0.5rem 0.75rem',
+                  border: '1px solid var(--border, #e5e7eb)',
+                  borderRadius: '8px',
+                  fontSize: '0.875rem',
+                }}
+              >
+                <strong>{ch.label}</strong>
+                <span style={{ marginLeft: '0.5rem', color: 'var(--muted)' }}>{ch.count}</span>
+              </div>
+            ))}
+          </div>
+        </div>
+      ) : null}
+
       <div className="card">
         <h2 style={{ marginBottom: '0.75rem' }}>最近訪問</h2>
         <p style={{ fontSize: '0.875rem', color: 'var(--muted)', marginBottom: '1rem' }}>
-          時間為香港時區。不記錄 Cookie、表單內容或完整 IP（仅以雜湊識別不重複訪客）。
+          時間為香港時區。不記錄 Cookie、表單內容或完整 IP（僅以雜湊識別不重複訪客）。站內跳轉不視為新來源。
         </p>
         <div style={{ overflowX: 'auto' }}>
           <table className="table">
@@ -112,6 +383,7 @@ export function VisitorsMonitor() {
                 <th>時間 (HKT)</th>
                 <th>應用</th>
                 <th>路徑</th>
+                <th>渠道</th>
                 <th>來源</th>
                 <th>裝置</th>
                 <th>類型</th>
@@ -120,7 +392,7 @@ export function VisitorsMonitor() {
             <tbody>
               {!data?.visits?.length ? (
                 <tr>
-                  <td colSpan={6} style={{ color: 'var(--muted)' }}>
+                  <td colSpan={7} style={{ color: 'var(--muted)' }}>
                     {loading ? '載入中…' : '暫無記錄'}
                   </td>
                 </tr>
@@ -132,15 +404,12 @@ export function VisitorsMonitor() {
                     <td>
                       <code style={{ fontSize: '0.8125rem' }}>{row.path}</code>
                     </td>
+                    <td>{row.channelLabel}</td>
                     <td style={{ maxWidth: '14rem', overflow: 'hidden', textOverflow: 'ellipsis' }}>
-                      {row.referrer ? (
-                        <span title={row.referrer}>{row.referrer}</span>
-                      ) : (
-                        <span style={{ color: 'var(--muted)' }}>—</span>
-                      )}
+                      <span title={row.sourceTitle}>{row.sourceLabel}</span>
                     </td>
                     <td>{row.deviceHint ?? '—'}</td>
-                    <td>{row.isBot ? '機器人' : '訪客'}</td>
+                    <td>{row.typeLabel}</td>
                   </tr>
                 ))
               )}

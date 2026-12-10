@@ -12,7 +12,7 @@ export default async function AdminVisitorsPage() {
     <PageShell role={session.role}>
       <h1 style={{ marginTop: '1.5rem' }}>訪客監察</h1>
       <p style={{ color: 'var(--muted)', marginTop: '0.25rem', marginBottom: '1.5rem' }}>
-        公開站點（搜尋首頁與租務入口）的最近瀏覽記錄
+        公開站點（搜尋首頁與租務入口）的瀏覽趨勢與來源分析（香港時間）
       </p>
       <VisitorsMonitor />
     </PageShell>

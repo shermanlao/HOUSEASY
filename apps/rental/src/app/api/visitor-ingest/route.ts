@@ -2,6 +2,7 @@ import { NextResponse } from 'next/server';
 import { prisma } from '@/lib/db';
 import { buildVisitRecord, type VisitorIngestPayload } from '@/lib/visitor-log';
 import { isVisitorIngestAuthorized } from '@/lib/visitor-ingest-auth';
+import { enrichVisitWithSession } from '@/lib/visitor-session';
 
 export async function POST(request: Request) {
   if (!isVisitorIngestAuthorized(request)) {
@@ -24,7 +25,16 @@ export async function POST(request: Request) {
     return NextResponse.json({ error: 'Invalid path' }, { status: 400 });
   }
 
-  await prisma.siteVisit.create({ data: record });
+  const visitedAt = new Date();
+  const sessionFields = await enrichVisitWithSession(prisma, record, visitedAt);
+
+  await prisma.siteVisit.create({
+    data: {
+      ...record,
+      ...sessionFields,
+      visitedAt,
+    },
+  });
 
   return NextResponse.json({ ok: true });
 }

@@ -46,6 +46,7 @@ export function queueSearchVisitLog(request: NextRequest) {
   const body = JSON.stringify({
     app: 'search',
     path,
+    search: request.nextUrl.search || undefined,
     referrer: request.headers.get('referer'),
     userAgent: request.headers.get('user-agent'),
     ip: getClientIp(request),
