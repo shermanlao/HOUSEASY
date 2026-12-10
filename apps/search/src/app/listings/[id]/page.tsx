@@ -105,8 +105,8 @@ export default async function ListingDetailPage({ params }: PageProps) {
           detailUrl={listing.detailUrl}
           fetchedAt={listing.fetchedAt}
         />
-        <p className="mt-3 text-xs text-slate-500">
-          資料僅供參考，請以原站刊登內容為準。
+        <p className="mt-3 text-xs leading-relaxed text-slate-500">
+          本頁資料及相片來自上述原站，僅供參考。價錢、面積、放售／放租狀態及代理資料可能已更改，請以原站刊登內容為準。相片版權屬原權利人所有。
         </p>
       </div>
     </div>

@@ -9,7 +9,7 @@ export const dynamic = "force-dynamic";
 export const metadata: Metadata = {
   title: "香港物業整合搜尋 | Property Searching",
   description:
-    "整合 28Hse、Squarefoot 及中原地產 Open Data 的合規香港物業搜尋平台",
+    "香港物業資訊搜尋平台，樓盤資料整理自第三方網站並附原站連結。",
 };
 
 export default function RootLayout({

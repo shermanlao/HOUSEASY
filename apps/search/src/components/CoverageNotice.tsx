@@ -3,11 +3,8 @@ export function CoverageNotice() {
     <div className="rounded-lg border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900">
       <p className="font-medium">資料覆蓋範圍說明</p>
       <p className="mt-1">
-        本網站僅整合合規開放來源（28Hse、Squarefoot、中原地產 Open
-        Data），預估覆蓋約 50–65% 二手售租盤及 80–90%
-        樓市統計資料，並非全港 100% 盤源。28Hse
-        同步會分頁抓取最新放盤（預設約 1,500 筆/類型），數量會隨同步設定逐步增加，少於
-        28Hse 全站總數屬正常。
+        本網站展示的樓盤整理自 28Hse 及 Squarefoot 等第三方網站，樓市統計整理自中原地產
+        Open Data，並非全港所有盤源。數量會隨更新而改變，少於原站全站總數屬正常。資料僅供參考，請以原站刊登內容為準。
       </p>
     </div>
   );
