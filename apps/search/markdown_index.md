@@ -23,7 +23,7 @@
 | 28Hse 同步 | `src/sync/h28.ts` | 樓盤列表同步 |
 | Squarefoot 同步 | `src/sync/squarefoot.ts` | 樓盤同步與去重 |
 | 中原 Open Data | `src/sync/centanet-opendata.ts` | 成交與庫存統計 |
-| 樓盤查詢 | `src/lib/queries.ts` | 資料庫查詢 |
+| 樓盤查詢 | `src/lib/queries.ts`, `src/lib/listing-collapse.ts` | 輕量欄位摺疊／排序後分頁載入完整列 |
 | 樓盤篩選 | `src/lib/listing-filters.ts` | URL 解析、Prisma where、排序 |
 | 地區推斷／回填 | `src/lib/district-inference.ts`, `src/lib/estate-district-index.ts`, `src/lib/listing-backfill.ts`, `scripts/backfill-listing-fields.ts` | 屋苑 histogram（避開多區／通用名）、校網、標題 vs 地址；dry-run 報 `subDistrictFillsAmongUnknown`／`regionOnlyFillsAmongUnknown` |
 | 重複盤分組 | `src/lib/listing-duplicate-key.ts`, `src/lib/queries.ts` | 全結果集摺疊同編號＋屋苑＋面積；`total` 為摺疊後筆數 |
