@@ -16,6 +16,10 @@
 | `ListingPost` | `listing_posts` | 用戶免費放盤申請（審核前） |
 | `ListingReport` | `listing_reports` | 樓盤舉報 |
 
+## 部署順序（`property_ref_no`）
+
+列表摺疊查詢會讀取 `property_ref_no`。在 VPS 上請 **先** `npm run db:generate && npm run db:push`，**再**重啟 Next 進程；順序反轉會令首頁與搵樓列表 500。
+
 ## 常用指令
 
 ```bash
