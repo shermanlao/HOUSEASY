@@ -39,12 +39,26 @@ function rentPrimarySegment(cleaned: string): string {
  * Parse the primary asking price from display text.
  * Ignores secondary phrases (e.g. 可收租$14K on a sale listing).
  */
+function citesParkingRentCopy(
+  priceDisplay: string,
+  title?: string | null
+): boolean {
+  const combined = `${title ?? ""} ${priceDisplay}`;
+  return /車位\s*月租/.test(combined);
+}
+
 export function parsePriceToHkd(
   text: string,
-  listingType?: "sale" | "rent"
+  listingType?: "sale" | "rent",
+  title?: string | null
 ): number | null {
   const cleaned = text.replace(/,/g, "").trim();
   if (/面議|議價|待定|洽詢/.test(cleaned)) return null;
+
+  if (listingType === "rent" && citesParkingRentCopy(cleaned, title)) {
+    const withoutParking = cleaned.replace(/車位[^|；。]*/g, "");
+    if (!/租\s*\$/.test(withoutParking)) return null;
+  }
 
   const segment =
     listingType === "rent"

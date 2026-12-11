@@ -3,6 +3,7 @@ import { describe, it } from "node:test";
 import {
   districtFromSchoolNetLabel,
   inferDistrictAndEstate,
+  isAgentMarketingTitle,
   isDistrictInMarketingContext,
 } from "@/lib/district-inference";
 import { buildEstateDistrictIndex } from "@/lib/estate-district-index";
@@ -71,7 +72,7 @@ describe("district inference", () => {
       district: "未知地區",
       estate: "某苑",
       title: "【洪水橋】全新樓盤",
-      address: "元朗",
+      address: null,
       metadata: {},
       tags: [],
     });
@@ -195,6 +196,25 @@ describe("price parsing", () => {
 
   it("does not repair unit rent from carpark monthly copy", () => {
     assert.equal(repairPriceFromDisplay("rent", 1, "車位月租$1XXX"), 1);
+    assert.equal(
+      repairPriceFromDisplay("rent", 1, "租$1", "車位月租$1XXX"),
+      1
+    );
+  });
+});
+
+describe("agent marketing titles", () => {
+  it("skips district from 租盤專家 slogans", () => {
+    assert.ok(isAgentMarketingTitle("大圍 租盤專家"));
+    const r = inferDistrictAndEstate({
+      district: "未知地區",
+      estate: "某苑",
+      title: "大圍 租盤專家",
+      address: "承豐道23號 啟德",
+      metadata: {},
+      tags: [],
+    });
+    assert.equal(r.district, "啟德");
   });
 });
 

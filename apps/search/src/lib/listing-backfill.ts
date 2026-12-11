@@ -12,12 +12,14 @@ import {
   parseRoomsFromListingText,
   titleImpliesStudio,
 } from "@/lib/listing-rooms";
+import { propertyRefNoFromMetadata } from "@/lib/listing-metadata";
 import { parsePriceToHkd } from "@/lib/normalize";
 
 export interface ListingBackfillRow {
   id: string;
   type: string;
   title: string;
+  propertyRefNo?: string | null;
   description: string | null;
   address: string | null;
   district: string;
@@ -35,6 +37,7 @@ export interface ListingBackfillRow {
 export interface ListingBackfillPatch {
   district?: string;
   estate?: string;
+  propertyRefNo?: string | null;
   price?: number | null;
   rooms?: number | null;
   tags?: string;
@@ -117,11 +120,24 @@ export function computeListingBackfillPatch(
     changed = true;
   }
 
+  if (!row.propertyRefNo?.trim()) {
+    const ref = propertyRefNoFromMetadata(row.metadata);
+    if (ref) {
+      patch.propertyRefNo = ref;
+      changed = true;
+    }
+  }
+
   if (options.districtOnly) {
     return changed ? patch : null;
   }
 
-  const repairedPrice = repairPriceFromDisplay(row.type, row.price, row.priceDisplay);
+  const repairedPrice = repairPriceFromDisplay(
+    row.type,
+    row.price,
+    row.priceDisplay,
+    row.title
+  );
   if (repairedPrice !== row.price) {
     patch.price = repairedPrice;
     changed = true;

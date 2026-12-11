@@ -5,7 +5,6 @@ import {
   getDuplicateGroupKey,
   type DuplicateListingSlice,
 } from "@/lib/listing-duplicate-key";
-import { parseListingMetadata, type ListingMetadata } from "@/lib/listing-metadata";
 
 /** Fields needed to sort, dedupe, and count — not full listing payloads. */
 export const LISTING_COLLAPSE_SELECT = {
@@ -15,7 +14,7 @@ export const LISTING_COLLAPSE_SELECT = {
   estate: true,
   saleableArea: true,
   grossArea: true,
-  metadata: true,
+  propertyRefNo: true,
   price: true,
   priceDisplay: true,
   postedAt: true,
@@ -30,7 +29,7 @@ export type ListingCollapseRow = {
   estate: string;
   saleableArea: number | null;
   grossArea: number | null;
-  metadata: string;
+  propertyRefNo: string | null;
   price: number | null;
   priceDisplay: string;
   postedAt: Date | null;
@@ -46,7 +45,7 @@ export type ListingCollapseSlice = DuplicateListingSlice & {
   postedAt: Date | null;
   sourceUpdatedAt: Date | null;
   fetchedAt: Date;
-  metadata: ListingMetadata;
+  propertyRefNo: string | null;
 };
 
 export function toCollapseSlice(row: ListingCollapseRow): ListingCollapseSlice {
@@ -62,7 +61,7 @@ export function toCollapseSlice(row: ListingCollapseRow): ListingCollapseSlice {
     postedAt: row.postedAt,
     sourceUpdatedAt: row.sourceUpdatedAt,
     fetchedAt: row.fetchedAt,
-    metadata: parseListingMetadata(row.metadata),
+    propertyRefNo: row.propertyRefNo?.trim() || null,
   };
 }
 

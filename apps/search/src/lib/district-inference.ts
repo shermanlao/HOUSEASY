@@ -102,6 +102,17 @@ function collectTrustedDistrictMentions(text: string): string[] {
     if (isDistrictInMarketingContext(text, name, idx)) continue;
     if (!found.has(name)) found.set(name, idx);
   }
+  for (const match of text.matchAll(/[【\[]([^】\]]+)[】\]]/g)) {
+    const inner = match[1];
+    const base = match.index ?? 0;
+    for (const name of DISTRICT_NAMES_LONGEST_FIRST) {
+      if (!inner.includes(name)) continue;
+      const rel = inner.indexOf(name);
+      const idx = base + rel + 1;
+      if (isDistrictInMarketingContext(text, name, idx)) continue;
+      if (!found.has(name)) found.set(name, idx);
+    }
+  }
   return [...found.entries()]
     .sort((a, b) => a[1] - b[1])
     .map(([name]) => name);
@@ -227,7 +238,15 @@ export interface DistrictInferenceResult {
   source?: string;
 }
 
+/** Agent slogans — leading district tokens are not location claims. */
+export function isAgentMarketingTitle(title: string): boolean {
+  return /租盤專家|放盤專家|盤專家|銷售專員|租務專員|資深專員|精英專隊|地產專家|租賃專員/.test(
+    title
+  );
+}
+
 function titleHeadDistrict(title: string): string | undefined {
+  if (isAgentMarketingTitle(title)) return undefined;
   const head = title.split("|")[0]?.trim() ?? "";
   if (!head) return undefined;
   const trusted = collectTrustedDistrictMentions(head);
@@ -265,8 +284,14 @@ export function inferDistrictAndEstate(
   const estateRaw = input.estate?.trim() ?? "";
 
   const titleHead = title ? title.split("|")[0]?.trim() ?? "" : "";
-  const titleMentions = titleHead ? collectTrustedDistrictMentions(titleHead) : [];
-  const contextForNet = [titleHead, estateRaw, address].filter(Boolean).join(" ");
+  const titleMentions =
+    titleHead && !isAgentMarketingTitle(title)
+      ? collectTrustedDistrictMentions(titleHead)
+      : [];
+  const description = input.description?.trim() ?? "";
+  const contextForNet = [titleHead, estateRaw, address, description.slice(0, 200)]
+    .filter(Boolean)
+    .join(" ");
 
   if (isUnknownDistrict(input.district)) {
     if (
@@ -278,29 +303,14 @@ export function inferDistrictAndEstate(
       result.source = "estateHistogram";
     }
 
-    if (
-      !result.district &&
-      titleMentions.length === 1 &&
-      !conflictsWithSchoolNet(titleMentions[0], meta, tags, contextForNet)
-    ) {
-      result.district = titleMentions[0];
-      result.source = "titleMention";
-    }
+    if (!result.district) {
+      const locationText = [address, estateRaw].filter(Boolean).join(" ");
+      const detailText = description.slice(0, 400);
+      const fromAddr =
+        findDistrictInBoundedText(address) ??
+        findDistrictInBoundedText(locationText) ??
+        findDistrictInBoundedText(detailText);
 
-    if (!result.district && titleHead) {
-      const fromTitle = titleHeadDistrict(title);
-      if (
-        fromTitle &&
-        !MACRO_DISTRICT_LABELS.has(fromTitle) &&
-        !conflictsWithSchoolNet(fromTitle, meta, tags, contextForNet)
-      ) {
-        result.district = fromTitle;
-        result.source = "title";
-      }
-    }
-
-    if (!result.district && address) {
-      const fromAddr = findDistrictInBoundedText(address);
       if (fromAddr && MACRO_DISTRICT_LABELS.has(fromAddr)) {
         const region = macroLabelToRegion(fromAddr);
         if (region) {
@@ -309,10 +319,13 @@ export function inferDistrictAndEstate(
           result.source = "addressMacro";
         }
       } else if (fromAddr) {
-        const addrConflict =
-          titleMentions.length > 0 && !titleMentions.includes(fromAddr);
-        const netConflict = conflictsWithSchoolNet(fromAddr, meta, tags, contextForNet);
-        if (!addrConflict && !netConflict) {
+        const netConflict = conflictsWithSchoolNet(
+          fromAddr,
+          meta,
+          tags,
+          contextForNet
+        );
+        if (!netConflict) {
           result.district = fromAddr;
           result.source = "address";
         }
@@ -324,6 +337,28 @@ export function inferDistrictAndEstate(
       if (fromNet) {
         result.district = fromNet;
         result.source = "schoolNet";
+      }
+    }
+
+    if (!result.district && !isAgentMarketingTitle(title)) {
+      if (
+        titleMentions.length === 1 &&
+        !conflictsWithSchoolNet(titleMentions[0], meta, tags, contextForNet)
+      ) {
+        result.district = titleMentions[0];
+        result.source = "titleMention";
+      }
+
+      if (!result.district && titleHead) {
+        const fromTitle = titleHeadDistrict(title);
+        if (
+          fromTitle &&
+          !MACRO_DISTRICT_LABELS.has(fromTitle) &&
+          !conflictsWithSchoolNet(fromTitle, meta, tags, contextForNet)
+        ) {
+          result.district = fromTitle;
+          result.source = "title";
+        }
       }
     }
 

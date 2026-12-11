@@ -6,6 +6,7 @@ export interface DuplicateListingSlice {
   estate: string;
   saleableArea: number | null;
   grossArea: number | null;
+  propertyRefNo?: string | null;
   metadata?: ListingMetadata;
 }
 
@@ -26,7 +27,7 @@ export function isReliablePropertyRefNo(ref: string, estate: string): boolean {
  * Without a strong ref no, we do not group (avoid false positives).
  */
 export function getDuplicateGroupKey(listing: DuplicateListingSlice): string | null {
-  const ref = listing.metadata?.propertyRefNo?.trim();
+  const ref = (listing.propertyRefNo ?? listing.metadata?.propertyRefNo)?.trim();
   if (!ref || !listing.estate?.trim()) return null;
   if (!isReliablePropertyRefNo(ref, listing.estate)) return null;
   const area = listing.saleableArea ?? listing.grossArea;

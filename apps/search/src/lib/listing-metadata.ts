@@ -57,6 +57,11 @@ export function parseListingMetadata(raw: string | null | undefined): ListingMet
 }
 
 /** Scraped / source-known districts may feed the estate→district index; inferred ones may not. */
+export function propertyRefNoFromMetadata(raw: string | null | undefined): string | null {
+  const ref = parseListingMetadata(raw).propertyRefNo?.trim();
+  return ref || null;
+}
+
 export function listingDistrictTrustedForIndex(metadata?: string | null): boolean {
   if (!metadata) return true;
   return !metadata.includes('"districtInferred":true');

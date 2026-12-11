@@ -446,7 +446,8 @@ function finalizeScrapedListing(listing: ScrapedListing): ScrapedListing {
   const price = repairPriceFromDisplay(
     type,
     listing.price,
-    listing.priceDisplay
+    listing.priceDisplay,
+    listing.title
   );
   const tags = refineListingTags({
     tags: enriched.tags ?? [],
@@ -861,6 +862,7 @@ function listingToDbData(
     viewCount: listing.viewCount,
     tags: JSON.stringify(listing.tags ?? []),
     metadata: JSON.stringify(listing.metadata ?? {}),
+    propertyRefNo: listing.metadata?.propertyRefNo?.trim() || null,
     // Links only — image files are NOT downloaded or stored locally
     imageUrls: JSON.stringify(
       normalizeImageUrlLinks(listing.imageUrls ?? [], listing.detailUrl)

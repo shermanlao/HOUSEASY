@@ -72,15 +72,22 @@ export function isParkingOnlyRentDisplay(
 export function repairPriceFromDisplay(
   type: string,
   price: number | null,
-  priceDisplay: string | null | undefined
+  priceDisplay: string | null | undefined,
+  title?: string | null
 ): number | null {
   if (!priceDisplay?.trim()) return price;
 
-  if (type === "rent" && isParkingOnlyRentDisplay(priceDisplay)) {
+  const parkingRentCopy =
+    type === "rent" &&
+    (/車位\s*月租/.test(`${title ?? ""} ${priceDisplay}`) ||
+      isParkingOnlyRentDisplay(priceDisplay) ||
+      isParkingOnlyRentDisplay(title));
+
+  if (parkingRentCopy && price != null && price < 1000) {
     return price;
   }
 
-  const reparsed = parsePriceToHkd(priceDisplay, type as "sale" | "rent");
+  const reparsed = parsePriceToHkd(priceDisplay, type as "sale" | "rent", title);
 
   if (type === "sale" && price != null && price >= 50_000) {
     if (isPlaceholderPriceDisplay(priceDisplay, type)) return null;
@@ -114,6 +121,7 @@ export function repairPriceFromDisplay(
   }
 
   if (type === "rent" && price < 1000 && reparsed >= 1000) {
+    if (parkingRentCopy) return price;
     return reparsed;
   }
 

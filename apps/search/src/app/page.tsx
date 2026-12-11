@@ -1,13 +1,10 @@
 import Link from "next/link";
 import { CoverageNotice } from "@/components/CoverageNotice";
 import { PropertyCard } from "@/components/PropertyCard";
-import { getListingCounts, getListings } from "@/lib/queries";
+import { getHomePageListingData } from "@/lib/queries";
 
 export default async function HomePage() {
-  const [counts, featured] = await Promise.all([
-    getListingCounts(),
-    getListings({ pageSize: 6 }),
-  ]);
+  const { counts, featured } = await getHomePageListingData();
 
   return (
     <div className="space-y-8">
