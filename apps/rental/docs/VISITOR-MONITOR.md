@@ -23,8 +23,8 @@ Sherman and other **ADMIN** users can review public-site traffic at **`/rental/a
 | `botKind` | `null` (真人), `ai_crawler`, or `scraper` |
 | `isBot` | `true` when `botKind` is set (legacy-friendly) |
 | `visitSessionId` | Same id for pages in one visit (30‑minute idle timeout, same `ipHash`) |
-| `entryChannel` | Channel at visit entry: Direct, 搜尋器, 社交, WhatsApp / Telegram, 其他網站 |
-| `entrySourceLabel` | UTM, external referrer label, or 直接到訪 |
+| `entryChannel` | Category at visit entry (ingest-time; admin UI re-resolves landing rows from `referrer` / UTM) |
+| `entrySourceLabel` | Ingest-time label; legacy values may read 「直接到訪」 — display maps to **冇來源** / **站內跳轉** at read time when possible |
 | `continuesVisit` | `true` for in-visit page views (UI shows 「沿用今次到訪入口」) |
 
 **Not** logged: cookies, request bodies, full IP, or `HEAD` requests. Only **GET** requests to public HTML routes (per matcher) are ingested.
@@ -44,9 +44,9 @@ Soft client-side navigations can therefore each produce a visit row (aligned wit
 - Date range: **今日**, **7 日**, **30 日** (HKT).
 - Filters: app (搜尋 / 租務) and device (手機 / 電腦).
 - Summary cards: **瀏覽次數** (human page views) vs **不重複訪客** (distinct `ipHash`, human only), plus new/returning visitors, AI 爬蟲 / 爬蟲 request counts.
-- Daily trend, top pages (by views), landing pages (visit entry), external referrers, **渠道分佈** (one count per visit session at entry — not every page in the visit).
+- Daily trend, top pages (by views), landing pages (visit entry), external referrers, **渠道分佈** (per visit entry, by concrete source name: Google, Baidu, hostname, UTM string, **冇來源**, **站內跳轉**, etc.).
 - Bot UA rules include `GoogleOther` and similar Google fetchers as 爬蟲. Stored rows are reclassified on read from `userAgent` when rules change (no DB migration required for display).
-- **來源** ignores same-site `houseasy.io` referrers; prefers UTM, then external referrer, else Direct.
+- **來源（display）** on landing rows: UTM → external referrer host/name → **站內跳轉** when `Referer` is houseasy.io → **冇來源** when neither. In-session pages show 「沿用今次到訪入口」. No migration: landing rows use stored `referrer` + UTM; old `entrySourceLabel` alone cannot recover 站內 vs 冇來源 on `continuesVisit` rows until new traffic is ingested.
 
 ## Auth
 

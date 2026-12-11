@@ -29,7 +29,7 @@ type VisitorsResponse = {
   topPages: { label: string; count: number }[];
   landingPages: { label: string; count: number }[];
   topReferrers: { label: string; count: number }[];
-  channels: { channel: string; label: string; count: number }[];
+  channels: { label: string; count: number }[];
   visits: VisitRow[];
 };
 
@@ -361,7 +361,7 @@ export function VisitorsMonitor() {
           <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.75rem' }}>
             {data.channels.map((ch) => (
               <div
-                key={ch.channel}
+                key={ch.label}
                 style={{
                   padding: '0.5rem 0.75rem',
                   border: '1px solid var(--border, #e5e7eb)',
@@ -380,7 +380,7 @@ export function VisitorsMonitor() {
       <div className="card">
         <h2 style={{ marginBottom: '0.75rem' }}>最近訪問</h2>
         <p style={{ fontSize: '0.875rem', color: 'var(--muted)', marginBottom: '1rem' }}>
-          時間為香港時區。不記錄 Cookie、表單內容或完整 IP（僅以雜湊識別不重複訪客）。站內跳轉不視為新來源。
+          時間為香港時區。不記錄 Cookie、表單內容或完整 IP（僅以雜湊識別不重複訪客）。由站外進入記實際來源；站內跳轉、冇 referrer／UTM 分開顯示。
         </p>
         <div style={{ overflowX: 'auto' }}>
           <table className="table">

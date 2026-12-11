@@ -1,9 +1,10 @@
 import type { Prisma } from '@prisma/client';
 import {
   CONTINUED_VISIT_SOURCE_LABEL,
-  CHANNEL_LABELS,
   classifyChannel,
   resolveEntrySource,
+  resolveStoredEntryDisplay,
+  normalizeVisitorChannel,
   type VisitorChannel,
 } from '@/lib/visitor-source';
 import { botKindLabel, effectiveBotKind } from '@/lib/visitor-bot';
@@ -65,31 +66,32 @@ export function displaySourceForRow(row: SiteVisitRow): {
   channelLabel: string;
   sourceLabel: string;
   sourceTitle: string;
+  /** Key for 渠道分佈 — usually the concrete source name. */
+  distributionLabel: string;
 } {
-  if (row.continuesVisit && row.entrySourceLabel) {
+  if (row.continuesVisit) {
+    const entry = resolveStoredEntryDisplay(row.entryChannel, row.entrySourceLabel);
     return {
-      channel: (row.entryChannel as VisitorChannel) || 'direct',
-      channelLabel: CHANNEL_LABELS[(row.entryChannel as VisitorChannel) || 'direct'],
+      channel: entry.channel,
+      channelLabel: entry.channelLabel,
       sourceLabel: CONTINUED_VISIT_SOURCE_LABEL,
-      sourceTitle: row.entrySourceLabel,
-    };
-  }
-
-  if (row.entrySourceLabel && row.entryChannel) {
-    return {
-      channel: row.entryChannel as VisitorChannel,
-      channelLabel: CHANNEL_LABELS[row.entryChannel as VisitorChannel],
-      sourceLabel: row.entrySourceLabel,
-      sourceTitle: row.entrySourceLabel,
+      sourceTitle: entry.label,
+      distributionLabel: entry.label,
     };
   }
 
   const resolved = resolveEntrySource(row);
+  const sourceDetail =
+    resolved.channel === 'no_source' || resolved.channel === 'internal'
+      ? '—'
+      : resolved.label;
+
   return {
     channel: resolved.channel,
-    channelLabel: CHANNEL_LABELS[resolved.channel],
-    sourceLabel: resolved.label,
+    channelLabel: resolved.channelLabel,
+    sourceLabel: sourceDetail,
     sourceTitle: resolved.label,
+    distributionLabel: resolved.label,
   };
 }
 
@@ -145,7 +147,7 @@ export function aggregateVisitorAnalytics(
 
   const pageCounts = new Map<string, number>();
   const referrerCounts = new Map<string, number>();
-  const channelCounts = new Map<VisitorChannel, number>();
+  const sourceBreakdownCounts = new Map<string, number>();
   const landingCounts = new Map<string, number>();
   const seenSessionLanding = new Set<string>();
   const seenSessionChannel = new Set<string>();
@@ -174,10 +176,16 @@ export function aggregateVisitorAnalytics(
       if (sessionKey) {
         if (!seenSessionChannel.has(sessionKey)) {
           seenSessionChannel.add(sessionKey);
-          channelCounts.set(display.channel, (channelCounts.get(display.channel) || 0) + 1);
+          sourceBreakdownCounts.set(
+            display.distributionLabel,
+            (sourceBreakdownCounts.get(display.distributionLabel) || 0) + 1,
+          );
         }
       } else {
-        channelCounts.set(display.channel, (channelCounts.get(display.channel) || 0) + 1);
+        sourceBreakdownCounts.set(
+          display.distributionLabel,
+          (sourceBreakdownCounts.get(display.distributionLabel) || 0) + 1,
+        );
       }
 
       if (row.visitSessionId) {
@@ -189,17 +197,15 @@ export function aggregateVisitorAnalytics(
         landingCounts.set(row.path, (landingCounts.get(row.path) || 0) + 1);
       }
 
-      if (display.channel !== 'direct' && display.sourceLabel !== CONTINUED_VISIT_SOURCE_LABEL) {
-        const refKey =
-          display.channel === 'search_engine' ||
-          display.channel === 'social' ||
-          display.channel === 'whatsapp_telegram' ||
-          display.channel === 'other_site'
-            ? display.sourceLabel
-            : null;
-        if (refKey) {
-          referrerCounts.set(refKey, (referrerCounts.get(refKey) || 0) + 1);
-        }
+      if (
+        display.channel !== 'no_source' &&
+        display.channel !== 'internal' &&
+        display.distributionLabel !== CONTINUED_VISIT_SOURCE_LABEL
+      ) {
+        referrerCounts.set(
+          display.distributionLabel,
+          (referrerCounts.get(display.distributionLabel) || 0) + 1,
+        );
       }
     }
   }
@@ -216,13 +222,7 @@ export function aggregateVisitorAnalytics(
       .map(([label, count]) => ({ label, count }));
   }
 
-  const channels = (['direct', 'search_engine', 'social', 'whatsapp_telegram', 'other_site'] as const).map(
-    (key) => ({
-      channel: key,
-      label: CHANNEL_LABELS[key],
-      count: channelCounts.get(key) || 0,
-    }),
-  );
+  const channels = topFromMap(sourceBreakdownCounts, 25);
 
   return {
     rangeStart: rangeStart.toISOString(),
@@ -244,6 +244,6 @@ export function aggregateVisitorAnalytics(
 
 /** Fallback channel for legacy rows without entryChannel at ingest time. */
 export function legacyChannel(row: SiteVisitRow): VisitorChannel {
-  if (row.entryChannel) return row.entryChannel as VisitorChannel;
+  if (row.entryChannel) return normalizeVisitorChannel(row.entryChannel);
   return classifyChannel(row);
 }
