@@ -25,7 +25,9 @@
 1. 先建立租約（`/leases/new`）
 2. 建立租單時 API 與表單強制 `leaseId`（與 `roomId` 一致）
 
-## 舊路徑
+## 舊路徑（`/tenancy`）
+
+正式路徑為 `/statements`。`src/app/tenancy/**` 僅做 server `redirect()` 至對應 `/statements` 路徑；**勿**在 `next.config.js` 再將 `/statements` 導回 `/tenancy`（會與上述 redirect 形成無限循環）。
 
 | 舊路徑 | 新路徑 |
 |--------|--------|
