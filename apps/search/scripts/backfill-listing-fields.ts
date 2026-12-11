@@ -94,8 +94,9 @@ async function main() {
     }
 
     if (!patch) continue;
-    if ("type" in patch && patch.type) typeChanges += 1;
-    if ("price" in patch) priceChanges += 1;
+    if ("price" in patch && Object.prototype.hasOwnProperty.call(patch, "price")) {
+      priceChanges += 1;
+    }
 
     wouldUpdate += 1;
     if (samples.length < SAMPLE_SIZE) {
