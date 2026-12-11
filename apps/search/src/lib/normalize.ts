@@ -21,6 +21,10 @@ export function normalizeEstate(input: string): string {
   return input.trim().replace(/\s+/g, " ");
 }
 
+/**
+ * Parse the primary asking price from display text.
+ * Ignores secondary phrases (e.g. 可收租$14K on a sale listing).
+ */
 export function parsePriceToHkd(
   text: string,
   listingType?: "sale" | "rent"
@@ -28,52 +32,62 @@ export function parsePriceToHkd(
   const cleaned = text.replace(/,/g, "").trim();
   if (/面議|議價|待定|洽詢/.test(cleaned)) return null;
 
-  const saleWan = cleaned.match(/售\s*\$?\s*([\d.]+)\s*萬/);
-  if (saleWan) return Math.round(parseFloat(saleWan[1]) * 10000);
+  const primary =
+    listingType === "rent"
+      ? cleaned.match(/租\s*\$?[\d.,]+[Kk萬億元]?[^可售]*|^租[\s\S]{0,80}/)?.[0] ??
+        cleaned
+      : listingType === "sale"
+        ? cleaned.match(/售\s*\$?[\d.,]+[Kk萬億元]?[^可租]*|^售[\s\S]{0,80}/)?.[0] ??
+          cleaned
+        : cleaned;
 
-  const rentK = cleaned.match(/租\s*\$?\s*([\d.]+)\s*[Kk千]/);
+  const segment = primary ?? cleaned;
+
+  const yi = segment.match(/([\d.]+)\s*億/);
+  if (yi) return Math.round(parseFloat(yi[1]) * 100_000_000);
+
+  const saleWan = segment.match(/售\s*\$?\s*([\d.]+)\s*萬/);
+  if (saleWan) return Math.round(parseFloat(saleWan[1]) * 10_000);
+
+  const rentK = segment.match(/租\s*\$?\s*([\d.]+)\s*[Kk]/);
   if (rentK) return Math.round(parseFloat(rentK[1]) * 1000);
 
-  const anyWan = cleaned.match(/([\d.]+)\s*萬/);
-  if (anyWan) return Math.round(parseFloat(anyWan[1]) * 10000);
+  const rentKAlt = segment.match(/租\s*\$?\s*([\d.]+)\s*千/);
+  if (rentKAlt) return Math.round(parseFloat(rentKAlt[1]) * 1000);
 
-  const saleBare = cleaned.match(/售\s*\$\s*([\d.]+)(?!\s*萬)/);
+  const anyWan = segment.match(/([\d.]+)\s*萬(?!\元)/);
+  if (anyWan && /售|萬元/.test(segment)) {
+    return Math.round(parseFloat(anyWan[1]) * 10_000);
+  }
+
+  const saleBare = segment.match(/^售\s*\$?\s*([\d.]+)(?!\s*萬)(?!\s*億)/);
   if (saleBare) {
     const value = parseFloat(saleBare[1]);
-    if (value < 10_000 && !/元/.test(cleaned)) {
+    if (value <= 10) return null;
+    if (value < 10_000 && /萬/.test(segment)) {
       return Math.round(value * 10_000);
     }
+    if (value >= 10_000) return Math.round(value);
+    return null;
+  }
+
+  const rentBare = segment.match(/^租\s*\$?\s*([\d.]+)(?!\s*[Kk萬億])/);
+  if (rentBare) {
+    const value = parseFloat(rentBare[1]);
+    if (value < 1000) return Math.round(value * 1000);
     return Math.round(value);
   }
 
-  const rentMoney = cleaned.match(/租\s*\$?\s*([\d.]+)\s*元?/);
-  if (rentMoney) {
-    const value = parseFloat(rentMoney[1]);
-    if (value < 1000 && /[.]/.test(rentMoney[1]) && !/[Kk千萬]/.test(cleaned)) {
+  const dollarWithK = segment.match(/\$\s*([\d.]+)\s*([Kk])/);
+  if (dollarWithK) return Math.round(parseFloat(dollarWithK[1]) * 1000);
+
+  const looseDollar = segment.match(/(?:^售|^租)\s*\$\s*([\d.]+)/);
+  if (looseDollar) {
+    const value = parseFloat(looseDollar[1]);
+    if (listingType === "rent" && value < 1000) {
       return Math.round(value * 1000);
     }
-    return Math.round(value);
-  }
-
-  const dollarMatch = cleaned.match(/\$\s*([\d.]+)\s*([Kk])?/);
-  if (dollarMatch) {
-    const value = parseFloat(dollarMatch[1]);
-    if (dollarMatch[2]) return Math.round(value * 1000);
-    if (listingType === "sale" && value < 10_000 && !/元/.test(cleaned)) {
-      return Math.round(value * 10_000);
-    }
-    return Math.round(value);
-  }
-
-  const rentMatch = cleaned.match(/租\s*\$?\s*([\d.]+)/);
-  if (rentMatch) return Math.round(parseFloat(rentMatch[1]));
-
-  const saleMatch = cleaned.match(/售\s*\$?\s*([\d.]+)/);
-  if (saleMatch) {
-    const value = parseFloat(saleMatch[1]);
-    if (value < 10_000 && !/元/.test(cleaned)) {
-      return Math.round(value * 10_000);
-    }
+    if (value <= 10 && listingType === "sale") return null;
     return Math.round(value);
   }
 

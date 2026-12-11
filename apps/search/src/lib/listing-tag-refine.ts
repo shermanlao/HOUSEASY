@@ -22,11 +22,9 @@ export function pickFloorTag(
   floorLevel: string | null | undefined,
   tags: string[]
 ): string | undefined {
-  if (floorLevel) {
-    const matched = H28_FLOOR_TAGS.find((f) => floorLevel.includes(f));
-    if (matched) return matched;
-  }
-  return tags.find((t) => floorSet.has(t));
+  if (!floorLevel?.trim()) return undefined;
+  const matched = H28_FLOOR_TAGS.find((f) => floorLevel.includes(f));
+  return matched;
 }
 
 export function pickOrientationTag(
@@ -34,7 +32,7 @@ export function pickOrientationTag(
   tags: string[]
 ): string | undefined {
   if (orientation && orientationSet.has(orientation)) return orientation;
-  return tags.find((t) => orientationSet.has(t));
+  return undefined;
 }
 
 /** Normalize scrape tags: one floor/orientation, drop low-signal noise. */

@@ -1,6 +1,8 @@
 import type { Prisma } from "@prisma/client";
 import {
   getGroupForTag,
+  H28_FLOOR_TAGS,
+  H28_ORIENTATION_TAGS,
   type H28Sort,
 } from "@/lib/h28-filter-vocabulary";
 import {
@@ -8,7 +10,6 @@ import {
   isDistrictInRegion,
   regionMetadataContains,
 } from "@/lib/hk-regions";
-import { buildKeywordSearchWhere, escapeLikePattern } from "@/lib/keyword-search";
 import { isWeakOrPlaceholderPrice } from "@/lib/listing-price";
 import type { ListingFilters } from "@/lib/listing-filters-shared";
 import { publicListingScopeWhere } from "@/lib/listing-public-scope";
@@ -17,7 +18,16 @@ import {
   titleImpliesStudio,
 } from "@/lib/listing-rooms";
 
+const floorTagSet = new Set<string>(H28_FLOOR_TAGS);
+const orientationTagSet = new Set<string>(H28_ORIENTATION_TAGS);
+
 function tagContainsClause(tag: string): Prisma.PropertyListingWhereInput {
+  if (floorTagSet.has(tag)) {
+    return { floorLevel: { contains: tag } };
+  }
+  if (orientationTagSet.has(tag)) {
+    return { orientation: tag };
+  }
   return { tags: { contains: `"${tag}"` } };
 }
 
@@ -66,13 +76,16 @@ function buildStudioWhere(): Prisma.PropertyListingWhereInput {
   };
 }
 
-export function buildListingWhere(filters: ListingFilters): Prisma.PropertyListingWhereInput {
+export function buildListingWhere(
+  filters: ListingFilters,
+  keywordIds?: string[] | null
+): Prisma.PropertyListingWhereInput {
   const and: Prisma.PropertyListingWhereInput[] = [publicListingScopeWhere()];
 
   if (filters.type) and.push({ type: filters.type });
   if (filters.source) and.push({ sourceId: filters.source });
   if (filters.estate) {
-    and.push({ estate: { contains: escapeLikePattern(filters.estate) } });
+    and.push({ estate: { contains: filters.estate } });
   }
 
   const macroRegion = filters.region as "香港島" | "九龍" | "新界" | "離島" | undefined;
@@ -151,11 +164,11 @@ export function buildListingWhere(filters: ListingFilters): Prisma.PropertyListi
   }
 
   if (filters.floor) {
-    and.push({ floorLevel: { contains: escapeLikePattern(filters.floor) } });
+    and.push({ floorLevel: { contains: filters.floor } });
   }
 
   if (filters.schoolNet) {
-    const net = escapeLikePattern(filters.schoolNet.trim());
+    const net = filters.schoolNet.trim();
     and.push({
       OR: [{ tags: { contains: net } }, { metadata: { contains: net } }],
     });
@@ -170,8 +183,11 @@ export function buildListingWhere(filters: ListingFilters): Prisma.PropertyListi
     });
   }
 
-  const keywordWhere = buildKeywordSearchWhere(filters.q);
-  if (keywordWhere) and.push(keywordWhere);
+  if (keywordIds) {
+    and.push({
+      id: { in: keywordIds.length ? keywordIds : ["__keyword_no_match__"] },
+    });
+  }
 
   if (filters.includeTags?.length) {
     and.push(...buildTagIncludeWhere(filters.includeTags));

@@ -28,9 +28,14 @@ export default async function ListingDetailPage({
   const { id } = await params;
   const query = await searchParams;
   const returnQuery = typeof query.return === "string" ? query.return : undefined;
-  const backHref = returnQuery
-    ? `/listings?${decodeURIComponent(returnQuery)}`
-    : "/listings";
+  let backHref = "/listings";
+  if (returnQuery) {
+    try {
+      backHref = `/listings?${decodeURIComponent(returnQuery)}`;
+    } catch {
+      backHref = "/listings";
+    }
+  }
   const listing = await getListingById(id);
   if (!listing) notFound();
 

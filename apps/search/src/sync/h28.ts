@@ -12,10 +12,7 @@ import {
   isUnknownDistrict,
   UNKNOWN_DISTRICT,
 } from "@/lib/district-inference";
-import {
-  listingTypeFromPriceDisplay,
-  repairPriceFromDisplay,
-} from "@/lib/listing-price";
+import { repairPriceFromDisplay } from "@/lib/listing-price";
 import { refineListingTags } from "@/lib/listing-tag-refine";
 import { parseRoomsFromListingText } from "@/lib/listing-rooms";
 import {
@@ -433,11 +430,7 @@ function preferKnownDistrict(
 
 function finalizeScrapedListing(listing: ScrapedListing): ScrapedListing {
   const enriched = applyDistrictInference(listing);
-  const typeFromDisplay = listingTypeFromPriceDisplay(listing.priceDisplay);
-  const type =
-    typeFromDisplay && typeFromDisplay !== listing.type
-      ? typeFromDisplay
-      : listing.type;
+  const type = listing.type;
   const price = repairPriceFromDisplay(
     type,
     listing.price,

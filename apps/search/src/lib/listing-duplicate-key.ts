@@ -1,12 +1,10 @@
 import type { ListingMetadata } from "@/lib/listing-metadata";
 
 export interface DuplicateListingSlice {
-  id: string;
   type: string;
   estate: string;
   saleableArea: number | null;
   grossArea: number | null;
-  rooms: number | null;
   metadata?: ListingMetadata;
 }
 
@@ -15,13 +13,13 @@ export interface DuplicateListingSlice {
  * Without ref no, we do not group (avoid false positives).
  */
 export function getDuplicateGroupKey(listing: DuplicateListingSlice): string | null {
-  const ref =
-    listing.metadata?.propertyRefNo?.trim() ||
-    listing.metadata?.agentContact?.name?.trim();
+  const ref = listing.metadata?.propertyRefNo?.trim();
   if (!ref) return null;
   const estate = listing.estate?.trim();
   if (!estate) return null;
-  return `${listing.type}|${estate}|${ref}`;
+  const area = listing.saleableArea ?? listing.grossArea;
+  if (area == null) return null;
+  return `${listing.type}|${estate}|${ref}|${area}`;
 }
 
 export function countDuplicateGroups<T extends DuplicateListingSlice>(

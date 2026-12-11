@@ -5,7 +5,24 @@ export function isNegotiablePriceDisplay(priceDisplay: string | null | undefined
   return /面議|議價|待定|洽詢/.test(priceDisplay);
 }
 
-/** Placeholder or junk prices that should sort last and may be repaired from display text. */
+/** Obvious placeholder amounts in marketing copy — never treat as HKD. */
+export function isPlaceholderPriceDisplay(
+  priceDisplay: string | null | undefined,
+  listingType?: string
+): boolean {
+  if (!priceDisplay?.trim()) return true;
+  const d = priceDisplay.replace(/\s+/g, " ");
+  if (/售\s*\$?\s*[12](?!\d)(?!\s*萬)(?!\s*億)/.test(d)) return true;
+  if (/售\s*\$?\s*1\s*萬(?!\s*元)/.test(d) && !/億/.test(d)) {
+    return true;
+  }
+  if (listingType === "sale" && /^售\s*\$?\s*\d{1,2}(?:\.\d+)?(?!\s*(?:萬|億|元))/.test(d)) {
+    const m = d.match(/^售\s*\$?\s*(\d+(?:\.\d+)?)/);
+    if (m && parseFloat(m[1]) <= 10) return true;
+  }
+  return false;
+}
+
 export function isWeakOrPlaceholderPrice(
   type: string,
   price: number | null | undefined,
@@ -13,35 +30,46 @@ export function isWeakOrPlaceholderPrice(
 ): boolean {
   if (price == null) return true;
   if (isNegotiablePriceDisplay(priceDisplay)) return true;
-  const display = priceDisplay ?? "";
-  if (/\$\s*1(?!\d)/.test(display)) return true;
-  if (type === "sale" && price < 50_000 && !/元/.test(display)) return true;
-  if (type === "rent" && price > 0 && price < 1000 && !/[Kk千萬]/.test(display)) {
-    return true;
-  }
+  if (isPlaceholderPriceDisplay(priceDisplay, type)) return true;
+  if (type === "sale" && price < 50_000) return true;
+  if (type === "rent" && price > 0 && price < 1000) return true;
   return false;
 }
 
+/**
+ * Conservative repair: only when display text clearly states the amount.
+ * Returns null to clear junk stored numbers (sorts last after backfill).
+ */
 export function repairPriceFromDisplay(
   type: string,
   price: number | null,
   priceDisplay: string | null | undefined
 ): number | null {
   if (!priceDisplay?.trim()) return price;
-  const reparsed = parsePriceToHkd(priceDisplay, type as "sale" | "rent");
-  if (reparsed == null) return price;
-  if (price == null) return reparsed;
-  if (isWeakOrPlaceholderPrice(type, price, priceDisplay)) return reparsed;
-  if (type === "sale" && price < 50_000 && reparsed >= 100_000) return reparsed;
-  if (type === "rent" && price < 1000 && reparsed >= 1000) return reparsed;
-  return price;
-}
 
-export function listingTypeFromPriceDisplay(
-  priceDisplay: string | null | undefined
-): "sale" | "rent" | undefined {
-  if (!priceDisplay) return undefined;
-  if (/^租|租\s*\$/.test(priceDisplay.trim())) return "rent";
-  if (/^售|售\s*\$/.test(priceDisplay.trim())) return "sale";
-  return undefined;
+  if (isPlaceholderPriceDisplay(priceDisplay, type) || isNegotiablePriceDisplay(priceDisplay)) {
+    return null;
+  }
+
+  const reparsed = parsePriceToHkd(priceDisplay, type as "sale" | "rent");
+  if (reparsed == null) {
+    if (isWeakOrPlaceholderPrice(type, price, priceDisplay)) return null;
+    return price;
+  }
+
+  if (price == null) return reparsed;
+
+  if (isWeakOrPlaceholderPrice(type, price, priceDisplay)) {
+    return reparsed;
+  }
+
+  if (type === "sale" && price < 50_000 && reparsed >= 100_000) {
+    return reparsed;
+  }
+
+  if (type === "rent" && price < 1000 && reparsed >= 1000) {
+    return reparsed;
+  }
+
+  return price;
 }

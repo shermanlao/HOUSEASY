@@ -1,16 +1,17 @@
 import {
-  applyDistrictInference,
   inferDistrictAndEstate,
   isUnknownDistrict,
   isUnknownEstate,
+  type EstateDistrictHints,
 } from "@/lib/district-inference";
+import { getRegionForDistrict } from "@/lib/hk-regions";
 import type { ListingMetadata } from "@/lib/listing-metadata";
-import {
-  listingTypeFromPriceDisplay,
-  repairPriceFromDisplay,
-} from "@/lib/listing-price";
+import { repairPriceFromDisplay } from "@/lib/listing-price";
 import { refineListingTags } from "@/lib/listing-tag-refine";
-import { parseRoomsFromListingText } from "@/lib/listing-rooms";
+import {
+  parseRoomsFromListingText,
+  titleImpliesStudio,
+} from "@/lib/listing-rooms";
 import { parsePriceToHkd } from "@/lib/normalize";
 
 export interface ListingBackfillRow {
@@ -28,16 +29,21 @@ export interface ListingBackfillRow {
   floorLevel: string | null;
   tags: string;
   metadata: string;
+  detailUrl?: string;
 }
 
 export interface ListingBackfillPatch {
   district?: string;
   estate?: string;
-  type?: string;
   price?: number | null;
   rooms?: number | null;
   tags?: string;
   metadata?: string;
+}
+
+export interface ListingBackfillOptions {
+  districtOnly?: boolean;
+  estateDistrictHints?: EstateDistrictHints;
 }
 
 function parseJsonArray(raw: string): string[] {
@@ -56,8 +62,14 @@ function parseJsonMeta(raw: string): ListingMetadata {
   }
 }
 
+function regionForDistrictPatch(district: string): string | undefined {
+  const region = getRegionForDistrict(district);
+  return region;
+}
+
 export function computeListingBackfillPatch(
-  row: ListingBackfillRow
+  row: ListingBackfillRow,
+  options: ListingBackfillOptions = {}
 ): ListingBackfillPatch | null {
   const tags = parseJsonArray(row.tags);
   const metadata = parseJsonMeta(row.metadata);
@@ -72,6 +84,7 @@ export function computeListingBackfillPatch(
     address: row.address,
     metadata,
     tags,
+    estateDistrictHints: options.estateDistrictHints,
   });
 
   if (isUnknownDistrict(row.district) && inferred.district) {
@@ -79,65 +92,59 @@ export function computeListingBackfillPatch(
     changed = true;
   }
 
-  if (isUnknownEstate(row.estate) && inferred.estate) {
-    patch.estate = inferred.estate;
-    changed = true;
-  }
-
-  const enrichedMeta = { ...metadata };
-  if (inferred.region && !enrichedMeta.region) {
-    enrichedMeta.region = inferred.region;
-    patch.metadata = JSON.stringify(enrichedMeta);
-    changed = true;
-  } else if (patch.district && !enrichedMeta.region) {
-    const applied = applyDistrictInference({
-      district: patch.district,
-      estate: patch.estate ?? row.estate,
-      title: row.title,
-      description: row.description,
-      address: row.address,
-      metadata: enrichedMeta,
-      tags,
-    });
-    if (applied.metadata?.region) {
-      patch.metadata = JSON.stringify(applied.metadata);
+  if (!options.districtOnly) {
+    if (isUnknownEstate(row.estate) && inferred.estate) {
+      patch.estate = inferred.estate;
       changed = true;
     }
   }
 
-  const typeFromDisplay = listingTypeFromPriceDisplay(row.priceDisplay);
-  if (typeFromDisplay && typeFromDisplay !== row.type) {
-    patch.type = typeFromDisplay;
+  const enrichedMeta = { ...metadata };
+  const districtForRegion =
+    patch.district ??
+    (!isUnknownDistrict(row.district) ? row.district : undefined);
+  if (districtForRegion) {
+    const region = regionForDistrictPatch(districtForRegion);
+    if (region && enrichedMeta.region !== region) {
+      enrichedMeta.region = region;
+      patch.metadata = JSON.stringify(enrichedMeta);
+      changed = true;
+    }
+  } else if (inferred.region && !enrichedMeta.region) {
+    enrichedMeta.region = inferred.region;
+    patch.metadata = JSON.stringify(enrichedMeta);
     changed = true;
   }
 
-  const effectiveType = patch.type ?? row.type;
-  const repairedPrice = repairPriceFromDisplay(
-    effectiveType,
-    row.price,
-    row.priceDisplay
-  );
+  if (options.districtOnly) {
+    return changed ? patch : null;
+  }
+
+  const repairedPrice = repairPriceFromDisplay(row.type, row.price, row.priceDisplay);
   if (repairedPrice !== row.price) {
     patch.price = repairedPrice;
     changed = true;
-  } else {
-    const reparsed = parsePriceToHkd(row.priceDisplay, effectiveType as "sale" | "rent");
-    if (row.price == null && reparsed != null) {
+  } else if (row.price == null) {
+    const reparsed = parsePriceToHkd(row.priceDisplay, row.type as "sale" | "rent");
+    if (reparsed != null) {
       patch.price = reparsed;
       changed = true;
     }
   }
 
-  const parsedRooms = parseRoomsFromListingText(
-    `${row.title} ${row.description ?? ""}`
-  );
+  const roomText = titleImpliesStudio(row.title)
+    ? row.title
+    : `${row.title} ${row.description ?? ""}`;
+  const parsedRooms = parseRoomsFromListingText(roomText);
   if (
     (row.rooms == null || row.rooms > 20) &&
     parsedRooms != null &&
     parsedRooms !== row.rooms
   ) {
-    patch.rooms = parsedRooms;
-    changed = true;
+    if (!(titleImpliesStudio(row.title) && parsedRooms >= 1)) {
+      patch.rooms = parsedRooms;
+      changed = true;
+    }
   }
 
   const refinedTags = refineListingTags({
