@@ -1,7 +1,9 @@
 import type { Prisma } from '@prisma/client';
 import {
   CONTINUED_VISIT_SOURCE_LABEL,
+  LEGACY_ENTRY_AMBIGUOUS_LABEL,
   classifyChannel,
+  isLegacyAmbiguousEntry,
   resolveEntrySource,
   resolveStoredEntryDisplay,
   normalizeVisitorChannel,
@@ -70,26 +72,25 @@ export function displaySourceForRow(row: SiteVisitRow): {
   distributionLabel: string;
 } {
   if (row.continuesVisit) {
+    const ambiguous = isLegacyAmbiguousEntry(row.entryChannel, row.entrySourceLabel);
     const entry = resolveStoredEntryDisplay(row.entryChannel, row.entrySourceLabel);
+    const entrySourceText = ambiguous ? LEGACY_ENTRY_AMBIGUOUS_LABEL : entry.label;
     return {
       channel: entry.channel,
-      channelLabel: entry.channelLabel,
-      sourceLabel: CONTINUED_VISIT_SOURCE_LABEL,
-      sourceTitle: entry.label,
+      channelLabel: ambiguous ? '舊記錄' : entry.channelLabel,
+      sourceLabel: `${CONTINUED_VISIT_SOURCE_LABEL} · ${entrySourceText}`,
+      sourceTitle: ambiguous
+        ? `儲存時標記為：${row.entrySourceLabel || 'direct'}`
+        : entry.label,
       distributionLabel: entry.label,
     };
   }
 
   const resolved = resolveEntrySource(row);
-  const sourceDetail =
-    resolved.channel === 'no_source' || resolved.channel === 'internal'
-      ? '—'
-      : resolved.label;
-
   return {
     channel: resolved.channel,
     channelLabel: resolved.channelLabel,
-    sourceLabel: sourceDetail,
+    sourceLabel: resolved.label,
     sourceTitle: resolved.label,
     distributionLabel: resolved.label,
   };

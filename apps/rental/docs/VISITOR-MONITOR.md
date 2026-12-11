@@ -46,7 +46,7 @@ Soft client-side navigations can therefore each produce a visit row (aligned wit
 - Summary cards: **瀏覽次數** (human page views) vs **不重複訪客** (distinct `ipHash`, human only), plus new/returning visitors, AI 爬蟲 / 爬蟲 request counts.
 - Daily trend, top pages (by views), landing pages (visit entry), external referrers, **渠道分佈** (per visit entry, by concrete source name: Google, Baidu, hostname, UTM string, **冇來源**, **站內跳轉**, etc.).
 - Bot UA rules include `GoogleOther` and similar Google fetchers as 爬蟲. Stored rows are reclassified on read from `userAgent` when rules change (no DB migration required for display).
-- **來源（display）** on landing rows: UTM → external referrer host/name → **站內跳轉** when `Referer` is houseasy.io → **冇來源** when neither. In-session pages show 「沿用今次到訪入口」. No migration: landing rows use stored `referrer` + UTM; old `entrySourceLabel` alone cannot recover 站內 vs 冇來源 on `continuesVisit` rows until new traffic is ingested.
+- **來源（display）** on landing rows: UTM / external host/name / **站內跳轉** / **冇來源** as visible text (not 「—」). In-session: 「沿用今次到訪入口 · {入口來源}」; legacy `direct` / 直接到訪 → 「… · 舊記錄（無法區分站內／冇來源）」. Landing rows re-resolve from stored `referrer` + UTM (no migration).
 
 ## Auth
 

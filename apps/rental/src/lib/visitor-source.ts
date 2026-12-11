@@ -247,3 +247,15 @@ export function resolveStoredEntryDisplay(
 }
 
 export const CONTINUED_VISIT_SOURCE_LABEL = '沿用今次到訪入口';
+
+/** Ingest-time `direct` / 直接到訪 rows — cannot infer 站內跳轉 vs 冇來源 on continued pages. */
+export const LEGACY_ENTRY_AMBIGUOUS_LABEL = '舊記錄（無法區分站內／冇來源）';
+
+export function isLegacyAmbiguousEntry(
+  entryChannel: string | null | undefined,
+  entrySourceLabel: string | null | undefined,
+): boolean {
+  if (entryChannel === 'direct') return true;
+  const label = entrySourceLabel?.trim();
+  return Boolean(label && LEGACY_DIRECT_LABELS.has(label));
+}
