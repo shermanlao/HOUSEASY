@@ -36,6 +36,26 @@ npm run db:seed   # 確保 data_sources 含 houseasy_user
 
 提交時比對：相同電話／相同屋苑+地區+價格的待審或已刊申請，以及已刊登的 `houseasy_user` 樓盤。結果寫入 `duplicate_hint` 供管理員參考，不阻擋提交。
 
+## 地區
+
+放盤表單地區選項來自 `getPostingDistrictOptions`（`hk-regions` 細分地區 + 資料庫現有標籤，如元朗、沙田、灣仔），與搵樓「地區」篩選一致；刊登時會寫入 `metadata.region` 以支援大區篩選。
+
+## 相片顯示
+
+`houseasy_user` 樓盤相片使用原生 `<img>`（`ListingPhoto`），不經 Next.js Image 遠端優化，以免非 28Hse/Squarefoot 網域導致頁面錯誤。
+
+## 待審數量上限
+
+同一聯絡電話最多 **5** 個 `pending` 申請；超過則 API 回傳 429。
+
+## 舉報
+
+管理員於 `/admin/listing-posts` 頂部檢視近期 `listing_reports`。
+
+## 登入返回
+
+未登入訪問審核頁會前往 `/rental/login?next=/admin/listing-posts`；租務 `LoginForm` 於登入成功後會導向安全的站內相對 `next`（含搜尋站 `/admin/listing-posts`）。
+
 ## 收費（預留）
 
 現階段 `listing_tier = free`、`payment_status = not_required`。日後收費可改用 tier／expiry／payment 欄位，無需改表名。

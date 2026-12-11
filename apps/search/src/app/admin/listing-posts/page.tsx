@@ -1,6 +1,10 @@
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { AdminListingPostsPanel } from "@/components/AdminListingPostsPanel";
+import {
+  AdminListingReportsPanel,
+  type AdminListingReportRow,
+} from "@/components/AdminListingReportsPanel";
 import { prisma } from "@/lib/db";
 import { isAdminSession, readSiteSession } from "@/lib/session";
 
@@ -25,6 +29,43 @@ export default async function AdminListingPostsPage() {
       (statusRank[a.status] ?? 9) - (statusRank[b.status] ?? 9) ||
       b.createdAt.getTime() - a.createdAt.getTime()
   );
+
+  const reportRows = await prisma.listingReport.findMany({
+    orderBy: { createdAt: "desc" },
+    take: 40,
+    include: {
+      post: { select: { id: true, title: true } },
+    },
+  });
+
+  const listingIds = reportRows
+    .map((r) => r.propertyListingId)
+    .filter((id): id is string => Boolean(id));
+  const listings =
+    listingIds.length > 0
+      ? await prisma.propertyListing.findMany({
+          where: { id: { in: listingIds } },
+          select: { id: true, title: true, district: true, estate: true },
+        })
+      : [];
+  const listingById = new Map(listings.map((l) => [l.id, l]));
+
+  const reports: AdminListingReportRow[] = reportRows.map((r) => {
+    const listing = r.propertyListingId
+      ? listingById.get(r.propertyListingId)
+      : undefined;
+    return {
+      id: r.id,
+      reason: r.reason,
+      reporterContact: r.reporterContact,
+      createdAt: r.createdAt.toISOString(),
+      propertyListingId: r.propertyListingId,
+      listingTitle: listing?.title ?? null,
+      listingDistrict: listing?.district ?? null,
+      postId: r.post?.id ?? r.listingPostId,
+      postTitle: r.post?.title ?? null,
+    };
+  });
 
   const posts = rows.map((row) => ({
     id: row.id,
@@ -57,6 +98,7 @@ export default async function AdminListingPostsPage() {
           搜尋同步管理 →
         </Link>
       </div>
+      <AdminListingReportsPanel reports={reports} />
       <AdminListingPostsPanel posts={posts} />
     </div>
   );

@@ -1,14 +1,15 @@
 "use client";
 
-import Image from "next/image";
 import { useState } from "react";
+import { ListingPhoto } from "@/components/ListingPhoto";
 
 interface ListingImageGalleryProps {
   images: string[];
   alt: string;
+  sourceId?: string;
 }
 
-export function ListingImageGallery({ images, alt }: ListingImageGalleryProps) {
+export function ListingImageGallery({ images, alt, sourceId }: ListingImageGalleryProps) {
   const validImages = images.filter(Boolean);
   const [activeIndex, setActiveIndex] = useState(0);
 
@@ -19,9 +20,10 @@ export function ListingImageGallery({ images, alt }: ListingImageGalleryProps) {
   return (
     <div className="space-y-3">
       <div className="relative aspect-[4/3] overflow-hidden rounded-xl bg-slate-100">
-        <Image
+        <ListingPhoto
           src={activeImage}
           alt={`${alt} - 圖片 ${activeIndex + 1}`}
+          sourceId={sourceId}
           fill
           className="object-cover"
           sizes="(max-width: 1024px) 100vw, 50vw"
@@ -49,9 +51,10 @@ export function ListingImageGallery({ images, alt }: ListingImageGalleryProps) {
                   : "border-transparent opacity-80 hover:opacity-100"
               }`}
             >
-              <Image
+              <ListingPhoto
                 src={url}
                 alt=""
+                sourceId={sourceId}
                 fill
                 className="object-cover"
                 sizes="80px"

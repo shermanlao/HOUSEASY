@@ -2,6 +2,7 @@ import type { ListingPost } from "@prisma/client";
 import { prisma } from "@/lib/db";
 import { USER_LISTING_SOURCE_ID } from "@/lib/constants";
 import type { ListingMetadata } from "@/lib/listing-metadata";
+import { getRegionForDistrict } from "@/lib/hk-regions";
 
 function listingDetailPath(listingId: string): string {
   return `/listings/${listingId}`;
@@ -14,8 +15,9 @@ function buildMetadata(post: ListingPost): ListingMetadata {
       ? `您好，我在 Houseasy 看到您的放盤「${post.title}」，想再了解詳情。`
       : undefined);
 
+  const region = getRegionForDistrict(post.district);
   return {
-    region: undefined,
+    region,
     agentContact: {
       name: post.contactName,
       phone: post.contactPhone,

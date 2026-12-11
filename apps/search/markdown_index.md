@@ -58,3 +58,5 @@
 | 刊登發佈 | `src/lib/listing-post-publish.ts` | 審核通過後寫入 `houseasy_user` 樓盤 |
 | 重複檢查 | `src/lib/listing-post-duplicate.ts` | 提交時提示可能重複 |
 | 舉報樓盤 | `src/components/ReportListingButton.tsx`, `POST /api/listing-reports` | 詳情頁舉報 |
+| 樓盤相片 | `src/components/ListingPhoto.tsx` | 用戶刊登用原生 img；同步來源用 next/image |
+| 放盤地區選項 | `src/lib/hk-regions.ts` `getPostingDistrictOptions` | 與篩選地區一致 |

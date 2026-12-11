@@ -104,9 +104,12 @@ cd /var/www/houseasy-search
 git pull
 npm install
 npx prisma db push
+npm run db:seed
 npm run build
 pm2 restart houseasy-search
 ```
+
+`db:push` creates `listing_posts` / `listing_reports` when deploying user free-listing posts; `db:seed` ensures `data_sources` includes `houseasy_user`. No new env vars beyond existing `JWT_SECRET` (admin moderation at `/admin/listing-posts`).
 
 ## Verify
 

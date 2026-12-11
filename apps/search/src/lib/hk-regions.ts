@@ -151,3 +151,25 @@ export function filterDistrictOptionsByRegion(
 export function regionMetadataContains(region: H28Region): string {
   return `"region":"${region}"`;
 }
+
+const CANONICAL_DISTRICTS = Object.keys(DISTRICT_TO_REGION);
+
+/** 放盤表單與 API 驗證用的地區清單（與篩選一致，並合併資料庫現有標籤） */
+export function getPostingDistrictOptions(extraFromDb: string[] = []): string[] {
+  const set = new Set(CANONICAL_DISTRICTS);
+  for (const d of extraFromDb) {
+    const trimmed = d?.trim();
+    if (trimmed) set.add(trimmed);
+  }
+  return Array.from(set).sort((a, b) => a.localeCompare(b, "zh-HK"));
+}
+
+export function isAllowedPostingDistrict(
+  district: string,
+  allowedOptions: string[]
+): boolean {
+  const trimmed = district.trim();
+  if (!trimmed) return false;
+  if (allowedOptions.includes(trimmed)) return true;
+  return Boolean(getRegionForDistrict(trimmed));
+}

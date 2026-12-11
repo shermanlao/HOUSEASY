@@ -1,7 +1,10 @@
 import Link from "next/link";
 import { ListingPostForm } from "@/components/ListingPostForm";
+import { getPostingDistrictOptions } from "@/lib/hk-regions";
+import { getDistinctDistricts } from "@/lib/queries";
 
-export default function PostListingPage() {
+export default async function PostListingPage() {
+  const districtOptions = getPostingDistrictOptions(await getDistinctDistricts());
   return (
     <div className="mx-auto max-w-2xl space-y-6">
       <div>
@@ -17,7 +20,7 @@ export default function PostListingPage() {
           ，並經人工審核後才會出現在公開搜尋。
         </p>
       </div>
-      <ListingPostForm />
+      <ListingPostForm districtOptions={districtOptions} />
     </div>
   );
 }

@@ -1,5 +1,5 @@
 import Link from "next/link";
-import Image from "next/image";
+import { ListingPhoto } from "@/components/ListingPhoto";
 import { DataSourceBadge } from "./DataSourceBadge";
 import { formatPrice, formatSqft } from "@/lib/constants";
 import { getRegionForDistrict } from "@/lib/hk-regions";
@@ -153,9 +153,10 @@ export function PropertyCard({
     <article className="flex flex-col overflow-hidden rounded-xl border border-slate-200 bg-white shadow-sm transition hover:shadow-md">
       {coverImage && (
         <Link href={`/listings/${id}`} className="relative block aspect-[16/10] bg-slate-100">
-          <Image
+          <ListingPhoto
             src={coverImage}
             alt={headline}
+            sourceId={sourceId}
             fill
             className="object-cover"
             sizes="(max-width: 640px) 100vw, (max-width: 1024px) 50vw, 33vw"

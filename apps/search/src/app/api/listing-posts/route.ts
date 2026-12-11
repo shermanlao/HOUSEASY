@@ -1,13 +1,21 @@
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/db";
-import { HK_DISTRICTS } from "@/lib/constants";
-import { findPossibleDuplicates } from "@/lib/listing-post-duplicate";
+import {
+  getPostingDistrictOptions,
+  isAllowedPostingDistrict,
+} from "@/lib/hk-regions";
+import { getDistinctDistricts } from "@/lib/queries";
+import {
+  findPossibleDuplicates,
+  normalizePhone,
+} from "@/lib/listing-post-duplicate";
 import {
   parseRentPriceFromMonthlyInput,
   parseSalePriceFromWanInput,
 } from "@/lib/listing-post-pricing";
 
 const TERMS_VERSION = "terms";
+const MAX_PENDING_POSTS_PER_PHONE = 5;
 
 function parseOptionalInt(raw: unknown): number | null {
   if (raw == null || raw === "") return null;
@@ -46,8 +54,9 @@ export async function POST(request: Request) {
   if (!title || title.length < 4) {
     return NextResponse.json({ success: false, error: "請填寫標題（至少 4 字）" }, { status: 400 });
   }
-  if (!district || !(HK_DISTRICTS as readonly string[]).includes(district)) {
-    return NextResponse.json({ success: false, error: "請選擇地區" }, { status: 400 });
+  const districtOptions = getPostingDistrictOptions(await getDistinctDistricts());
+  if (!district || !isAllowedPostingDistrict(district, districtOptions)) {
+    return NextResponse.json({ success: false, error: "請選擇有效的地區" }, { status: 400 });
   }
   if (!estate || estate.length < 2) {
     return NextResponse.json({ success: false, error: "請填寫屋苑或物業名稱" }, { status: 400 });
@@ -72,6 +81,23 @@ export async function POST(request: Request) {
       : parseRentPriceFromMonthlyInput(priceRaw);
   if (priced.error) {
     return NextResponse.json({ success: false, error: priced.error }, { status: 400 });
+  }
+
+  const phoneNorm = normalizePhone(contactPhone);
+  const pendingForPhone = (
+    await prisma.listingPost.findMany({
+      where: { status: "pending" },
+      select: { contactPhone: true },
+    })
+  ).filter((row) => normalizePhone(row.contactPhone) === phoneNorm).length;
+  if (pendingForPhone >= MAX_PENDING_POSTS_PER_PHONE) {
+    return NextResponse.json(
+      {
+        success: false,
+        error: `此電話已有 ${MAX_PENDING_POSTS_PER_PHONE} 個待審放盤，請待審核完成後再提交`,
+      },
+      { status: 429 }
+    );
   }
 
   const duplicate = await findPossibleDuplicates({

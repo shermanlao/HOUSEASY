@@ -3,14 +3,19 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState, type ReactNode } from "react";
-import { HK_DISTRICTS } from "@/lib/constants";
+import { H28_REGIONS, type H28Region } from "@/lib/h28-filter-vocabulary";
+import { getRegionForDistrict } from "@/lib/hk-regions";
 
 type ListingType = "sale" | "rent";
 
 const inputClass =
   "mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm text-slate-900 focus:border-slate-500 focus:outline-none focus:ring-1 focus:ring-slate-500";
 
-export function ListingPostForm() {
+interface ListingPostFormProps {
+  districtOptions: string[];
+}
+
+export function ListingPostForm({ districtOptions }: ListingPostFormProps) {
   const router = useRouter();
   const [type, setType] = useState<ListingType>("sale");
   const [submitting, setSubmitting] = useState(false);
@@ -122,11 +127,28 @@ export function ListingPostForm() {
             <option value="" disabled>
               請選擇
             </option>
-            {HK_DISTRICTS.map((d) => (
-              <option key={d} value={d}>
-                {d}
-              </option>
-            ))}
+            {(H28_REGIONS as readonly H28Region[]).map((region) => {
+              const options = districtOptions.filter(
+                (d) => getRegionForDistrict(d) === region
+              );
+              if (options.length === 0) return null;
+              return (
+                <optgroup key={region} label={region}>
+                  {options.map((d) => (
+                    <option key={d} value={d}>
+                      {d}
+                    </option>
+                  ))}
+                </optgroup>
+              );
+            })}
+            {districtOptions
+              .filter((d) => !getRegionForDistrict(d))
+              .map((d) => (
+                <option key={d} value={d}>
+                  {d}
+                </option>
+              ))}
           </select>
         </Field>
         <Field label="屋苑／物業名稱" required>
