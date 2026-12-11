@@ -16,8 +16,9 @@ export default async function HomePage() {
           香港物業整合搜尋平台
         </h1>
         <p className="mt-3 max-w-2xl text-slate-200">
-          僅整合合規開放資料來源，涵蓋 28Hse、Squarefoot
-          樓盤及中原地產 Open Data 樓市統計。
+          香港物業資訊搜尋平台。樓盤資料整理自 28Hse、Squarefoot
+          等第三方網站，並附原站連結；樓市統計整理自中原地產 Open Data
+          及政府統計處。
         </p>
         <div className="mt-6 flex flex-wrap gap-3">
           <Link
