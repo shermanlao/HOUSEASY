@@ -12,6 +12,7 @@ import {
   type VisitorsRangeDays,
 } from '@/lib/visitor-analytics';
 import { deviceHintMatchesFilter } from '@/lib/visitor-log';
+import { effectiveBotKind } from '@/lib/visitor-bot';
 import { hktRangeStartUtc } from '@/lib/visitor-log';
 
 const visitSelect = {
@@ -31,6 +32,7 @@ const visitSelect = {
   entrySourceLabel: true,
   continuesVisit: true,
   ipHash: true,
+  userAgent: true,
 } as const;
 
 function parseRangeDays(raw: string | null): VisitorsRangeDays {
@@ -84,11 +86,10 @@ export async function GET(request: Request) {
     prisma.siteVisit.findMany({
       where: {
         visitedAt: { lt: rangeStart },
-        isBot: false,
         ipHash: { not: null },
       },
       distinct: ['ipHash'],
-      select: { ipHash: true },
+      select: { ipHash: true, userAgent: true, botKind: true, isBot: true },
     }),
     prisma.siteVisit.findMany({
       where,
@@ -99,7 +100,13 @@ export async function GET(request: Request) {
   ]);
 
   const previousVisitors = new Set(
-    previousHashes.map((r) => r.ipHash).filter((h): h is string => Boolean(h)),
+    previousHashes
+      .filter(
+        (r) =>
+          r.ipHash &&
+          effectiveBotKind(r.userAgent, r.botKind, r.isBot) === null,
+      )
+      .map((r) => r.ipHash as string),
   );
 
   const rows = rangeRows as SiteVisitRow[];

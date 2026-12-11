@@ -1,12 +1,15 @@
 import type { Prisma } from '@prisma/client';
 import {
   CONTINUED_VISIT_SOURCE_LABEL,
-  CHANNEL_LABELS,
+  LEGACY_ENTRY_AMBIGUOUS_LABEL,
   classifyChannel,
+  isLegacyAmbiguousEntry,
   resolveEntrySource,
+  resolveStoredEntryDisplay,
+  normalizeVisitorChannel,
   type VisitorChannel,
 } from '@/lib/visitor-source';
-import { botKindLabel } from '@/lib/visitor-bot';
+import { botKindLabel, effectiveBotKind } from '@/lib/visitor-bot';
 import { deviceHintMatchesFilter, hktDayStartUtc, type DeviceFilterBucket } from '@/lib/visitor-log';
 
 export type VisitorsRangeDays = 1 | 7 | 30;
@@ -30,6 +33,7 @@ export type SiteVisitRow = {
   entrySourceLabel: string | null;
   continuesVisit: boolean;
   ipHash: string | null;
+  userAgent: string | null;
 };
 
 function matchesApp(row: SiteVisitRow, app: AppFilter): boolean {
@@ -43,7 +47,7 @@ function matchesDevice(row: SiteVisitRow, device: DeviceFilter): boolean {
 }
 
 function isHuman(row: SiteVisitRow): boolean {
-  return !row.botKind && !row.isBot;
+  return effectiveBotKind(row.userAgent, row.botKind, row.isBot) === null;
 }
 
 export function buildVisitWhere(
@@ -64,36 +68,40 @@ export function displaySourceForRow(row: SiteVisitRow): {
   channelLabel: string;
   sourceLabel: string;
   sourceTitle: string;
+  /** Key for 渠道分佈 — usually the concrete source name. */
+  distributionLabel: string;
 } {
-  if (row.continuesVisit && row.entrySourceLabel) {
+  if (row.continuesVisit) {
+    const ambiguous = isLegacyAmbiguousEntry(row.entryChannel, row.entrySourceLabel);
+    const entry = resolveStoredEntryDisplay(row.entryChannel, row.entrySourceLabel);
+    const entrySourceText = ambiguous ? LEGACY_ENTRY_AMBIGUOUS_LABEL : entry.label;
     return {
-      channel: (row.entryChannel as VisitorChannel) || 'direct',
-      channelLabel: CHANNEL_LABELS[(row.entryChannel as VisitorChannel) || 'direct'],
-      sourceLabel: CONTINUED_VISIT_SOURCE_LABEL,
-      sourceTitle: row.entrySourceLabel,
-    };
-  }
-
-  if (row.entrySourceLabel && row.entryChannel) {
-    return {
-      channel: row.entryChannel as VisitorChannel,
-      channelLabel: CHANNEL_LABELS[row.entryChannel as VisitorChannel],
-      sourceLabel: row.entrySourceLabel,
-      sourceTitle: row.entrySourceLabel,
+      channel: entry.channel,
+      channelLabel: ambiguous ? '舊記錄' : entry.channelLabel,
+      sourceLabel: `${CONTINUED_VISIT_SOURCE_LABEL} · ${entrySourceText}`,
+      sourceTitle: ambiguous
+        ? `儲存時標記為：${row.entrySourceLabel || 'direct'}`
+        : entry.label,
+      distributionLabel: entry.label,
     };
   }
 
   const resolved = resolveEntrySource(row);
   return {
     channel: resolved.channel,
-    channelLabel: CHANNEL_LABELS[resolved.channel],
+    channelLabel: resolved.channelLabel,
     sourceLabel: resolved.label,
     sourceTitle: resolved.label,
+    distributionLabel: resolved.label,
   };
 }
 
 export function typeLabelForRow(row: SiteVisitRow): string {
-  return botKindLabel(row.botKind as 'ai_crawler' | 'scraper' | null, row.isBot);
+  return botKindLabel(
+    row.botKind as 'ai_crawler' | 'scraper' | null,
+    row.isBot,
+    row.userAgent,
+  );
 }
 
 function hktDayKey(date: Date): string {
@@ -122,7 +130,7 @@ export function aggregateVisitorAnalytics(
   let aiCrawler = 0;
   let scraper = 0;
   for (const r of filtered) {
-    const kind = r.botKind || (r.isBot ? 'scraper' : null);
+    const kind = effectiveBotKind(r.userAgent, r.botKind, r.isBot);
     if (kind === 'ai_crawler') aiCrawler += 1;
     else if (kind === 'scraper') scraper += 1;
   }
@@ -140,9 +148,10 @@ export function aggregateVisitorAnalytics(
 
   const pageCounts = new Map<string, number>();
   const referrerCounts = new Map<string, number>();
-  const channelCounts = new Map<VisitorChannel, number>();
+  const sourceBreakdownCounts = new Map<string, number>();
   const landingCounts = new Map<string, number>();
   const seenSessionLanding = new Set<string>();
+  const seenSessionChannel = new Set<string>();
 
   let newVisitors = 0;
   let returningVisitors = 0;
@@ -162,10 +171,24 @@ export function aggregateVisitorAnalytics(
 
     pageCounts.set(row.path, (pageCounts.get(row.path) || 0) + 1);
 
-    const display = displaySourceForRow(row);
-    channelCounts.set(display.channel, (channelCounts.get(display.channel) || 0) + 1);
-
     if (!row.continuesVisit) {
+      const display = displaySourceForRow(row);
+      const sessionKey = row.visitSessionId;
+      if (sessionKey) {
+        if (!seenSessionChannel.has(sessionKey)) {
+          seenSessionChannel.add(sessionKey);
+          sourceBreakdownCounts.set(
+            display.distributionLabel,
+            (sourceBreakdownCounts.get(display.distributionLabel) || 0) + 1,
+          );
+        }
+      } else {
+        sourceBreakdownCounts.set(
+          display.distributionLabel,
+          (sourceBreakdownCounts.get(display.distributionLabel) || 0) + 1,
+        );
+      }
+
       if (row.visitSessionId) {
         if (!seenSessionLanding.has(row.visitSessionId)) {
           seenSessionLanding.add(row.visitSessionId);
@@ -175,17 +198,15 @@ export function aggregateVisitorAnalytics(
         landingCounts.set(row.path, (landingCounts.get(row.path) || 0) + 1);
       }
 
-      if (display.channel !== 'direct' && display.sourceLabel !== CONTINUED_VISIT_SOURCE_LABEL) {
-        const refKey =
-          display.channel === 'search_engine' ||
-          display.channel === 'social' ||
-          display.channel === 'whatsapp_telegram' ||
-          display.channel === 'other_site'
-            ? display.sourceLabel
-            : null;
-        if (refKey) {
-          referrerCounts.set(refKey, (referrerCounts.get(refKey) || 0) + 1);
-        }
+      if (
+        display.channel !== 'no_source' &&
+        display.channel !== 'internal' &&
+        display.distributionLabel !== CONTINUED_VISIT_SOURCE_LABEL
+      ) {
+        referrerCounts.set(
+          display.distributionLabel,
+          (referrerCounts.get(display.distributionLabel) || 0) + 1,
+        );
       }
     }
   }
@@ -202,13 +223,7 @@ export function aggregateVisitorAnalytics(
       .map(([label, count]) => ({ label, count }));
   }
 
-  const channels = (['direct', 'search_engine', 'social', 'whatsapp_telegram', 'other_site'] as const).map(
-    (key) => ({
-      channel: key,
-      label: CHANNEL_LABELS[key],
-      count: channelCounts.get(key) || 0,
-    }),
-  );
+  const channels = topFromMap(sourceBreakdownCounts, 25);
 
   return {
     rangeStart: rangeStart.toISOString(),
@@ -230,6 +245,6 @@ export function aggregateVisitorAnalytics(
 
 /** Fallback channel for legacy rows without entryChannel at ingest time. */
 export function legacyChannel(row: SiteVisitRow): VisitorChannel {
-  if (row.entryChannel) return row.entryChannel as VisitorChannel;
+  if (row.entryChannel) return normalizeVisitorChannel(row.entryChannel);
   return classifyChannel(row);
 }

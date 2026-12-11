@@ -23,11 +23,17 @@ Sherman and other **ADMIN** users can review public-site traffic at **`/rental/a
 | `botKind` | `null` (真人), `ai_crawler`, or `scraper` |
 | `isBot` | `true` when `botKind` is set (legacy-friendly) |
 | `visitSessionId` | Same id for pages in one visit (30‑minute idle timeout, same `ipHash`) |
-| `entryChannel` | Channel at visit entry: Direct, 搜尋器, 社交, WhatsApp / Telegram, 其他網站 |
-| `entrySourceLabel` | UTM, external referrer label, or 直接到訪 |
+| `entryChannel` | Category at visit entry (ingest-time; admin UI re-resolves landing rows from `referrer` / UTM) |
+| `entrySourceLabel` | Ingest-time label; legacy values may read 「直接到訪」 — display maps to **冇來源** / **站內跳轉** at read time when possible |
 | `continuesVisit` | `true` for in-visit page views (UI shows 「沿用今次到訪入口」) |
 
-**Not** logged: cookies, request bodies, full IP, or `HEAD` requests. Only **GET** HTML navigations are ingested.
+**Not** logged: cookies, request bodies, full IP, or `HEAD` requests. Only **GET** requests to public HTML routes (per matcher) are ingested.
+
+### RSC / prefetch vs 瀏覽次數（Next 14 / 15）
+
+Middleware runs **after** Next normalizes the URL (`_rsc` is stripped from `nextUrl`; see `stripInternalSearchParams` in the framework). Flight headers are not a reliable signal for “prefetch only” vs “user clicked a link” — App Router client navigations also use RSC. We **do not** skip RSC-shaped requests in middleware: doing so would undercount real in-app page changes, and the signals are usually invisible here anyway (`skipMiddlewareUrlNormalize` is not enabled).
+
+Soft client-side navigations can therefore each produce a visit row (aligned with 「每次打開或切換頁面計一筆」). Use **不重複訪客** (`ipHash`) when interpreting traffic volume. Query strings are not stored on `SiteVisit`, so past rows cannot be reclassified as RSC vs document load.
 
 ## Public routes excluded
 
@@ -37,8 +43,10 @@ Sherman and other **ADMIN** users can review public-site traffic at **`/rental/a
 
 - Date range: **今日**, **7 日**, **30 日** (HKT).
 - Filters: app (搜尋 / 租務) and device (手機 / 電腦).
-- Summary cards, daily trend (views + unique visitors), top pages, landing pages, external referrers, channel breakdown, new vs returning visitors (by `ipHash` before range).
-- **來源** ignores same-site `houseasy.io` referrers; prefers UTM, then external referrer, else Direct.
+- Summary cards: **瀏覽次數** (human page views) vs **不重複訪客** (distinct `ipHash`, human only), plus new/returning visitors, AI 爬蟲 / 爬蟲 request counts.
+- Daily trend, top pages (by views), landing pages (visit entry), external referrers, **渠道分佈** (per visit entry, by concrete source name: Google, Baidu, hostname, UTM string, **冇來源**, **站內跳轉**, etc.).
+- Bot UA rules include `GoogleOther` and similar Google fetchers as 爬蟲. Stored rows are reclassified on read from `userAgent` when rules change (no DB migration required for display).
+- **來源（display）** on landing rows: UTM / external host/name / **站內跳轉** / **冇來源** as visible text (not 「—」). In-session: 「沿用今次到訪入口 · {入口來源}」; legacy `direct` / 直接到訪 → 「… · 舊記錄（無法區分站內／冇來源）」. Landing rows re-resolve from stored `referrer` + UTM (no migration).
 
 ## Auth
 

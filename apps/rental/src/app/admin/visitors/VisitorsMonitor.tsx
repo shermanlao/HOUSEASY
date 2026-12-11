@@ -29,7 +29,7 @@ type VisitorsResponse = {
   topPages: { label: string; count: number }[];
   landingPages: { label: string; count: number }[];
   topReferrers: { label: string; count: number }[];
-  channels: { channel: string; label: string; count: number }[];
+  channels: { label: string; count: number }[];
   visits: VisitRow[];
 };
 
@@ -62,7 +62,7 @@ function TrendChart({ trend }: { trend: VisitorsResponse['dailyTrend'] }) {
     const point = trend[0];
     return (
       <p style={{ fontSize: '0.875rem', color: 'var(--muted)' }}>
-        瀏覽 {point?.views ?? 0} · 不重複訪客 {point?.uniqueVisitors ?? 0}
+        瀏覽次數 {point?.views ?? 0} · 不重複訪客 {point?.uniqueVisitors ?? 0}
       </p>
     );
   }
@@ -81,7 +81,7 @@ function TrendChart({ trend }: { trend: VisitorsResponse['dailyTrend'] }) {
               verticalAlign: 'middle',
             }}
           />
-          瀏覽
+          瀏覽次數
         </span>
         <span>
           <span
@@ -290,16 +290,22 @@ export function VisitorsMonitor() {
         }}
       >
         <div className="card">
-          <div style={{ fontSize: '0.875rem', color: 'var(--muted)' }}>{rangeLabel}瀏覽（真人）</div>
+          <div style={{ fontSize: '0.875rem', color: 'var(--muted)' }}>{rangeLabel}瀏覽次數（真人）</div>
           <div style={{ fontSize: '1.75rem', fontWeight: 600, marginTop: '0.25rem' }}>
             {loading && !totals ? '…' : (totals?.views ?? 0)}
           </div>
+          <p style={{ fontSize: '0.75rem', color: 'var(--muted)', marginTop: '0.35rem', marginBottom: 0 }}>
+            每次打開或切換頁面計一筆，不等於人數。
+          </p>
         </div>
         <div className="card">
           <div style={{ fontSize: '0.875rem', color: 'var(--muted)' }}>{rangeLabel}不重複訪客</div>
           <div style={{ fontSize: '1.75rem', fontWeight: 600, marginTop: '0.25rem' }}>
             {loading && !totals ? '…' : (totals?.uniqueVisitors ?? 0)}
           </div>
+          <p style={{ fontSize: '0.75rem', color: 'var(--muted)', marginTop: '0.35rem', marginBottom: 0 }}>
+            以 IP 雜湊估算的訪客數，通常少於瀏覽次數。
+          </p>
         </div>
         <div className="card">
           <div style={{ fontSize: '0.875rem', color: 'var(--muted)' }}>新訪客</div>
@@ -314,13 +320,13 @@ export function VisitorsMonitor() {
           </div>
         </div>
         <div className="card">
-          <div style={{ fontSize: '0.875rem', color: 'var(--muted)' }}>AI crawler</div>
+          <div style={{ fontSize: '0.875rem', color: 'var(--muted)' }}>AI 爬蟲請求</div>
           <div style={{ fontSize: '1.75rem', fontWeight: 600, marginTop: '0.25rem' }}>
             {loading && !totals ? '…' : (totals?.aiCrawlerRequests ?? 0)}
           </div>
         </div>
         <div className="card">
-          <div style={{ fontSize: '0.875rem', color: 'var(--muted)' }}>Scraper</div>
+          <div style={{ fontSize: '0.875rem', color: 'var(--muted)' }}>爬蟲請求</div>
           <div style={{ fontSize: '1.75rem', fontWeight: 600, marginTop: '0.25rem' }}>
             {loading && !totals ? '…' : (totals?.scraperRequests ?? 0)}
           </div>
@@ -344,18 +350,18 @@ export function VisitorsMonitor() {
           marginBottom: '1.5rem',
         }}
       >
-        <RankingList title="熱門頁面" items={data?.topPages ?? []} emptyLabel="暫無資料" />
+        <RankingList title="熱門頁面（瀏覽次數）" items={data?.topPages ?? []} emptyLabel="暫無資料" />
         <RankingList title="登陸頁" items={data?.landingPages ?? []} emptyLabel="暫無資料" />
         <RankingList title="外部來源" items={data?.topReferrers ?? []} emptyLabel="暫無資料" />
       </div>
 
       {data?.channels?.length ? (
         <div className="card" style={{ marginBottom: '1.5rem' }}>
-          <h2 style={{ marginBottom: '0.75rem' }}>渠道分佈</h2>
+          <h2 style={{ marginBottom: '0.75rem' }}>渠道分佈（每次到訪計一次）</h2>
           <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.75rem' }}>
             {data.channels.map((ch) => (
               <div
-                key={ch.channel}
+                key={ch.label}
                 style={{
                   padding: '0.5rem 0.75rem',
                   border: '1px solid var(--border, #e5e7eb)',
@@ -374,7 +380,7 @@ export function VisitorsMonitor() {
       <div className="card">
         <h2 style={{ marginBottom: '0.75rem' }}>最近訪問</h2>
         <p style={{ fontSize: '0.875rem', color: 'var(--muted)', marginBottom: '1rem' }}>
-          時間為香港時區。不記錄 Cookie、表單內容或完整 IP（僅以雜湊識別不重複訪客）。站內跳轉不視為新來源。
+          時間為香港時區。不記錄 Cookie、表單內容或完整 IP（僅以雜湊識別不重複訪客）。由站外進入記實際來源；站內跳轉、冇 referrer／UTM 分開顯示。
         </p>
         <div style={{ overflowX: 'auto' }}>
           <table className="table">
