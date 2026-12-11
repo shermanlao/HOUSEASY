@@ -227,6 +227,24 @@ export function ListingFilters({ districtOptions }: ListingFiltersProps) {
           </div>
         </div>
 
+        <div className="mt-3 flex flex-col gap-3 border-t border-slate-100 pt-3 sm:flex-row sm:items-center sm:justify-between">
+          <label className="flex min-h-[44px] cursor-pointer items-center gap-2 text-sm text-slate-700">
+            <input
+              type="checkbox"
+              className="size-4 rounded border-slate-300"
+              checked={Boolean(draft.hideViewed)}
+              onChange={(e) =>
+                patchDraft({ hideViewed: e.target.checked ? true : undefined })
+              }
+              data-help-key="filter-hide-viewed"
+            />
+            <span className="font-medium">隱藏已睇樓盤</span>
+            <span className="text-xs font-normal text-slate-500">
+              （此裝置記錄）
+            </span>
+          </label>
+        </div>
+
         <div className="mt-3 border-t border-slate-100 pt-3">
           {isRent ? (
             <FilterRangeInput

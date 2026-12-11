@@ -1,21 +1,31 @@
 import type { ListingFilters } from "@/lib/listing-filters-shared";
 
-/** True when filters only affect pagination/sort — collapse can use the public cache. */
+function isEmptyFilterValue(v: unknown): boolean {
+  if (v == null) return true;
+  if (Array.isArray(v) && v.length === 0) return true;
+  if (typeof v === "string" && v.trim() === "") return true;
+  if (v === false) return true;
+  return false;
+}
+
+/** True when DB where-clause is the public catalogue only (collapse cache eligible). */
 export function listingFiltersUsePublicCollapseCache(
   filters: ListingFilters,
   keywordIds: string[] | null | undefined
 ): boolean {
   if (keywordIds != null) return false;
+  if (filters.hideViewed) return false;
+
   const {
     page: _p,
     pageSize: _s,
-    sort: _sort,
+    sort,
+    areaType,
     ...rest
   } = filters;
-  return Object.values(rest).every((v) => {
-    if (v == null) return true;
-    if (Array.isArray(v) && v.length === 0) return true;
-    if (typeof v === "string" && v.trim() === "") return true;
-    return false;
-  });
+
+  if (sort && sort !== "latest") return false;
+  if (areaType && areaType !== "saleable") return false;
+
+  return Object.values(rest).every(isEmptyFilterValue);
 }

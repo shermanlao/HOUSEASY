@@ -37,6 +37,8 @@ export interface ListingFilters {
   sort?: H28Sort;
   page?: number;
   pageSize?: number;
+  /** Client applies exclusion via localStorage; server needs POST body when true. */
+  hideViewed?: boolean;
 }
 
 function parseCsv(value: string | null | undefined): string[] {
@@ -95,6 +97,7 @@ export function parseListingSearchParams(
     sort: (get("sort") as H28Sort) || "latest",
     page: Math.max(1, parseNumber(get("page")) ?? 1),
     pageSize: clampPageSize(parseNumber(get("pageSize")) ?? 12),
+    hideViewed: get("hideViewed") === "1",
   };
 }
 
@@ -139,6 +142,7 @@ export function serializeListingSearchParams(
   if (filters.excludeTags?.length) set("exclude", filters.excludeTags.join(","));
   if (filters.sort && filters.sort !== "latest") set("sort", filters.sort);
   if (filters.page && filters.page > 1) set("page", filters.page);
+  if (filters.hideViewed) set("hideViewed", "1");
 
   return params;
 }
@@ -242,6 +246,7 @@ export function areListingFiltersEqual(
     includeTags: normStringArray(f.includeTags),
     excludeTags: normStringArray(f.excludeTags),
     sort: f.sort ?? "latest",
+    hideViewed: Boolean(f.hideViewed),
   });
 
   return JSON.stringify(norm(a)) === JSON.stringify(norm(b));

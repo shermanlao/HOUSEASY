@@ -66,6 +66,14 @@ export function buildActiveFilterItems(
     apply({ ...filters, ...patch });
   };
 
+  if (filters.hideViewed) {
+    items.push({
+      key: "hideViewed",
+      label: "隱藏已睇樓盤",
+      onRemove: () => clear({ hideViewed: undefined }),
+    });
+  }
+
   if (filters.type === "sale") {
     items.push({
       key: "type",

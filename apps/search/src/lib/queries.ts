@@ -18,6 +18,10 @@ import {
   type ListingMetadata,
 } from "@/lib/listing-metadata";
 import type { H28Sort } from "@/lib/h28-filter-vocabulary";
+import {
+  filterCollapsedSlicesForViewed,
+  type ViewedExclusionInput,
+} from "@/lib/listing-viewed-filter";
 
 export type { ListingFilters } from "@/lib/listing-filters-shared";
 
@@ -128,7 +132,10 @@ export async function getHomePageListingData() {
   };
 }
 
-export async function getListings(filters: ListingFilters = {}) {
+export async function getListings(
+  filters: ListingFilters = {},
+  viewedExclusion?: ViewedExclusionInput
+) {
   const requestedPage = filters.page ?? 1;
   const pageSize = filters.pageSize ?? 12;
   const sortKey = (filters.sort ?? "latest") as H28Sort;
@@ -136,9 +143,21 @@ export async function getListings(filters: ListingFilters = {}) {
   const where = buildListingWhere({ ...filters, q: undefined }, keywordIds);
   const usePublicCache = listingFiltersUsePublicCollapseCache(filters, keywordIds);
 
-  const collapsed = await getCollapsedListingSlices(where, sortKey, {
+  let collapsed = await getCollapsedListingSlices(where, sortKey, {
     usePublicCache,
   });
+  let hideViewedHiddenCount: number | undefined;
+  let totalBeforeHideViewed: number | undefined;
+  if (filters.hideViewed && viewedExclusion) {
+    totalBeforeHideViewed = collapsed.length;
+    const { filtered, hiddenCount } = filterCollapsedSlicesForViewed(
+      collapsed,
+      viewedExclusion
+    );
+    collapsed = filtered;
+    hideViewedHiddenCount = hiddenCount;
+  }
+
   const total = collapsed.length;
   const totalPages = Math.max(1, Math.ceil(total / pageSize));
   const page = clampListingPage(requestedPage, totalPages);
@@ -154,6 +173,8 @@ export async function getListings(filters: ListingFilters = {}) {
     page,
     pageSize,
     totalPages,
+    hideViewedHiddenCount,
+    totalBeforeHideViewed,
   };
 }
 

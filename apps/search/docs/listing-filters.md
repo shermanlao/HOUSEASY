@@ -48,7 +48,11 @@ npm run backfill:listings -- --apply   # 寫入 SQLite
 | `pageSize` | 每頁筆數（預設 `12`，上限 `100`） | `12` |
 | `schoolNet` | 校網標籤（contains） | `74校網` |
 
-分頁由 [`getListings`](../src/lib/queries.ts) 先以 [`listing-collapse.ts`](../src/lib/listing-collapse.ts) 輕量欄位做全結果集摺疊與排序，再只 `findMany` 當頁完整列；`total` 為摺疊後筆數。首頁統計 [`getListingCounts`](../src/lib/queries.ts) 用同一摺疊規則。列表 UI 見 [`ListingsPagination`](../src/components/ListingsPagination.tsx)。
+分頁由 [`getListings`](../src/lib/queries.ts) 先以 [`listing-collapse.ts`](../src/lib/listing-collapse.ts) 輕量欄位做全結果集摺疊與排序，再只 `findMany` 當頁完整列；`total` 為摺疊後筆數。首頁統計 [`getHomePageListingData`](../src/lib/queries.ts) 用同一摺疊規則。
+
+**隱藏已睇樓盤**（`hideViewed=1`）：瀏覽器 `localStorage` 鍵 `houseasy:viewed-v1` 記錄已開詳情頁的 listing id 及重複盤 group key；套用後經 `POST /api/listings` 在摺疊結果上排除，結果列顯示「已隱藏 N 個已睇樓盤」。見 [`listing-viewed-storage.ts`](../src/lib/listing-viewed-storage.ts)、[`ListingsResults.tsx`](../src/components/ListingsResults.tsx)。
+
+列表 UI 見 [`ListingsPagination`](../src/components/ListingsPagination.tsx)。
 
 若同一標籤同時出現在 `include` 與 `exclude`，**排除優先**。
 

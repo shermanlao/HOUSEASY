@@ -23,6 +23,71 @@ import { parsePriceToHkd } from "@/lib/normalize";
 import { parseRoomsFromListingText, titleImpliesStudio } from "@/lib/listing-rooms";
 import { refineListingTags } from "@/lib/listing-tag-refine";
 import { listingTypeFromDetailUrl } from "@/lib/listing-type";
+import { listingFiltersUsePublicCollapseCache } from "@/lib/listing-filters-query";
+import { filterCollapsedSlicesForViewed } from "@/lib/listing-viewed-filter";
+
+describe("public collapse cache eligibility", () => {
+  it("ignores default areaType saleable and sort latest", () => {
+    assert.equal(
+      listingFiltersUsePublicCollapseCache(
+        { sort: "latest", areaType: "saleable", page: 2 },
+        null
+      ),
+      true
+    );
+  });
+
+  it("disables cache when hideViewed is on", () => {
+    assert.equal(
+      listingFiltersUsePublicCollapseCache(
+        { hideViewed: true, areaType: "saleable" },
+        null
+      ),
+      false
+    );
+  });
+});
+
+describe("hide viewed filter", () => {
+  it("hides collapsed row by id and duplicate key", () => {
+    const slices = [
+      {
+        id: "a",
+        type: "sale",
+        sourceId: "28hse",
+        estate: "某苑",
+        saleableArea: 500,
+        grossArea: null,
+        propertyRefNo: "ABCD1234",
+        price: 1,
+        priceDisplay: "x",
+        postedAt: null,
+        sourceUpdatedAt: null,
+        fetchedAt: new Date(),
+      },
+      {
+        id: "b",
+        type: "sale",
+        sourceId: "28hse",
+        estate: "某苑",
+        saleableArea: 600,
+        grossArea: null,
+        propertyRefNo: null,
+        price: 2,
+        priceDisplay: "y",
+        postedAt: null,
+        sourceUpdatedAt: null,
+        fetchedAt: new Date(),
+      },
+    ];
+    const { filtered, hiddenCount } = filterCollapsedSlicesForViewed(slices, {
+      listingIds: ["b"],
+    });
+    assert.equal(filtered.length, 1);
+    assert.equal(hiddenCount, 1);
+    assert.equal(filtered[0].id, "a");
+  });
+});
 
 describe("listing type from URL", () => {
   it("uses buy/rent URL not price copy", () => {

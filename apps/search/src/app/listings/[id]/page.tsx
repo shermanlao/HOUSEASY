@@ -7,6 +7,7 @@ import { ListingSpecsPanel } from "@/components/ListingSpecsPanel";
 import { ListingSummary } from "@/components/ListingSummary";
 import { LocationContextPanel } from "@/components/LocationContextPanel";
 import { MarketContextPanel } from "@/components/MarketContextPanel";
+import { ListingViewedMarker } from "@/components/ListingViewedMarker";
 import { ReportListingButton } from "@/components/ReportListingButton";
 import { USER_LISTING_SOURCE_ID } from "@/lib/constants";
 import { getListingHeadline, getListingSections } from "@/lib/listing-display";
@@ -55,6 +56,16 @@ export default async function ListingDetailPage({
 
   return (
     <div className="space-y-4">
+      <ListingViewedMarker
+        id={listing.id}
+        type={listing.type}
+        estate={listing.estate}
+        saleableArea={listing.saleableArea}
+        grossArea={listing.grossArea}
+        propertyRefNo={
+          listing.propertyRefNo ?? listing.metadata.propertyRefNo ?? null
+        }
+      />
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <Link href={backHref} className="text-sm text-blue-600 hover:underline">
           ← 返回列表
