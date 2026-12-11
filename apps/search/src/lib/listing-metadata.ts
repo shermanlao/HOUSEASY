@@ -34,6 +34,8 @@ export interface NearbyPoi {
 
 export interface ListingMetadata {
   propertyRefNo?: string;
+  /** Set when district was filled by inference/backfill — excluded from estate histogram. */
+  districtInferred?: boolean;
   region?: string;
   kitchenType?: string;
   cookingMode?: string;
@@ -52,6 +54,12 @@ export function parseListingMetadata(raw: string | null | undefined): ListingMet
   } catch {
     return {};
   }
+}
+
+/** Scraped / source-known districts may feed the estate→district index; inferred ones may not. */
+export function listingDistrictTrustedForIndex(metadata?: string | null): boolean {
+  if (!metadata) return true;
+  return !metadata.includes('"districtInferred":true');
 }
 
 export function parseListingTags(raw: string | null | undefined): string[] {

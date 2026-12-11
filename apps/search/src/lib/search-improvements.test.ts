@@ -2,11 +2,11 @@ import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import {
   districtFromSchoolNetLabel,
-  findDistrictInBoundedText,
   inferDistrictAndEstate,
+  isDistrictInMarketingContext,
 } from "@/lib/district-inference";
 import { buildEstateDistrictIndex } from "@/lib/estate-district-index";
-import { containsDistrictToken } from "@/lib/school-net-districts";
+import { getDuplicateGroupKey } from "@/lib/listing-duplicate-key";
 import { computeListingBackfillPatch } from "@/lib/listing-backfill";
 import {
   normalizeSearchToken,
@@ -66,7 +66,7 @@ describe("district inference", () => {
     assert.equal(result.district, undefined);
   });
 
-  it("prefers title over bare address when they conflict", () => {
+  it("uses bracket district on title head", () => {
     const result = inferDistrictAndEstate({
       district: "未知地區",
       estate: "某苑",
@@ -76,6 +76,69 @@ describe("district inference", () => {
       tags: [],
     });
     assert.equal(result.district, "洪水橋");
+  });
+
+  it("ignores districts in travel or view marketing copy", () => {
+    assert.ok(
+      isDistrictInMarketingContext("東南中環海景", "中環", "東南中環海景".indexOf("中環"))
+    );
+    const tsingYi = inferDistrictAndEstate({
+      district: "未知地區",
+      estate: "盈翠",
+      title: "東南中環海景",
+      address: "青衣",
+      metadata: { schoolNets: [{ label: "64校網(葵青區)" }] },
+      tags: [],
+    });
+    assert.notEqual(tsingYi.district, "中環");
+    const mins = inferDistrictAndEstate({
+      district: "未知地區",
+      estate: "某苑",
+      title: "14分鐘直達港島",
+      metadata: {},
+      tags: [],
+    });
+    assert.equal(mins.district, undefined);
+    assert.equal(mins.regionOnly, undefined);
+  });
+
+  it("puts macro region labels in region only", () => {
+    const r = inferDistrictAndEstate({
+      district: "未知地區",
+      estate: "某苑",
+      title: "",
+      address: "九龍",
+      metadata: {},
+      tags: [],
+    });
+    assert.equal(r.district, undefined);
+    assert.equal(r.region, "九龍");
+    assert.equal(r.regionOnly, true);
+  });
+});
+
+describe("duplicate grouping", () => {
+  it("skips short refs and generic estates", () => {
+    assert.equal(
+      getDuplicateGroupKey({
+        type: "sale",
+        estate: "村屋",
+        saleableArea: 700,
+        grossArea: null,
+        metadata: { propertyRefNo: "LM" },
+      }),
+      null
+    );
+    assert.equal(
+      getDuplicateGroupKey({
+        type: "sale",
+        estate: "某苑",
+        saleableArea: 500,
+        grossArea: null,
+        metadata: { propertyRefNo: "C" },
+      }),
+      null
+    );
   });
 });
 
@@ -128,6 +191,10 @@ describe("price parsing", () => {
   it("repairs rent prices that lost K", () => {
     assert.equal(parsePriceToHkd("租 $16", "rent"), 16_000);
     assert.equal(repairPriceFromDisplay("rent", 16, "租 $16"), 16_000);
+  });
+
+  it("does not repair unit rent from carpark monthly copy", () => {
+    assert.equal(repairPriceFromDisplay("rent", 1, "車位月租$1XXX"), 1);
   });
 });
 

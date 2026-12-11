@@ -4,13 +4,19 @@ import { getDistrictsForRegion } from "@/lib/hk-regions";
 import {
   buildListingOrderBy,
   buildListingWhere,
-  compareListingsForSort,
 } from "@/lib/listing-filter-query";
 import { UNKNOWN_DISTRICT } from "@/lib/district-inference";
 import {
   getDuplicateGroupKey,
   type DuplicateListingSlice,
 } from "@/lib/listing-duplicate-key";
+import {
+  collapseDuplicateListingSlices,
+  LISTING_COLLAPSE_SELECT,
+  sortCollapseSlices,
+  toCollapseSlice,
+  type ListingCollapseSlice,
+} from "@/lib/listing-collapse";
 import { listingIdsForKeywordQuery } from "@/lib/keyword-search";
 import { publicListingScopeWhere } from "@/lib/listing-public-scope";
 import { refineListingTags } from "@/lib/listing-tag-refine";
@@ -21,6 +27,9 @@ import {
   parseListingTags,
   type ListingMetadata,
 } from "@/lib/listing-metadata";
+import type { Prisma } from "@prisma/client";
+import type { H28Sort } from "@/lib/h28-filter-vocabulary";
+import { cache } from "react";
 
 export type { ListingFilters } from "@/lib/listing-filters-shared";
 
@@ -75,64 +84,55 @@ export async function getDistinctDistricts(region?: string) {
     .filter((d) => d && d !== UNKNOWN_DISTRICT);
 }
 
-function collapseDuplicateListings<
-  T extends DuplicateListingSlice & { postedAt: Date | null; fetchedAt: Date },
->(items: T[]): T[] {
-  const collapsed: T[] = [];
-  const indexByKey = new Map<string, number>();
+const fetchCollapsedPublicListingSlices = cache(async (sortKey: H28Sort) => {
+  return fetchCollapsedListingSlices(publicListingScopeWhere(), sortKey);
+});
 
-  for (const item of items) {
-    const key = getDuplicateGroupKey(item);
-    if (!key) {
-      collapsed.push(item);
-      continue;
-    }
-    const existingIdx = indexByKey.get(key);
-    if (existingIdx == null) {
-      indexByKey.set(key, collapsed.length);
-      collapsed.push(item);
-      continue;
-    }
-    const existing = collapsed[existingIdx];
-    const itemTime = item.postedAt?.getTime() ?? item.fetchedAt.getTime();
-    const existingTime =
-      existing.postedAt?.getTime() ?? existing.fetchedAt.getTime();
-    if (itemTime > existingTime) {
-      collapsed[existingIdx] = item;
-    }
-  }
-
-  return collapsed;
-}
-
-export async function getListings(filters: ListingFilters = {}) {
-  const requestedPage = filters.page ?? 1;
-  const pageSize = filters.pageSize ?? 12;
-  const sortKey = filters.sort ?? "latest";
-  const keywordIds = filters.q ? await listingIdsForKeywordQuery(filters.q) : null;
-  const where = buildListingWhere({ ...filters, q: undefined }, keywordIds);
-
-  const allRows = await prisma.propertyListing.findMany({
+async function fetchCollapsedListingSlices(
+  where: Prisma.PropertyListingWhereInput,
+  sortKey: H28Sort
+): Promise<ListingCollapseSlice[]> {
+  const slices = await prisma.propertyListing.findMany({
     where,
-    include: { source: true },
+    select: LISTING_COLLAPSE_SELECT,
     orderBy:
       sortKey === "price_asc" || sortKey === "price_desc"
         ? undefined
         : buildListingOrderBy(sortKey),
   });
+  const parsed = slices.map(toCollapseSlice);
+  const sorted = sortCollapseSlices(parsed, sortKey);
+  return collapseDuplicateListingSlices(sorted);
+}
 
-  let parsed = allRows.map(parseListingRecord);
+export async function getListings(filters: ListingFilters = {}) {
+  const requestedPage = filters.page ?? 1;
+  const pageSize = filters.pageSize ?? 12;
+  const sortKey = (filters.sort ?? "latest") as H28Sort;
+  const keywordIds = filters.q ? await listingIdsForKeywordQuery(filters.q) : null;
+  const where = buildListingWhere({ ...filters, q: undefined }, keywordIds);
 
-  if (sortKey === "price_asc" || sortKey === "price_desc") {
-    parsed = [...parsed].sort((a, b) => compareListingsForSort(a, b, sortKey));
-  }
-
-  const collapsed = collapseDuplicateListings(parsed);
+  const collapsed = await fetchCollapsedListingSlices(where, sortKey);
   const total = collapsed.length;
   const totalPages = Math.max(1, Math.ceil(total / pageSize));
   const page = clampListingPage(requestedPage, totalPages);
   const skip = (page - 1) * pageSize;
-  const pageItems = collapsed.slice(skip, skip + pageSize);
+  const pageSlices = collapsed.slice(skip, skip + pageSize);
+  const pageIds = pageSlices.map((r) => r.id);
+
+  const fullRows =
+    pageIds.length === 0
+      ? []
+      : await prisma.propertyListing.findMany({
+          where: { id: { in: pageIds } },
+          include: { source: true },
+        });
+  const byId = new Map(fullRows.map((r) => [r.id, r]));
+  const pageItems = pageIds
+    .map((id) => byId.get(id))
+    .filter((r): r is NonNullable<typeof r> => r != null)
+    .map(parseListingRecord);
+
   const withDupes = await attachDuplicateGroupCounts(pageItems);
 
   return {
@@ -242,22 +242,17 @@ export async function getEstateTransactions(estate: string, limit = 5) {
 }
 
 export async function getListingCounts() {
-  const scope = publicListingScopeWhere();
-  const [sale, rent, h28, squarefoot] = await Promise.all([
-    prisma.propertyListing.count({
-      where: { AND: [scope, { type: "sale" }] },
-    }),
-    prisma.propertyListing.count({
-      where: { AND: [scope, { type: "rent" }] },
-    }),
-    prisma.propertyListing.count({
-      where: { AND: [scope, { sourceId: "28hse" }] },
-    }),
-    prisma.propertyListing.count({
-      where: { AND: [scope, { sourceId: "squarefoot" }] },
-    }),
-  ]);
-
+  const collapsed = await fetchCollapsedPublicListingSlices("latest");
+  let sale = 0;
+  let rent = 0;
+  let h28 = 0;
+  let squarefoot = 0;
+  for (const row of collapsed) {
+    if (row.type === "sale") sale += 1;
+    if (row.type === "rent") rent += 1;
+    if (row.sourceId === "28hse") h28 += 1;
+    if (row.sourceId === "squarefoot") squarefoot += 1;
+  }
   return { sale, rent, h28, squarefoot };
 }
 

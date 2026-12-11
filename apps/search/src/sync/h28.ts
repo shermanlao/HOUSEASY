@@ -915,8 +915,11 @@ export async function syncH28Listings(
   try {
     syncEstateDistrictIndex = buildEstateDistrictIndex(
       await prisma.propertyListing.findMany({
-        where: { district: { not: UNKNOWN_DISTRICT } },
-        select: { estate: true, district: true },
+        where: {
+          district: { not: UNKNOWN_DISTRICT },
+          NOT: { metadata: { contains: '"districtInferred":true' } },
+        },
+        select: { estate: true, district: true, metadata: true },
       })
     );
 

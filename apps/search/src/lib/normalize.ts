@@ -28,8 +28,11 @@ function salePrimarySegment(cleaned: string): string {
 }
 
 function rentPrimarySegment(cleaned: string): string {
-  const match = cleaned.match(/租[\s\S]{0,120}/);
-  return match?.[0] ?? cleaned;
+  const withoutParking = cleaned.replace(/車位[^|；。]*/g, " ");
+  const match = withoutParking.match(/租[\s\S]{0,120}/);
+  if (match) return match[0];
+  if (/車位\s*月租/.test(cleaned)) return "";
+  return withoutParking;
 }
 
 /**

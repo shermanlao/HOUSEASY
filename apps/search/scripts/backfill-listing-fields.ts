@@ -26,8 +26,11 @@ async function main() {
   const { dryRun, onlyUnknownDistrict, limit } = parseArgs();
 
   const knownRows = await prisma.propertyListing.findMany({
-    where: { district: { not: "未知地區" } },
-    select: { estate: true, district: true },
+    where: {
+      district: { not: "未知地區" },
+      NOT: { metadata: { contains: '"districtInferred":true' } },
+    },
+    select: { estate: true, district: true, metadata: true },
   });
   const estateDistrictIndex = buildEstateDistrictIndex(knownRows);
 

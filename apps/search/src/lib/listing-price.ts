@@ -60,12 +60,25 @@ export function isWeakOrPlaceholderPrice(
 /**
  * Conservative repair: never clears a plausible stored sale price unless the display is a true placeholder.
  */
+export function isParkingOnlyRentDisplay(
+  priceDisplay: string | null | undefined
+): boolean {
+  if (!priceDisplay?.trim()) return false;
+  if (!/車位/.test(priceDisplay)) return false;
+  const withoutParking = priceDisplay.replace(/車位[^|；。]*/g, "");
+  return !/租\s*\$/.test(withoutParking);
+}
+
 export function repairPriceFromDisplay(
   type: string,
   price: number | null,
   priceDisplay: string | null | undefined
 ): number | null {
   if (!priceDisplay?.trim()) return price;
+
+  if (type === "rent" && isParkingOnlyRentDisplay(priceDisplay)) {
+    return price;
+  }
 
   const reparsed = parsePriceToHkd(priceDisplay, type as "sale" | "rent");
 

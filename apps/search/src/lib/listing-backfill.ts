@@ -89,6 +89,8 @@ export function computeListingBackfillPatch(
 
   if (isUnknownDistrict(row.district) && inferred.district && !inferred.regionOnly) {
     patch.district = inferred.district;
+    enrichedMeta.districtInferred = true;
+    patch.metadata = JSON.stringify(enrichedMeta);
     changed = true;
   }
 

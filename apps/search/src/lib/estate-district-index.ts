@@ -1,4 +1,5 @@
 import { isUnknownDistrict, isUnknownEstate } from "@/lib/district-inference";
+import { listingDistrictTrustedForIndex } from "@/lib/listing-metadata";
 
 /** Estate labels too generic to infer a sub-district. */
 export const GENERIC_ESTATE_LABELS = new Set([
@@ -17,12 +18,13 @@ export interface EstateDistrictIndex {
 }
 
 export function buildEstateDistrictIndex(
-  rows: { estate: string; district: string }[]
+  rows: { estate: string; district: string; metadata?: string | null }[]
 ): EstateDistrictIndex {
   const tally = new Map<string, Map<string, number>>();
 
   for (const row of rows) {
     if (isUnknownEstate(row.estate) || isUnknownDistrict(row.district)) continue;
+    if (!listingDistrictTrustedForIndex(row.metadata)) continue;
     const estate = row.estate.trim();
     if (GENERIC_ESTATE_LABELS.has(estate)) continue;
     const inner = tally.get(estate) ?? new Map<string, number>();
@@ -60,7 +62,7 @@ export function buildEstateDistrictIndex(
 
 /** @deprecated Use buildEstateDistrictIndex */
 export function buildEstateDistrictHints(
-  rows: { estate: string; district: string }[]
+  rows: { estate: string; district: string; metadata?: string | null }[]
 ): ReadonlyMap<string, string> {
   return buildEstateDistrictIndex(rows).uniqueHints;
 }
