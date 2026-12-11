@@ -1,10 +1,1 @@
-import { redirect } from 'next/navigation';
-
-export default async function TenancyDetailRedirect({
-  params,
-}: {
-  params: Promise<{ id: string }>;
-}) {
-  const { id } = await params;
-  redirect(`/statements/${id}`);
-}
+export { default } from '../../statements/[id]/page';

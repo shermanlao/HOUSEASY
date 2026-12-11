@@ -1,5 +1,6 @@
 import { redirect } from 'next/navigation';
 
+/** Legacy entry for creating a statement — avoid redirecting to `/statements` (may be cached 308 → /tenancy). */
 export default async function TenancyNewRedirect({
   searchParams,
 }: {
@@ -8,8 +9,9 @@ export default async function TenancyNewRedirect({
   const q = await searchParams;
   const propertyId = q.propertyId;
   const roomId = q.roomId;
-  const target = propertyId
-    ? `/properties/${propertyId}/statements/new${roomId ? `?roomId=${roomId}` : ''}`
-    : '/statements';
-  redirect(target);
+  if (propertyId) {
+    const qs = roomId ? `?roomId=${roomId}` : '';
+    redirect(`/properties/${propertyId}/statements/new${qs}`);
+  }
+  redirect('/tenancy');
 }

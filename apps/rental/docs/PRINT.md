@@ -2,7 +2,7 @@
 
 Paths:
 
-- `/rental/statements/[id]/print` — 租單（`/rental/tenancy/[id]/print` 會導向此路徑）
+- `/rental/statements/[id]/print` — 租單（`/rental/tenancy/[id]/print` 相同輸出）
 - `/rental/receipts/[id]/print` — 收據
 
 The page is a standalone HTML document (new tab). The tab uses the same house icon as the app (`/rental/favicon.ico`). A top toolbar (hidden when printing) has:
