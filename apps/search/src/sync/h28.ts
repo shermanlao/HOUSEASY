@@ -8,6 +8,17 @@ import {
   parseRegionFromText,
 } from "@/lib/h28-tag-extraction";
 import {
+  applyDistrictInference,
+  isUnknownDistrict,
+  UNKNOWN_DISTRICT,
+} from "@/lib/district-inference";
+import {
+  listingTypeFromPriceDisplay,
+  repairPriceFromDisplay,
+} from "@/lib/listing-price";
+import { refineListingTags } from "@/lib/listing-tag-refine";
+import { parseRoomsFromListingText } from "@/lib/listing-rooms";
+import {
   normalizeDistrict,
   normalizeEstate,
   parseAreaSqft,
@@ -249,8 +260,7 @@ function listingFromExistingRecord(
 }
 
 function parseRooms(text: string): number | null {
-  const match = text.match(/(\d+)\s*房/);
-  return match ? parseInt(match[1], 10) : null;
+  return parseRoomsFromListingText(text);
 }
 
 function parseBathrooms(text: string): number | null {
@@ -350,12 +360,20 @@ function parseListingCard(
   const header = $item.find(".header.wHoverBlue").text().trim();
   const cardText = $item.text().replace(/\s+/g, " ").trim();
 
-  const locationMatch = cardText.match(
-    /刊登\s+(\S+)\s+([^|]+?)\s*\|\s*([^實用]+?)(?:實用面積|$)/
-  );
-  const district = locationMatch?.[1]?.trim() ?? "";
-  const estate = locationMatch?.[2]?.trim() ?? "";
+  const locationMatch =
+    cardText.match(
+      /刊登\s+(\S+)\s+([^|]+?)\s*\|\s*([^實用]+?)(?:實用面積|$)/
+    ) ??
+    cardText.match(
+      /(\S+)\s+([^|]+?)\s*\|\s*([^實用建築]+?)(?:實用面積|建築面積|$)/
+    );
+  let district = locationMatch?.[1]?.trim() ?? "";
+  let estate = locationMatch?.[2]?.trim() ?? "";
   const building = locationMatch?.[3]?.trim() ?? "";
+  if (district.includes("刊登") || /^\d/.test(district)) {
+    district = "";
+    estate = "";
+  }
 
   const priceDisplay =
     cardText.match(/(售|租)\s*\$[\d,]+(?:\s*萬元?)?\+?/)?.[0] ??
@@ -371,14 +389,15 @@ function parseListingCard(
 
   const cardTags = extractH28FilterTags(cardText);
 
-  return applyTextFallback({
+  return finalizeScrapedListing(
+    applyTextFallback({
     externalId,
     type,
     title: title || estate || header,
-    price: parsePriceToHkd(priceDisplay),
+    price: parsePriceToHkd(priceDisplay, type),
     priceDisplay,
-    district: normalizeDistrict(district || "未知地區"),
-    estate: normalizeEstate(estate || header || "未知屋苑"),
+    district: normalizeDistrict(district || UNKNOWN_DISTRICT),
+    estate: normalizeEstate(estate || building || "未知屋苑"),
     grossArea: grossMatch ? parseAreaSqft(grossMatch[0]) : null,
     saleableArea: saleableMatch ? parseAreaSqft(saleableMatch[0]) : null,
     rooms: parseRooms(cardText),
@@ -399,7 +418,37 @@ function parseListingCard(
     imageUrls: [],
     detailUrl,
     description: header || cardText.slice(0, 300),
+    })
+  );
+}
+
+function preferKnownDistrict(
+  primary?: string,
+  secondary?: string
+): string {
+  if (primary && !isUnknownDistrict(primary)) return normalizeDistrict(primary);
+  if (secondary && !isUnknownDistrict(secondary)) return normalizeDistrict(secondary);
+  return normalizeDistrict(primary || secondary || UNKNOWN_DISTRICT);
+}
+
+function finalizeScrapedListing(listing: ScrapedListing): ScrapedListing {
+  const enriched = applyDistrictInference(listing);
+  const typeFromDisplay = listingTypeFromPriceDisplay(listing.priceDisplay);
+  const type =
+    typeFromDisplay && typeFromDisplay !== listing.type
+      ? typeFromDisplay
+      : listing.type;
+  const price = repairPriceFromDisplay(
+    type,
+    listing.price,
+    listing.priceDisplay
+  );
+  const tags = refineListingTags({
+    tags: enriched.tags ?? [],
+    orientation: enriched.orientation,
+    floorLevel: enriched.floorLevel,
   });
+  return { ...enriched, type, price, tags };
 }
 
 function extractListingsFromHtml(
@@ -683,7 +732,7 @@ export function parseH28DetailHtml(
 
   return {
     title: title || jsonLdName || metaDesc,
-    price: priceDisplay ? parsePriceToHkd(priceDisplay) : undefined,
+    price: priceDisplay ? parsePriceToHkd(priceDisplay, type) : undefined,
     priceDisplay,
     district: district ? normalizeDistrict(district) : undefined,
     estate: estate ? normalizeEstate(estate) : undefined,
@@ -746,7 +795,7 @@ function mergeListing(
     title: detailData.title || listData.title,
     price: detailData.price ?? listData.price,
     priceDisplay: detailData.priceDisplay || listData.priceDisplay,
-    district: detailData.district || listData.district,
+    district: preferKnownDistrict(detailData.district, listData.district),
     estate: detailData.estate || listData.estate,
     grossArea: detailData.grossArea ?? listData.grossArea,
     saleableArea: detailData.saleableArea ?? listData.saleableArea,
@@ -774,7 +823,7 @@ function mergeListing(
     description: detailData.description || listData.description,
   };
 
-  return applyTextFallback(merged);
+  return finalizeScrapedListing(applyTextFallback(merged));
 }
 
 function listingToDbData(

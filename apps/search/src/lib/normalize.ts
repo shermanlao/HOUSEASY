@@ -21,23 +21,61 @@ export function normalizeEstate(input: string): string {
   return input.trim().replace(/\s+/g, " ");
 }
 
-export function parsePriceToHkd(text: string): number | null {
+export function parsePriceToHkd(
+  text: string,
+  listingType?: "sale" | "rent"
+): number | null {
   const cleaned = text.replace(/,/g, "").trim();
-  const wanMatch = cleaned.match(/([\d.]+)\s*萬/);
-  if (wanMatch) return Math.round(parseFloat(wanMatch[1]) * 10000);
+  if (/面議|議價|待定|洽詢/.test(cleaned)) return null;
 
-  const dollarMatch = cleaned.match(/\$\s*([\d.]+)/);
-  if (dollarMatch) {
-    const value = parseFloat(dollarMatch[1]);
-    if (cleaned.includes("萬")) return Math.round(value * 10000);
+  const saleWan = cleaned.match(/售\s*\$?\s*([\d.]+)\s*萬/);
+  if (saleWan) return Math.round(parseFloat(saleWan[1]) * 10000);
+
+  const rentK = cleaned.match(/租\s*\$?\s*([\d.]+)\s*[Kk千]/);
+  if (rentK) return Math.round(parseFloat(rentK[1]) * 1000);
+
+  const anyWan = cleaned.match(/([\d.]+)\s*萬/);
+  if (anyWan) return Math.round(parseFloat(anyWan[1]) * 10000);
+
+  const saleBare = cleaned.match(/售\s*\$\s*([\d.]+)(?!\s*萬)/);
+  if (saleBare) {
+    const value = parseFloat(saleBare[1]);
+    if (value < 10_000 && !/元/.test(cleaned)) {
+      return Math.round(value * 10_000);
+    }
     return Math.round(value);
   }
 
-  const rentMatch = cleaned.match(/租\s*\$?\s*([\d,]+)/);
-  if (rentMatch) return parseInt(rentMatch[1].replace(/,/g, ""), 10);
+  const rentMoney = cleaned.match(/租\s*\$?\s*([\d.]+)\s*元?/);
+  if (rentMoney) {
+    const value = parseFloat(rentMoney[1]);
+    if (value < 1000 && /[.]/.test(rentMoney[1]) && !/[Kk千萬]/.test(cleaned)) {
+      return Math.round(value * 1000);
+    }
+    return Math.round(value);
+  }
 
-  const saleMatch = cleaned.match(/售\s*\$?\s*([\d,]+)/);
-  if (saleMatch) return parseInt(saleMatch[1].replace(/,/g, ""), 10);
+  const dollarMatch = cleaned.match(/\$\s*([\d.]+)\s*([Kk])?/);
+  if (dollarMatch) {
+    const value = parseFloat(dollarMatch[1]);
+    if (dollarMatch[2]) return Math.round(value * 1000);
+    if (listingType === "sale" && value < 10_000 && !/元/.test(cleaned)) {
+      return Math.round(value * 10_000);
+    }
+    return Math.round(value);
+  }
+
+  const rentMatch = cleaned.match(/租\s*\$?\s*([\d.]+)/);
+  if (rentMatch) return Math.round(parseFloat(rentMatch[1]));
+
+  const saleMatch = cleaned.match(/售\s*\$?\s*([\d.]+)/);
+  if (saleMatch) {
+    const value = parseFloat(saleMatch[1]);
+    if (value < 10_000 && !/元/.test(cleaned)) {
+      return Math.round(value * 10_000);
+    }
+    return Math.round(value);
+  }
 
   return null;
 }
@@ -59,6 +97,8 @@ export function parseGrossAreaFromText(text: string): number | null {
 }
 
 export function parseRoomsFromText(text: string): number | null {
-  const match = text.match(/(\d+)\s*房/);
-  return match ? parseInt(match[1], 10) : null;
+  const match = text.match(/(?<![\d$])(\d{1,2})\s*房/);
+  if (!match) return null;
+  const n = parseInt(match[1], 10);
+  return n >= 0 && n <= 20 ? n : null;
 }

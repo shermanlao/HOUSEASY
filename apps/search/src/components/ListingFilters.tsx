@@ -8,10 +8,13 @@ import {
 } from "./ActiveFilterPills";
 import { FilterRangeInput } from "./FilterRangeInput";
 import { ListingAdvancedFilters } from "./ListingAdvancedFilters";
-import { filterDistrictOptionsByRegion } from "@/lib/hk-regions";
+import { H28_REGIONS, type H28Region } from "@/lib/h28-filter-vocabulary";
+import { filterDistrictOptionsByRegion, isDistrictInRegion } from "@/lib/hk-regions";
 import {
   areListingFiltersEqual,
   emptyListingFilters,
+  filterDistrictOptionsForUi,
+  hasAdvancedListingFilters,
   parseListingSearchParams,
   serializeListingSearchParams,
   toggleTagInFilters,
@@ -26,17 +29,27 @@ interface ListingFiltersProps {
 export function ListingFilters({ districtOptions }: ListingFiltersProps) {
   const router = useRouter();
   const searchParams = useSearchParams();
-  const [advancedOpen, setAdvancedOpen] = useState(false);
+  const uiDistrictOptions = useMemo(
+    () => filterDistrictOptionsForUi(districtOptions),
+    [districtOptions]
+  );
 
   const appliedFilters = useMemo(
     () => parseListingSearchParams(searchParams),
     [searchParams]
   );
 
+  const [advancedOpen, setAdvancedOpen] = useState(false);
   const [draft, setDraft] = useState<ListingFilters>(appliedFilters);
 
   useEffect(() => {
     setDraft(appliedFilters);
+  }, [appliedFilters]);
+
+  useEffect(() => {
+    if (hasAdvancedListingFilters(appliedFilters)) {
+      setAdvancedOpen(true);
+    }
   }, [appliedFilters]);
 
   const commitFilters = useCallback(
@@ -56,11 +69,8 @@ export function ListingFilters({ districtOptions }: ListingFiltersProps) {
     setDraft((prev) => ({ ...prev, ...patch }));
   }
 
-  function resetDraft() {
+  function resetAll() {
     setDraft(emptyListingFilters());
-  }
-
-  function resetAllApplied() {
     router.push("/listings", { scroll: false });
   }
 
@@ -74,13 +84,16 @@ export function ListingFilters({ districtOptions }: ListingFiltersProps) {
   const sortOptions = getSortOptions();
 
   const draftDistrictOptions = useMemo(
-    () => filterDistrictOptionsByRegion(districtOptions, draft.region),
-    [districtOptions, draft.region]
+    () =>
+      filterDistrictOptionsByRegion(uiDistrictOptions, draft.region),
+    [uiDistrictOptions, draft.region]
   );
+
+  const isRent = draft.type === "rent";
 
   return (
     <div className="space-y-4">
-      <ActiveFilterPills items={activeItems} onClearAll={resetAllApplied} />
+      <ActiveFilterPills items={activeItems} onClearAll={resetAll} />
 
       <form
         className="relative rounded-xl border border-slate-200 bg-white p-4 pb-20 sm:pb-4"
@@ -104,21 +117,51 @@ export function ListingFilters({ districtOptions }: ListingFiltersProps) {
           </label>
 
           <label className="flex flex-col gap-1 text-sm">
-            <span className="font-medium text-slate-700">資料來源</span>
+            <span className="font-medium text-slate-700">大區</span>
             <select
               className="rounded-lg border border-slate-300 px-3 py-2"
-              value={draft.source ?? ""}
-              onChange={(e) =>
-                patchDraft({ source: e.target.value || undefined })
-              }
+              value={draft.region ?? ""}
+              onChange={(e) => {
+                const region = (e.target.value || undefined) as H28Region | undefined;
+                const patch: Partial<ListingFilters> = { region };
+                if (
+                  region &&
+                  draft.district &&
+                  !isDistrictInRegion(draft.district, region)
+                ) {
+                  patch.district = undefined;
+                }
+                patchDraft(patch);
+              }}
             >
-              <option value="">全部</option>
-              <option value="28hse">28Hse</option>
-              <option value="squarefoot">Squarefoot</option>
+              <option value="">不限</option>
+              {H28_REGIONS.map((r) => (
+                <option key={r} value={r}>
+                  {r}
+                </option>
+              ))}
             </select>
           </label>
 
           <label className="flex flex-col gap-1 text-sm">
+            <span className="font-medium text-slate-700">地區</span>
+            <select
+              className="rounded-lg border border-slate-300 px-3 py-2"
+              value={draft.district ?? ""}
+              onChange={(e) =>
+                patchDraft({ district: e.target.value || undefined })
+              }
+            >
+              <option value="">不限</option>
+              {draftDistrictOptions.map((d) => (
+                <option key={d} value={d}>
+                  {d}
+                </option>
+              ))}
+            </select>
+          </label>
+
+          <label className="flex flex-col gap-1 text-sm md:col-span-2 lg:col-span-1">
             <span className="font-medium text-slate-700">搜尋關鍵字</span>
             <input
               type="text"
@@ -130,6 +173,22 @@ export function ListingFilters({ districtOptions }: ListingFiltersProps) {
                 patchDraft({ q: v ? v : undefined });
               }}
             />
+          </label>
+
+          <label className="hidden flex-col gap-1 text-sm sm:flex">
+            <span className="font-medium text-slate-700">資料來源</span>
+            <select
+              className="rounded-lg border border-slate-300 px-3 py-2"
+              value={draft.source ?? ""}
+              onChange={(e) =>
+                patchDraft({ source: e.target.value || undefined })
+              }
+            >
+              <option value="">全部</option>
+              <option value="28hse">28Hse</option>
+              <option value="squarefoot">Squarefoot</option>
+              <option value="houseasy_user">Houseasy 用戶刊登</option>
+            </select>
           </label>
 
           <label className="flex flex-col gap-1 text-sm">
@@ -159,9 +218,9 @@ export function ListingFilters({ districtOptions }: ListingFiltersProps) {
             </button>
             <button
               type="button"
-              onClick={resetDraft}
+              onClick={resetAll}
               className="rounded-lg border border-slate-300 px-3 py-2 text-sm text-slate-500 hover:bg-slate-50"
-              title="重設草稿"
+              title="重設全部條件"
             >
               ↺
             </button>
@@ -169,18 +228,33 @@ export function ListingFilters({ districtOptions }: ListingFiltersProps) {
         </div>
 
         <div className="mt-3 border-t border-slate-100 pt-3">
-          <FilterRangeInput
-            label="售價（萬元）"
-            minLabel="最低價"
-            maxLabel="最高價"
-            minPlaceholder="例如 200"
-            maxPlaceholder="例如 800"
-            unit="wan"
-            minValue={draft.minPrice}
-            maxValue={draft.maxPrice}
-            onMinChange={(minPrice) => patchDraft({ minPrice })}
-            onMaxChange={(maxPrice) => patchDraft({ maxPrice })}
-          />
+          {isRent ? (
+            <FilterRangeInput
+              label="租金（元）"
+              minLabel="最低租金"
+              maxLabel="最高租金"
+              minPlaceholder="例如 12000"
+              maxPlaceholder="例如 35000"
+              unit="raw"
+              minValue={draft.minPrice}
+              maxValue={draft.maxPrice}
+              onMinChange={(minPrice) => patchDraft({ minPrice })}
+              onMaxChange={(maxPrice) => patchDraft({ maxPrice })}
+            />
+          ) : (
+            <FilterRangeInput
+              label="售價（萬元）"
+              minLabel="最低價"
+              maxLabel="最高價"
+              minPlaceholder="例如 200"
+              maxPlaceholder="例如 800"
+              unit="wan"
+              minValue={draft.minPrice}
+              maxValue={draft.maxPrice}
+              onMinChange={(minPrice) => patchDraft({ minPrice })}
+              onMaxChange={(maxPrice) => patchDraft({ maxPrice })}
+            />
+          )}
         </div>
 
         {advancedOpen && (
@@ -188,6 +262,8 @@ export function ListingFilters({ districtOptions }: ListingFiltersProps) {
             <ListingAdvancedFilters
               filters={draft}
               districtOptions={draftDistrictOptions}
+              hideRegionDistrict
+              showSourceOnMobile
               onToggleTag={(tag) =>
                 setDraft((prev) => toggleTagInFilters(prev, tag))
               }

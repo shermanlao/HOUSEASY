@@ -3,6 +3,11 @@ import {
   H28_SORT_OPTIONS,
   type H28Sort,
 } from "@/lib/h28-filter-vocabulary";
+import { filterGroupsForUi } from "@/lib/listing-tag-refine";
+import { UNKNOWN_DISTRICT } from "@/lib/district-inference";
+
+const MIN_PAGE_SIZE = 1;
+const MAX_PAGE_SIZE = 100;
 
 export type AreaType = "saleable" | "gross";
 export type FilterMode = "neutral" | "include" | "exclude";
@@ -26,6 +31,7 @@ export interface ListingFilters {
   maxAge?: number;
   minRooms?: number;
   maxRooms?: number;
+  schoolNet?: string;
   includeTags?: string[];
   excludeTags?: string[];
   sort?: H28Sort;
@@ -70,7 +76,7 @@ export function parseListingSearchParams(
     region: get("region"),
     district: get("district"),
     estate: get("estate"),
-    q: get("q"),
+    q: get("q")?.trim() || undefined,
     minPrice: parseNumber(get("minPrice")),
     maxPrice: parseNumber(get("maxPrice")),
     areaType: (get("areaType") as AreaType) || "saleable",
@@ -83,12 +89,18 @@ export function parseListingSearchParams(
     maxAge: parseNumber(get("maxAge")),
     minRooms: parseNumber(get("minRooms")),
     maxRooms: parseNumber(get("maxRooms")),
+    schoolNet: get("schoolNet")?.trim() || undefined,
     includeTags: includeTags.length ? includeTags : undefined,
     excludeTags: excludeRaw.length ? excludeRaw : undefined,
     sort: (get("sort") as H28Sort) || "latest",
-    page: parseNumber(get("page")) ?? 1,
-    pageSize: parseNumber(get("pageSize")) ?? 12,
+    page: Math.max(1, parseNumber(get("page")) ?? 1),
+    pageSize: clampPageSize(parseNumber(get("pageSize")) ?? 12),
   };
+}
+
+function clampPageSize(size: number): number {
+  if (Number.isNaN(size)) return 12;
+  return Math.min(MAX_PAGE_SIZE, Math.max(MIN_PAGE_SIZE, size));
 }
 
 export function serializeListingSearchParams(
@@ -122,6 +134,7 @@ export function serializeListingSearchParams(
   set("maxAge", filters.maxAge);
   set("minRooms", filters.minRooms);
   set("maxRooms", filters.maxRooms);
+  set("schoolNet", filters.schoolNet);
   if (filters.includeTags?.length) set("include", filters.includeTags.join(","));
   if (filters.excludeTags?.length) set("exclude", filters.excludeTags.join(","));
   if (filters.sort && filters.sort !== "latest") set("sort", filters.sort);
@@ -152,7 +165,29 @@ export function buildListingFilterHref(
 }
 
 export function getFilterGroups() {
-  return H28_FILTER_GROUPS;
+  return filterGroupsForUi(H28_FILTER_GROUPS);
+}
+
+export function hasAdvancedListingFilters(filters: ListingFilters): boolean {
+  return Boolean(
+    filters.source ||
+      filters.minArea ||
+      filters.maxArea ||
+      filters.rooms?.length ||
+      filters.orientation ||
+      filters.floor ||
+      filters.minAge ||
+      filters.maxAge ||
+      filters.schoolNet ||
+      filters.includeTags?.length ||
+      filters.excludeTags?.length ||
+      filters.minRooms != null ||
+      filters.maxRooms != null
+  );
+}
+
+export function filterDistrictOptionsForUi(districts: string[]): string[] {
+  return districts.filter((d) => d && d !== UNKNOWN_DISTRICT);
 }
 
 export function getSortOptions() {
@@ -203,6 +238,7 @@ export function areListingFiltersEqual(
     maxAge: f.maxAge,
     minRooms: f.minRooms,
     maxRooms: f.maxRooms,
+    schoolNet: f.schoolNet ?? "",
     includeTags: normStringArray(f.includeTags),
     excludeTags: normStringArray(f.excludeTags),
     sort: f.sort ?? "latest",

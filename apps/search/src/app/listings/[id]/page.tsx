@@ -18,10 +18,19 @@ import {
 
 interface PageProps {
   params: Promise<{ id: string }>;
+  searchParams: Promise<Record<string, string | string[] | undefined>>;
 }
 
-export default async function ListingDetailPage({ params }: PageProps) {
+export default async function ListingDetailPage({
+  params,
+  searchParams,
+}: PageProps) {
   const { id } = await params;
+  const query = await searchParams;
+  const returnQuery = typeof query.return === "string" ? query.return : undefined;
+  const backHref = returnQuery
+    ? `/listings?${decodeURIComponent(returnQuery)}`
+    : "/listings";
   const listing = await getListingById(id);
   if (!listing) notFound();
 
@@ -42,7 +51,7 @@ export default async function ListingDetailPage({ params }: PageProps) {
   return (
     <div className="space-y-4">
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-        <Link href="/listings" className="text-sm text-blue-600 hover:underline">
+        <Link href={backHref} className="text-sm text-blue-600 hover:underline">
           ← 返回列表
         </Link>
         <div className="flex flex-wrap items-center gap-2">

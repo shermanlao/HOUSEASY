@@ -3,7 +3,10 @@ import { CoverageNotice } from "@/components/CoverageNotice";
 import { ListingFilters } from "@/components/ListingFilters";
 import { ListingsPagination } from "@/components/ListingsPagination";
 import { PropertyCard } from "@/components/PropertyCard";
-import { parseListingSearchParams } from "@/lib/listing-filters-shared";
+import {
+  parseListingSearchParams,
+  serializeListingSearchParams,
+} from "@/lib/listing-filters-shared";
 import { getDistinctDistricts, getListings } from "@/lib/queries";
 
 interface PageProps {
@@ -15,6 +18,13 @@ export default async function ListingsPage({ searchParams }: PageProps) {
   const filters = parseListingSearchParams(params);
   const districtOptions = await getDistinctDistricts();
   const result = await getListings(filters);
+  const returnParams = serializeListingSearchParams({
+    ...filters,
+    page: result.page,
+  });
+  const listingsReturnQuery = returnParams.toString()
+    ? `return=${encodeURIComponent(returnParams.toString())}`
+    : "";
 
   return (
     <div className="space-y-6">
@@ -40,14 +50,17 @@ export default async function ListingsPage({ searchParams }: PageProps) {
 
       {result.items.length === 0 ? (
         <div className="rounded-xl border border-dashed border-slate-300 bg-white p-10 text-center text-slate-500">
-          沒有符合條件的樓盤。請調整篩選條件，或執行{" "}
-          <code className="rounded bg-slate-100 px-1">npm run db:seed</code>{" "}
-          載入測試資料。
+          沒有符合條件的樓盤，請嘗試放寬篩選條件或改用其他關鍵字搜尋。
         </div>
       ) : (
         <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
           {result.items.map((listing) => (
-            <PropertyCard key={listing.id} {...listing} />
+            <PropertyCard
+              key={listing.id}
+              {...listing}
+              listingsReturnQuery={listingsReturnQuery}
+              duplicateGroupSize={listing.duplicateGroupSize}
+            />
           ))}
         </div>
       )}

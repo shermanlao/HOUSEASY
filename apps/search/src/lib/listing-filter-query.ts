@@ -5,9 +5,17 @@ import {
 } from "@/lib/h28-filter-vocabulary";
 import {
   getDistrictsForRegion,
+  isDistrictInRegion,
   regionMetadataContains,
 } from "@/lib/hk-regions";
+import { buildKeywordSearchWhere, escapeLikePattern } from "@/lib/keyword-search";
+import { isWeakOrPlaceholderPrice } from "@/lib/listing-price";
 import type { ListingFilters } from "@/lib/listing-filters-shared";
+import { publicListingScopeWhere } from "@/lib/listing-public-scope";
+import {
+  titleImpliesMultipleRooms,
+  titleImpliesStudio,
+} from "@/lib/listing-rooms";
 
 function tagContainsClause(tag: string): Prisma.PropertyListingWhereInput {
   return { tags: { contains: `"${tag}"` } };
@@ -33,26 +41,59 @@ function buildTagIncludeWhere(includeTags: string[]): Prisma.PropertyListingWher
   return clauses;
 }
 
+function buildStudioWhere(): Prisma.PropertyListingWhereInput {
+  return {
+    AND: [
+      {
+        OR: [{ rooms: 0 }, { title: { contains: "開放式" } }, { title: { contains: "開則" } }],
+      },
+      {
+        NOT: {
+          OR: [
+            { title: { contains: "一房" } },
+            { title: { contains: "二房" } },
+            { title: { contains: "兩房" } },
+            { title: { contains: "三房" } },
+            { title: { contains: "四房" } },
+            { title: { contains: "五房" } },
+            { title: { contains: "1房" } },
+            { title: { contains: "2房" } },
+            { title: { contains: "3房" } },
+          ],
+        },
+      },
+    ],
+  };
+}
+
 export function buildListingWhere(filters: ListingFilters): Prisma.PropertyListingWhereInput {
-  const and: Prisma.PropertyListingWhereInput[] = [];
+  const and: Prisma.PropertyListingWhereInput[] = [publicListingScopeWhere()];
 
   if (filters.type) and.push({ type: filters.type });
   if (filters.source) and.push({ sourceId: filters.source });
-  if (filters.estate) and.push({ estate: { contains: filters.estate } });
+  if (filters.estate) {
+    and.push({ estate: { contains: escapeLikePattern(filters.estate) } });
+  }
 
-  if (filters.district) {
+  const macroRegion = filters.region as "香港島" | "九龍" | "新界" | "離島" | undefined;
+  const macroValid =
+    macroRegion && ["香港島", "九龍", "新界", "離島"].includes(macroRegion);
+
+  if (filters.district && macroValid) {
+    if (isDistrictInRegion(filters.district, macroRegion)) {
+      and.push({ district: filters.district });
+    } else {
+      and.push({ id: { in: [] } });
+    }
+  } else if (filters.district) {
     and.push({ district: filters.district });
-  } else if (filters.region) {
-    const regionDistricts = getDistrictsForRegion(
-      filters.region as "香港島" | "九龍" | "新界" | "離島"
-    );
+  } else if (macroValid) {
+    const regionDistricts = getDistrictsForRegion(macroRegion);
     and.push({
       OR: [
         {
           metadata: {
-            contains: regionMetadataContains(
-              filters.region as "香港島" | "九龍" | "新界" | "離島"
-            ),
+            contains: regionMetadataContains(macroRegion),
           },
         },
         { district: { in: regionDistricts } },
@@ -83,7 +124,7 @@ export function buildListingWhere(filters: ListingFilters): Prisma.PropertyListi
     const roomClauses: Prisma.PropertyListingWhereInput[] = [];
     for (const room of filters.rooms) {
       if (room === "studio") {
-        roomClauses.push({ OR: [{ rooms: 0 }, { rooms: null }] });
+        roomClauses.push(buildStudioWhere());
       } else if (room === "5+") {
         roomClauses.push({ rooms: { gte: 5 } });
       } else {
@@ -110,7 +151,14 @@ export function buildListingWhere(filters: ListingFilters): Prisma.PropertyListi
   }
 
   if (filters.floor) {
-    and.push({ floorLevel: { contains: filters.floor } });
+    and.push({ floorLevel: { contains: escapeLikePattern(filters.floor) } });
+  }
+
+  if (filters.schoolNet) {
+    const net = escapeLikePattern(filters.schoolNet.trim());
+    and.push({
+      OR: [{ tags: { contains: net } }, { metadata: { contains: net } }],
+    });
   }
 
   if (filters.minAge != null || filters.maxAge != null) {
@@ -122,15 +170,8 @@ export function buildListingWhere(filters: ListingFilters): Prisma.PropertyListi
     });
   }
 
-  if (filters.q) {
-    and.push({
-      OR: [
-        { title: { contains: filters.q } },
-        { estate: { contains: filters.q } },
-        { description: { contains: filters.q } },
-      ],
-    });
-  }
+  const keywordWhere = buildKeywordSearchWhere(filters.q);
+  if (keywordWhere) and.push(keywordWhere);
 
   if (filters.includeTags?.length) {
     and.push(...buildTagIncludeWhere(filters.includeTags));
@@ -142,7 +183,7 @@ export function buildListingWhere(filters: ListingFilters): Prisma.PropertyListi
     }
   }
 
-  return and.length ? { AND: and } : {};
+  return { AND: and };
 }
 
 export function buildListingOrderBy(
@@ -150,9 +191,17 @@ export function buildListingOrderBy(
 ): Prisma.PropertyListingOrderByWithRelationInput | Prisma.PropertyListingOrderByWithRelationInput[] {
   switch (sort) {
     case "price_asc":
-      return { price: "asc" };
+      return [
+        { price: { sort: "asc", nulls: "last" } },
+        { postedAt: "desc" },
+        { id: "desc" },
+      ];
     case "price_desc":
-      return { price: "desc" };
+      return [
+        { price: { sort: "desc", nulls: "last" } },
+        { postedAt: "desc" },
+        { id: "desc" },
+      ];
     case "area_saleable_asc":
       return { saleableArea: "asc" };
     case "area_saleable_desc":
@@ -171,7 +220,6 @@ export function buildListingOrderBy(
       return { pricePerGrossSqft: "desc" };
     case "latest":
     default:
-      // 28Hse「最新放盤」：按刊登時間，非 sync 抓取時間
       return [
         { postedAt: "desc" },
         { sourceUpdatedAt: "desc" },
@@ -179,4 +227,33 @@ export function buildListingOrderBy(
         { id: "desc" },
       ];
   }
+}
+
+/** Client-side tie-break for weak placeholder prices when DB nulls ordering is insufficient. */
+export function compareListingsForSort(
+  a: {
+    price: number | null;
+    priceDisplay: string;
+    type: string;
+    postedAt: Date | null;
+    id: string;
+  },
+  b: {
+    price: number | null;
+    priceDisplay: string;
+    type: string;
+    postedAt: Date | null;
+    id: string;
+  },
+  sort: H28Sort
+): number {
+  if (sort !== "price_asc" && sort !== "price_desc") return 0;
+  const weakA = isWeakOrPlaceholderPrice(a.type, a.price, a.priceDisplay);
+  const weakB = isWeakOrPlaceholderPrice(b.type, b.price, b.priceDisplay);
+  if (weakA !== weakB) return weakA ? 1 : -1;
+  if (a.price == null && b.price == null) return 0;
+  if (a.price == null) return 1;
+  if (b.price == null) return -1;
+  if (sort === "price_asc") return a.price - b.price;
+  return b.price - a.price;
 }

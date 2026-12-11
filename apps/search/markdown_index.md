@@ -25,6 +25,10 @@
 | 中原 Open Data | `src/sync/centanet-opendata.ts` | 成交與庫存統計 |
 | 樓盤查詢 | `src/lib/queries.ts` | 資料庫查詢 |
 | 樓盤篩選 | `src/lib/listing-filters.ts` | URL 解析、Prisma where、排序 |
+| 地區推斷／回填 | `src/lib/district-inference.ts`, `src/lib/listing-backfill.ts`, `scripts/backfill-listing-fields.ts` | 校網／標題 hints、安全回填（`--apply`） |
+| 關鍵字搜尋 | `src/lib/keyword-search.ts` | 多詞 AND、LIKE 轉義、英文地名 |
+| 價錢修復 | `src/lib/listing-price.ts`, `src/lib/normalize.ts` | 售萬／租K 解析、排序權重 |
+| 公開範圍 | `src/lib/listing-public-scope.ts` | 排除 seed 示範盤（不刪 DB） |
 | 篩選 URL 共用 | `src/lib/listing-filters-shared.ts` | 參數序列化、`buildListingFilterHref` |
 | 樓盤卡 | `src/components/PropertyCard.tsx` | 列表卡；標籤／地區／屋苑可點擊篩選 |
 | 同步快取策略 | `src/lib/sync-policy.ts` | 本地 DB 快取有效期與是否需抓取 |

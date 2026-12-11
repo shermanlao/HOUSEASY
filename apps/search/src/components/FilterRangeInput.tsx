@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { flushSync } from "react-dom";
 
 const WAN = 10_000;
 
@@ -91,6 +92,13 @@ export function FilterRangeInput({
               value={minText}
               onChange={(e) => setMinText(e.target.value)}
               onBlur={() => onMinChange(parseInputValue(minText, unit))}
+              onKeyDown={(e) => {
+                if (e.key === "Enter") {
+                  flushSync(() => {
+                    onMinChange(parseInputValue(minText, unit));
+                  });
+                }
+              }}
             />
             {suffix && (
               <span className="pointer-events-none absolute inset-y-0 right-3 flex items-center text-sm text-slate-500">
@@ -113,6 +121,13 @@ export function FilterRangeInput({
               value={maxText}
               onChange={(e) => setMaxText(e.target.value)}
               onBlur={() => onMaxChange(parseInputValue(maxText, unit))}
+              onKeyDown={(e) => {
+                if (e.key === "Enter") {
+                  flushSync(() => {
+                    onMaxChange(parseInputValue(maxText, unit));
+                  });
+                }
+              }}
             />
             {suffix && (
               <span className="pointer-events-none absolute inset-y-0 right-3 flex items-center text-sm text-slate-500">

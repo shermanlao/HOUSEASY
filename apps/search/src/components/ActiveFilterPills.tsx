@@ -92,6 +92,20 @@ export function buildActiveFilterItems(
       label: "來源：Squarefoot",
       onRemove: () => clear({ source: undefined }),
     });
+  } else if (filters.source === "houseasy_user") {
+    items.push({
+      key: "source",
+      label: "來源：Houseasy 用戶刊登",
+      onRemove: () => clear({ source: undefined }),
+    });
+  }
+
+  if (filters.schoolNet) {
+    items.push({
+      key: "schoolNet",
+      label: `校網：${filters.schoolNet}`,
+      onRemove: () => clear({ schoolNet: undefined }),
+    });
   }
 
   if (filters.region) {

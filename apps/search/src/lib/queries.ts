@@ -4,7 +4,10 @@ import { getDistrictsForRegion } from "@/lib/hk-regions";
 import {
   buildListingOrderBy,
   buildListingWhere,
+  compareListingsForSort,
 } from "@/lib/listing-filter-query";
+import { UNKNOWN_DISTRICT } from "@/lib/district-inference";
+import { publicListingScopeWhere } from "@/lib/listing-public-scope";
 import type { ListingFilters } from "@/lib/listing-filters-shared";
 import { clampListingPage } from "@/lib/listings-pagination";
 import {
@@ -44,7 +47,9 @@ export async function getDistinctDistricts(region?: string) {
     orderBy: { district: "asc" },
   });
 
-  return rows.map((r) => r.district).filter(Boolean);
+  return rows
+    .map((r) => r.district)
+    .filter((d) => d && d !== UNKNOWN_DISTRICT);
 }
 
 export async function getListings(filters: ListingFilters = {}) {
@@ -58,7 +63,7 @@ export async function getListings(filters: ListingFilters = {}) {
   const page = clampListingPage(requestedPage, totalPages);
   const skip = (page - 1) * pageSize;
 
-  const items = await prisma.propertyListing.findMany({
+  let items = await prisma.propertyListing.findMany({
     where,
     include: { source: true },
     orderBy,
@@ -66,13 +71,66 @@ export async function getListings(filters: ListingFilters = {}) {
     take: pageSize,
   });
 
+  const sortKey = filters.sort ?? "latest";
+  if (sortKey === "price_asc" || sortKey === "price_desc") {
+    items = [...items].sort((a, b) => compareListingsForSort(a, b, sortKey));
+  }
+
+  const parsed = items.map(parseListingRecord);
+  const withDupes = await attachDuplicateGroupCounts(parsed);
+
   return {
-    items: items.map(parseListingRecord),
+    items: withDupes,
     total,
     page,
     pageSize,
     totalPages,
   };
+}
+
+async function attachDuplicateGroupCounts<
+  T extends {
+    type: string;
+    estate: string;
+    metadata: ListingMetadata;
+  },
+>(items: T[]): Promise<(T & { duplicateGroupSize: number })[]> {
+  const uniqueKeys = new Map<
+    string,
+    { type: string; estate: string; ref: string }
+  >();
+  for (const item of items) {
+    const ref = item.metadata?.propertyRefNo?.trim();
+    if (!ref || !item.estate?.trim()) continue;
+    const key = `${item.type}|${item.estate}|${ref}`;
+    uniqueKeys.set(key, { type: item.type, estate: item.estate, ref });
+  }
+
+  const counts = new Map<string, number>();
+  await Promise.all(
+    [...uniqueKeys.entries()].map(async ([key, v]) => {
+      const c = await prisma.propertyListing.count({
+        where: {
+          AND: [
+            publicListingScopeWhere(),
+            { type: v.type, estate: v.estate },
+            { metadata: { contains: `"propertyRefNo":"${v.ref}"` } },
+          ],
+        },
+      });
+      counts.set(key, c);
+    })
+  );
+
+  return items.map((item) => {
+    const ref = item.metadata?.propertyRefNo?.trim();
+    const groupKey =
+      ref && item.estate ? `${item.type}|${item.estate}|${ref}` : null;
+    return {
+      ...item,
+      duplicateGroupSize: groupKey ? counts.get(groupKey) ?? 1 : 1,
+    };
+  });
 }
 
 export async function getListingById(id: string) {

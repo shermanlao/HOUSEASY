@@ -24,6 +24,8 @@ interface PropertyCardProps {
   detailUrl: string;
   sourceId: string;
   fetchedAt: Date | string;
+  listingsReturnQuery?: string;
+  duplicateGroupSize?: number;
 }
 
 const filterLinkClass =
@@ -111,7 +113,12 @@ export function PropertyCard({
   detailUrl,
   sourceId,
   fetchedAt,
+  listingsReturnQuery,
+  duplicateGroupSize = 1,
 }: PropertyCardProps) {
+  const detailHref = listingsReturnQuery
+    ? `/listings/${id}?${listingsReturnQuery}`
+    : `/listings/${id}`;
   const headline = getListingHeadline(estate, title);
   const fields = resolveListingFields({
     title,
@@ -152,7 +159,7 @@ export function PropertyCard({
   return (
     <article className="flex flex-col overflow-hidden rounded-xl border border-slate-200 bg-white shadow-sm transition hover:shadow-md">
       {coverImage && (
-        <Link href={`/listings/${id}`} className="relative block aspect-[16/10] bg-slate-100">
+        <Link href={detailHref} className="relative block aspect-[16/10] bg-slate-100">
           <ListingPhoto
             src={coverImage}
             alt={headline}
@@ -258,7 +265,12 @@ export function PropertyCard({
           detailUrl={detailUrl}
           fetchedAt={fetchedAt}
         />
-        <Link href={`/listings/${id}`} className="btn-primary w-full">
+        {duplicateGroupSize > 1 && (
+          <p className="text-xs text-amber-800">
+            同一單位 {duplicateGroupSize} 個放盤
+          </p>
+        )}
+        <Link href={detailHref} className="btn-primary w-full">
           查看詳情
         </Link>
       </div>
