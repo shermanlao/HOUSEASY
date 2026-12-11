@@ -8,7 +8,7 @@ Separate site from levolight.com on the same VPS (`187.7.21.12`).
 
 | Path / URL | App | Process | Port |
 |------------|-----|---------|------|
-| `/`, `/listings`, `/market-data`, … | PropertySearching | PM2 `houseasy-search` | `127.0.0.1:3001` |
+| `/`, `/listings`, `/post`, `/admin/listing-posts`, `/market-data`, … | PropertySearching | PM2 `houseasy-search` | `127.0.0.1:3001` |
 | `/rental`, `/rental/login`, … | RentalEasy (`basePath: /rental`) | PM2 `houseasy-rental` | `127.0.0.1:3002` |
 
 Both apps use the same house favicon (`favicon.ico`, `icon.ico`, `apple-icon.png` in each app’s `src/app`). Search pages are served from `/favicon.ico`; rental pages from `/rental/favicon.ico`.

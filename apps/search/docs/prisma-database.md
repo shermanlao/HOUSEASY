@@ -13,6 +13,8 @@
 | `MarketTransaction` | `market_transactions` | 屋苑成交參考 |
 | `EstateStock` | `estate_stocks` | 屋苑庫存統計 |
 | `SyncLog` | `sync_logs` | 每次同步結果與筆數 |
+| `ListingPost` | `listing_posts` | 用戶免費放盤申請（審核前） |
+| `ListingReport` | `listing_reports` | 樓盤舉報 |
 
 ## 常用指令
 

@@ -20,9 +20,18 @@ export const DATA_SOURCES = {
     url: "https://hkdata.centanet.com",
     attributionText: "資料來源：政府統計處及中原地圖",
   },
+  houseasy_user: {
+    id: "houseasy_user",
+    nameZh: "Houseasy 用戶刊登",
+    nameEn: "Houseasy user listing",
+    url: "https://houseasy.io/terms",
+    attributionText: "用戶於 Houseasy 刊登",
+  },
 } as const;
 
-export type ListingSource = "28hse" | "squarefoot";
+export const USER_LISTING_SOURCE_ID = "houseasy_user" as const;
+
+export type ListingSource = "28hse" | "squarefoot" | "houseasy_user";
 
 export const HK_DISTRICTS = [
   "港島",

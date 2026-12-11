@@ -1,30 +1,7 @@
-import { cookies } from "next/headers";
-import { jwtVerify } from "jose";
-
-type Session = {
-  name: string;
-  role: string;
-};
-
-function text(value: unknown): string {
-  return typeof value === "string" ? value.trim() : "";
-}
-
-async function readSession(): Promise<Session | null> {
-  const token = (await cookies()).get("rentaleasy_session")?.value;
-  const secret = process.env.JWT_SECRET?.trim();
-  if (!token || !secret) return null;
-  try {
-    const { payload } = await jwtVerify(token, new TextEncoder().encode(secret));
-    const name = text(payload.name) || text(payload.email) || "已登入";
-    return { name, role: text(payload.role) };
-  } catch {
-    return null;
-  }
-}
+import { isAdminSession, readSiteSession } from "@/lib/session";
 
 export async function SiteAuthLink() {
-  const session = await readSession();
+  const session = await readSiteSession();
 
   if (!session) {
     return (
@@ -42,13 +19,21 @@ export async function SiteAuthLink() {
       <a href="/rental" className="text-sm font-medium text-slate-900 hover:underline">
         {session.name}
       </a>
-      {session.role === "ADMIN" && (
-        <a
-          href="/rental/admin/search"
-          className="rounded-md bg-slate-900 px-3 py-1.5 text-sm font-medium text-white hover:bg-slate-800"
-        >
-          搜尋管理
-        </a>
+      {isAdminSession(session) && (
+        <>
+          <a
+            href="/admin/listing-posts"
+            className="text-sm font-medium text-slate-700 hover:text-slate-900"
+          >
+            放盤審核
+          </a>
+          <a
+            href="/rental/admin/search"
+            className="rounded-md bg-slate-900 px-3 py-1.5 text-sm font-medium text-white hover:bg-slate-800"
+          >
+            搜尋管理
+          </a>
+        </>
       )}
     </div>
   );
