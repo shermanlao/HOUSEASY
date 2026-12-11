@@ -11,7 +11,7 @@ export async function GET(request: NextRequest) {
 
 export async function POST(request: NextRequest) {
   let body: {
-    filters?: Record<string, string | string[] | undefined>;
+    filterKey?: string;
     viewed?: { listingIds?: string[]; duplicateKeys?: string[] };
   };
   try {
@@ -20,7 +20,9 @@ export async function POST(request: NextRequest) {
     return NextResponse.json({ error: "Invalid JSON" }, { status: 400 });
   }
 
-  const filters = parseListingSearchParams(body.filters ?? {});
+  const filters = parseListingSearchParams(
+    new URLSearchParams(body.filterKey ?? "")
+  );
   const viewed = body.viewed;
   const result = await getListings(filters, {
     listingIds: viewed?.listingIds,
