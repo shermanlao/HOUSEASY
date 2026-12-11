@@ -1,5 +1,18 @@
 # 樓盤篩選（28Hse 風格 + 包含/排除）
 
+## 資料修復腳本
+
+針對歷史 `未知地區`、錯價、錯標籤等，於伺服器先乾跑再寫入：
+
+```bash
+cd apps/search
+npm run backfill:listings              # dry-run（統計 + sample）
+npm run backfill:listings -- --district-only
+npm run backfill:listings -- --apply   # 寫入 SQLite
+```
+
+不需 schema migration；不刪除 listing。公開搜尋會排除 `seed-*` 示範盤（`src/lib/listing-public-scope.ts`）。
+
 ## 概覽
 
 搵樓頁（`/listings`）提供與 [28Hse 買樓篩選](https://www.28hse.com/buy/apartment) 對齊的進階篩選，並支援獨有的 **包含 / 排除** 三態標籤：
@@ -32,9 +45,14 @@
 | `q` | 關鍵字 | `愉景灣` |
 | `sort` | 排序（預設 `latest` = 最新放盤，按 `postedAt` 刊登時間） | `price_asc` |
 | `page` | 頁碼（預設 `1`；超出範圍會自動調整到最後一頁） | `2` |
-| `pageSize` | 每頁筆數（預設 `12`，通常毋須改） | `12` |
+| `pageSize` | 每頁筆數（預設 `12`，上限 `100`） | `12` |
+| `schoolNet` | 校網標籤（contains） | `74校網` |
 
-分頁由 [`getListings`](../src/lib/queries.ts) 對 `property_listings` 做 `skip` / `take`；列表 UI 見 [`ListingsPagination`](../src/components/ListingsPagination.tsx)。
+分頁由 [`getListings`](../src/lib/queries.ts) 先以 [`listing-collapse.ts`](../src/lib/listing-collapse.ts) 輕量欄位做全結果集摺疊與排序，再只 `findMany` 當頁完整列；`total` 為摺疊後筆數。首頁統計 [`getHomePageListingData`](../src/lib/queries.ts) 用同一摺疊規則。
+
+**隱藏已睇樓盤**（`hideViewed=1`）：瀏覽器 `localStorage` 鍵 `houseasy:viewed-v1` 記錄已開詳情頁的 listing id 及重複盤 group key；套用後經 `POST /api/listings` 在摺疊結果上排除，結果列顯示「已隱藏 N 個已睇樓盤」。見 [`listing-viewed-storage.ts`](../src/lib/listing-viewed-storage.ts)、[`ListingsResults.tsx`](../src/components/ListingsResults.tsx)。
+
+列表 UI 見 [`ListingsPagination`](../src/components/ListingsPagination.tsx)。
 
 若同一標籤同時出現在 `include` 與 `exclude`，**排除優先**。
 

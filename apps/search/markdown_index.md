@@ -23,8 +23,14 @@
 | 28Hse 同步 | `src/sync/h28.ts` | 樓盤列表同步 |
 | Squarefoot 同步 | `src/sync/squarefoot.ts` | 樓盤同步與去重 |
 | 中原 Open Data | `src/sync/centanet-opendata.ts` | 成交與庫存統計 |
-| 樓盤查詢 | `src/lib/queries.ts` | 資料庫查詢 |
+| 樓盤查詢 | `src/lib/queries.ts`, `src/lib/listing-collapse.ts`, `src/lib/listing-collapse-cache.ts` | `property_ref_no` 輕量摺疊、程序內 90s 公開 catalogue 快取（用戶刊登通過/下架會 `invalidate`）、首頁單次掃描 |
+| 已睇樓盤篩選 | `src/lib/listing-viewed-storage.ts`, `src/lib/listing-viewed-filter.ts`, `src/components/ListingsResults.tsx`, `src/components/ListingViewedMarker.tsx` | `localStorage` + `hideViewed=1` URL；詳情頁標記已睇 |
 | 樓盤篩選 | `src/lib/listing-filters.ts` | URL 解析、Prisma where、排序 |
+| 地區推斷／回填 | `src/lib/district-inference.ts`, `src/lib/estate-district-index.ts`, `src/lib/listing-backfill.ts`, `scripts/backfill-listing-fields.ts` | 屋苑 histogram（避開多區／通用名）、校網、標題 vs 地址；dry-run 報 `subDistrictFillsAmongUnknown`／`regionOnlyFillsAmongUnknown` |
+| 重複盤分組 | `src/lib/listing-duplicate-key.ts`, `src/lib/queries.ts` | 全結果集摺疊同編號＋屋苑＋面積；`total` 為摺疊後筆數 |
+| 關鍵字搜尋 | `src/lib/keyword-search.ts` | 多詞 AND、LIKE 轉義、英文地名 |
+| 價錢修復 | `src/lib/listing-price.ts`, `src/lib/normalize.ts` | 售萬／租K 解析、排序權重 |
+| 公開範圍 | `src/lib/listing-public-scope.ts` | 排除 seed 示範盤（不刪 DB） |
 | 篩選 URL 共用 | `src/lib/listing-filters-shared.ts` | 參數序列化、`buildListingFilterHref` |
 | 樓盤卡 | `src/components/PropertyCard.tsx` | 列表卡；標籤／地區／屋苑可點擊篩選 |
 | 同步快取策略 | `src/lib/sync-policy.ts` | 本地 DB 快取有效期與是否需抓取 |

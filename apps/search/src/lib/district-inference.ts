@@ -1,0 +1,494 @@
+import { DISTRICT_TO_REGION, getRegionForDistrict } from "@/lib/hk-regions";
+import { normalizeDistrict, normalizeEstate } from "@/lib/normalize";
+import type { ListingMetadata } from "@/lib/listing-metadata";
+import { H28_SCHOOL_NET_PATTERN } from "@/lib/h28-filter-vocabulary";
+import type { H28Region } from "@/lib/h28-filter-vocabulary";
+import {
+  GENERIC_ESTATE_LABELS,
+  type EstateDistrictIndex,
+} from "@/lib/estate-district-index";
+import {
+  matchDistrictCandidatesInText,
+  schoolNetNumber,
+  schoolNetMacroArea,
+  containsDistrictToken,
+  SCHOOL_NET_CANDIDATES,
+} from "@/lib/school-net-districts";
+
+export const UNKNOWN_DISTRICT = "未知地區";
+export const UNKNOWN_ESTATE = "未知屋苑";
+
+export type EstateDistrictHints = ReadonlyMap<string, string>;
+
+export { buildEstateDistrictHints, buildEstateDistrictIndex } from "@/lib/estate-district-index";
+
+const DISTRICT_NAMES_LONGEST_FIRST = Object.keys(DISTRICT_TO_REGION).sort(
+  (a, b) => b.length - a.length
+);
+
+const MACRO_DISTRICT_LABELS = new Set([
+  "九龍",
+  "港島",
+  "新界",
+  "新界東",
+  "新界西",
+  "香港島",
+  "離島",
+]);
+
+const ENGLISH_DISTRICT_ALIASES: Record<string, string> = {
+  "yuen long": "元朗",
+  "tuen mun": "屯門",
+  "sha tin": "沙田",
+  "tai po": "大埔",
+  "tsing yi": "青衣",
+  "tseung kwan o": "將軍澳",
+  "tung chung": "東涌",
+};
+
+export function isUnknownDistrict(district: string | null | undefined): boolean {
+  const d = district?.trim();
+  return !d || d === UNKNOWN_DISTRICT || d === "香港";
+}
+
+export function isUnknownEstate(estate: string | null | undefined): boolean {
+  const e = estate?.trim();
+  return !e || e === UNKNOWN_ESTATE;
+}
+
+function macroLabelToRegion(label: string): H28Region | undefined {
+  if (label === "港島" || label === "香港島") return "香港島";
+  if (label === "九龍") return "九龍";
+  if (label === "新界" || label === "新界東" || label === "新界西") return "新界";
+  if (label === "離島") return "離島";
+  return undefined;
+}
+
+/** Place names in travel / view / transport copy are not location claims. */
+export function isDistrictInMarketingContext(
+  text: string,
+  district: string,
+  startIndex: number
+): boolean {
+  const before = text.slice(Math.max(0, startIndex - 16), startIndex);
+  const afterStart = startIndex + district.length;
+  const after = text.slice(afterStart, afterStart + 16);
+  const joined = `${before}§${after}`;
+
+  if (/海景|山景|園景|河景|全海|臨海|開揚/.test(joined)) return true;
+  if (/\d+\s*分鐘/.test(before)) return true;
+  if (/直達|到站|專員|邨巴|巴士|港鐵|地鐵|交通/.test(joined)) return true;
+  if (/近(?:機場|海|碼頭|口岸)/.test(before)) return true;
+  if (/(?:出|到|往)/.test(before) && /站/.test(after)) return true;
+  if (/(?:出|往)/.test(before)) return true;
+  return false;
+}
+
+function indexOfDistrictToken(text: string, district: string): number {
+  const pattern = new RegExp(
+    `(?:^|[\\s,，|｜/／]|【|\\[)${district.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}(?:$|[\\s,，|｜/／]|】|\\])`
+  );
+  const m = pattern.exec(text);
+  return m ? m.index + m[0].indexOf(district) : -1;
+}
+
+function collectTrustedDistrictMentions(text: string): string[] {
+  if (!text.trim()) return [];
+  const found = new Map<string, number>();
+  for (const name of DISTRICT_NAMES_LONGEST_FIRST) {
+    if (!text.includes(name)) continue;
+    const idx = indexOfDistrictToken(text, name);
+    if (idx < 0) continue;
+    if (isDistrictInMarketingContext(text, name, idx)) continue;
+    if (!found.has(name)) found.set(name, idx);
+  }
+  for (const match of text.matchAll(/[【\[]([^】\]]+)[】\]]/g)) {
+    const inner = match[1];
+    const base = match.index ?? 0;
+    for (const name of DISTRICT_NAMES_LONGEST_FIRST) {
+      if (!inner.includes(name)) continue;
+      const rel = inner.indexOf(name);
+      const idx = base + rel + 1;
+      if (isDistrictInMarketingContext(text, name, idx)) continue;
+      if (!found.has(name)) found.set(name, idx);
+    }
+  }
+  return [...found.entries()]
+    .sort((a, b) => a[1] - b[1])
+    .map(([name]) => name);
+}
+
+export function findDistrictInBoundedText(text: string): string | undefined {
+  if (!text) return undefined;
+  const trusted = collectTrustedDistrictMentions(text);
+  if (trusted.length === 1) return trusted[0];
+  for (const name of DISTRICT_NAMES_LONGEST_FIRST) {
+    if (containsDistrictToken(text, name)) {
+      const idx = indexOfDistrictToken(text, name);
+      if (idx >= 0 && !isDistrictInMarketingContext(text, name, idx)) return name;
+    }
+  }
+  const lower = text.toLowerCase();
+  for (const [alias, district] of Object.entries(ENGLISH_DISTRICT_ALIASES)) {
+    if (lower.includes(alias)) return district;
+  }
+  return undefined;
+}
+
+function isUsableEstateForHint(
+  estate: string,
+  ambiguousEstates?: ReadonlySet<string>
+): boolean {
+  if (GENERIC_ESTATE_LABELS.has(estate)) return false;
+  if (ambiguousEstates?.has(estate)) return false;
+  return true;
+}
+
+export function districtFromSchoolNetLabel(
+  label: string,
+  contextText: string
+): string | undefined {
+  const num = schoolNetNumber(label);
+  if (!num) return undefined;
+  const candidates = SCHOOL_NET_CANDIDATES[num];
+  if (!candidates?.length) return undefined;
+  const hits = matchDistrictCandidatesInText(candidates, contextText);
+  if (hits.length === 1) return hits[0];
+  if (hits.length > 1) return hits.sort((a, b) => b.length - a.length)[0];
+  return undefined;
+}
+
+function trySchoolNetDistrict(
+  meta: ListingMetadata | undefined,
+  tags: string[],
+  contextForNet: string
+): string | undefined {
+  for (const net of meta?.schoolNets ?? []) {
+    if (!net.label) continue;
+    const fromNet = districtFromSchoolNetLabel(net.label, contextForNet);
+    if (fromNet) return fromNet;
+  }
+  for (const tag of tags) {
+    if (!/\d+校網/.test(tag)) continue;
+    const fromTag = districtFromSchoolNetLabel(tag, contextForNet);
+    if (fromTag) return fromTag;
+  }
+  const nets = contextForNet.match(H28_SCHOOL_NET_PATTERN) ?? [];
+  for (const net of nets) {
+    const fromNet = districtFromSchoolNetLabel(net, contextForNet);
+    if (fromNet) return fromNet;
+  }
+  return undefined;
+}
+
+function schoolNetRegion(label: string): H28Region | undefined {
+  const macro = schoolNetMacroArea(label);
+  if (!macro) return undefined;
+  const asDistrict = macro.replace(/區$/, "");
+  if (DISTRICT_TO_REGION[asDistrict]) {
+    return getRegionForDistrict(asDistrict);
+  }
+  if (macro.includes("港島")) return "香港島";
+  if (macro.includes("九龍")) return "九龍";
+  if (macro.includes("新界")) return "新界";
+  if (macro.includes("離島")) return "離島";
+  return undefined;
+}
+
+function conflictsWithSchoolNet(
+  candidate: string,
+  meta: ListingMetadata | undefined,
+  tags: string[],
+  contextForNet: string
+): boolean {
+  const fromNet = trySchoolNetDistrict(meta, tags, contextForNet);
+  if (!fromNet) return false;
+  if (fromNet !== candidate) return true;
+  return false;
+}
+
+export function inferRegionFromMetadata(
+  metadata: ListingMetadata | undefined
+): H28Region | undefined {
+  const raw = metadata?.region;
+  if (raw === "港島") return "香港島";
+  if (raw && ["香港島", "九龍", "新界", "離島"].includes(raw)) {
+    return raw as H28Region;
+  }
+  return undefined;
+}
+
+export interface DistrictInferenceInput {
+  district?: string | null;
+  estate?: string | null;
+  title?: string | null;
+  description?: string | null;
+  address?: string | null;
+  metadata?: ListingMetadata | null;
+  tags?: string[] | null;
+  estateDistrictHints?: EstateDistrictHints;
+  ambiguousEstates?: ReadonlySet<string>;
+}
+
+export interface DistrictInferenceResult {
+  district?: string;
+  estate?: string;
+  region?: H28Region;
+  regionOnly?: boolean;
+  source?: string;
+}
+
+/** Agent slogans — leading district tokens are not location claims. */
+export function isAgentMarketingTitle(title: string): boolean {
+  return /租盤專家|放盤專家|盤專家|銷售專員|租務專員|資深專員|精英專隊|地產專家|租賃專員/.test(
+    title
+  );
+}
+
+function titleHeadDistrict(title: string): string | undefined {
+  if (isAgentMarketingTitle(title)) return undefined;
+  const head = title.split("|")[0]?.trim() ?? "";
+  if (!head) return undefined;
+  const trusted = collectTrustedDistrictMentions(head);
+  if (trusted.length === 1) return trusted[0];
+  const first = head.split(/\s+/)[0]?.trim();
+  if (first && DISTRICT_TO_REGION[first] && !MACRO_DISTRICT_LABELS.has(first)) {
+    const idx = head.indexOf(first);
+    if (!isDistrictInMarketingContext(head, first, idx)) return first;
+  }
+  return findDistrictInBoundedText(head);
+}
+
+function applyMacroDistrictGuard(result: DistrictInferenceResult): void {
+  if (!result.district) return;
+  const d = normalizeDistrict(result.district);
+  if (MACRO_DISTRICT_LABELS.has(d)) {
+    const region = macroLabelToRegion(d);
+    if (region) result.region = region;
+    result.regionOnly = true;
+    delete result.district;
+    return;
+  }
+  result.district = d;
+  result.regionOnly = false;
+}
+
+export function inferDistrictAndEstate(
+  input: DistrictInferenceInput
+): DistrictInferenceResult {
+  const result: DistrictInferenceResult = {};
+  const meta = input.metadata ?? undefined;
+  const tags = input.tags ?? [];
+  const title = input.title?.trim() ?? "";
+  const address = input.address?.trim() ?? "";
+  const estateRaw = input.estate?.trim() ?? "";
+
+  const titleHead = title ? title.split("|")[0]?.trim() ?? "" : "";
+  const titleMentions =
+    titleHead && !isAgentMarketingTitle(title)
+      ? collectTrustedDistrictMentions(titleHead)
+      : [];
+  const contextForNet = [titleHead, estateRaw, address].filter(Boolean).join(" ");
+
+  if (isUnknownDistrict(input.district)) {
+    if (
+      !isUnknownEstate(estateRaw) &&
+      isUsableEstateForHint(estateRaw, input.ambiguousEstates) &&
+      input.estateDistrictHints?.has(estateRaw)
+    ) {
+      result.district = input.estateDistrictHints.get(estateRaw);
+      result.source = "estateHistogram";
+    }
+
+    if (!result.district && address) {
+      const fromAddr = findDistrictInBoundedText(address);
+
+      if (fromAddr && MACRO_DISTRICT_LABELS.has(fromAddr)) {
+        const region = macroLabelToRegion(fromAddr);
+        if (region) {
+          result.region = region;
+          result.regionOnly = true;
+          result.source = "addressMacro";
+        }
+      } else if (fromAddr) {
+        const netConflict = conflictsWithSchoolNet(
+          fromAddr,
+          meta,
+          tags,
+          contextForNet
+        );
+        if (!netConflict) {
+          result.district = fromAddr;
+          result.source = "address";
+        }
+      }
+    }
+
+    if (!result.district) {
+      const fromNet = trySchoolNetDistrict(meta, tags, contextForNet);
+      if (fromNet) {
+        result.district = fromNet;
+        result.source = "schoolNet";
+      }
+    }
+
+    if (!result.district && !isAgentMarketingTitle(title)) {
+      if (
+        titleMentions.length === 1 &&
+        !conflictsWithSchoolNet(titleMentions[0], meta, tags, contextForNet)
+      ) {
+        result.district = titleMentions[0];
+        result.source = "titleMention";
+      }
+
+      if (!result.district && titleHead) {
+        const fromTitle = titleHeadDistrict(title);
+        if (
+          fromTitle &&
+          !MACRO_DISTRICT_LABELS.has(fromTitle) &&
+          !conflictsWithSchoolNet(fromTitle, meta, tags, contextForNet)
+        ) {
+          result.district = fromTitle;
+          result.source = "title";
+        }
+      }
+    }
+
+    if (!result.district) {
+      const nets = [
+        ...(meta?.schoolNets?.map((n) => n.label).filter(Boolean) ?? []),
+        ...tags.filter((t) => /\d+校網/.test(t)),
+      ];
+      for (const label of nets) {
+        if (!label) continue;
+        const region = schoolNetRegion(label);
+        if (region) {
+          result.region = region;
+          result.regionOnly = true;
+          result.source = "schoolNetRegionOnly";
+          break;
+        }
+      }
+    }
+  }
+
+  if (isUnknownEstate(input.estate) && title) {
+    const pipeParts = title.split("|").map((p) => p.trim());
+    if (pipeParts.length >= 2) {
+      const left = pipeParts[0];
+      const segments = left.split(/\s+/).filter(Boolean);
+      if (segments.length >= 2) {
+        const maybeDistrict = segments[0];
+        const maybeEstate = segments.slice(1).join(" ");
+        if (
+          DISTRICT_TO_REGION[maybeDistrict] &&
+          !MACRO_DISTRICT_LABELS.has(maybeDistrict) &&
+          maybeEstate.length >= 2 &&
+          !GENERIC_ESTATE_LABELS.has(maybeEstate)
+        ) {
+          if (!result.district && isUnknownDistrict(input.district)) {
+            result.district = maybeDistrict;
+          }
+          result.estate = normalizeEstate(maybeEstate);
+          result.source = result.source ?? "titlePipe";
+        }
+      }
+    }
+  }
+
+  applyMacroDistrictGuard(result);
+
+  const districtForRegion = result.district ?? input.district ?? undefined;
+  if (districtForRegion && !isUnknownDistrict(districtForRegion)) {
+    result.region = getRegionForDistrict(districtForRegion);
+  } else if (!result.region) {
+    const fromMeta = inferRegionFromMetadata(meta);
+    if (fromMeta) result.region = fromMeta;
+  }
+
+  return result;
+}
+
+export function applyDistrictInference<T extends DistrictInferenceInput>(
+  listing: T
+): T & { district: string; estate: string; metadata?: ListingMetadata } {
+  const inferred = inferDistrictAndEstate(listing);
+  const meta = { ...(listing.metadata ?? {}) } as ListingMetadata;
+  const wasUnknown = isUnknownDistrict(listing.district);
+
+  const district = wasUnknown
+    ? inferred.district ?? listing.district ?? UNKNOWN_DISTRICT
+    : listing.district!.trim();
+
+  const estate = isUnknownEstate(listing.estate)
+    ? inferred.estate ?? listing.estate ?? UNKNOWN_ESTATE
+    : listing.estate!.trim();
+
+  if (wasUnknown && inferred.district && !inferred.regionOnly) {
+    meta.districtInferred = true;
+  }
+
+  if (inferred.region && !meta.region) {
+    meta.region = inferred.region;
+  }
+
+  return {
+    ...listing,
+    district: normalizeDistrict(district),
+    estate: normalizeEstate(estate),
+    metadata: meta,
+  };
+}
+
+export function evaluateDistrictInferenceAccuracy(
+  rows: (DistrictInferenceInput & { district: string })[],
+  index?: EstateDistrictIndex
+): {
+  evaluated: number;
+  correct: number;
+  blank: number;
+  wrong: number;
+  accuracy: number;
+  samples: { expected: string; inferred?: string; title?: string | null }[];
+} {
+  let correct = 0;
+  let blank = 0;
+  let wrong = 0;
+  const samples: { expected: string; inferred?: string; title?: string | null }[] = [];
+
+  for (const row of rows) {
+    if (isUnknownDistrict(row.district)) continue;
+    const inferred = inferDistrictAndEstate({
+      ...row,
+      district: UNKNOWN_DISTRICT,
+      estateDistrictHints: index?.uniqueHints,
+      ambiguousEstates: index?.ambiguousEstates,
+    });
+    if (!inferred.district) {
+      blank += 1;
+      continue;
+    }
+    const ok = inferred.district === row.district;
+    if (ok) correct += 1;
+    else {
+      wrong += 1;
+      if (samples.length < 15) {
+        samples.push({
+          expected: row.district,
+          inferred: inferred.district,
+          title: row.title,
+        });
+      }
+    }
+  }
+
+  const evaluated = correct + wrong + blank;
+  return {
+    evaluated,
+    correct,
+    blank,
+    wrong,
+    accuracy: correct + wrong > 0 ? correct / (correct + wrong) : 0,
+    samples,
+  };
+}

@@ -1,14 +1,19 @@
 import {
   H28_ALL_KNOWN_TAGS,
+  H28_CATEGORY_TAGS,
   H28_COOKING_TAGS,
+  H28_DECORATION_TAGS,
   H28_DEVELOPER_TAGS,
   H28_EXTRA_TAGS,
+  H28_FEATURE_TAGS,
   H28_FLOOR_TAGS,
   H28_KITCHEN_TAGS,
   H28_LISTING_TYPE_TAGS,
   H28_ORIENTATION_TAGS,
+  H28_PARKING_TAGS,
   H28_SCHOOL_NET_PATTERN,
   H28_UNIVERSITY_TAGS,
+  H28_VIEW_TAGS,
   type H28Region,
 } from "@/lib/h28-filter-vocabulary";
 import type { ListingMetadata } from "@/lib/listing-metadata";
@@ -67,32 +72,41 @@ function extractKitchenTags(text: string, metadata?: ListingMetadata): string[] 
 }
 
 function extractOrientationTag(
-  text: string,
+  _text: string,
   orientation?: string | null
 ): string[] {
-  if (orientation && H28_ORIENTATION_TAGS.includes(orientation as (typeof H28_ORIENTATION_TAGS)[number])) {
+  if (
+    orientation &&
+    H28_ORIENTATION_TAGS.includes(orientation as (typeof H28_ORIENTATION_TAGS)[number])
+  ) {
     return [orientation];
   }
-  return matchKnownTags(text, H28_ORIENTATION_TAGS);
+  return [];
 }
 
-function extractFloorTag(text: string, floorLevel?: string | null): string[] {
+function extractFloorTag(_text: string, floorLevel?: string | null): string[] {
   if (floorLevel) {
     const matched = H28_FLOOR_TAGS.find((f) => floorLevel.includes(f));
     if (matched) return [matched];
   }
-  return matchKnownTags(text, H28_FLOOR_TAGS);
+  return [];
 }
 
-function extractListingTypeTags(text: string): string[] {
-  return matchKnownTags(text, H28_LISTING_TYPE_TAGS);
+function extractListingTypeTags(_text: string): string[] {
+  return [];
 }
 
 function extractExtraTags(text: string): string[] {
-  const found = matchKnownTags(text, H28_EXTRA_TAGS);
-  if (text.includes("VR") && !found.includes("VR")) found.push("VR");
-  if ((text.includes("影片") || text.includes("video")) && !found.includes("有VR或影片")) {
+  const found: string[] = [];
+  if (
+    text.includes("有VR或影片") ||
+    /VR\s*樓盤|視頻樓盤|影片樓盤/i.test(text)
+  ) {
     found.push("有VR或影片");
+  }
+  for (const tag of H28_EXTRA_TAGS) {
+    if (tag === "VR" || tag === "有VR或影片") continue;
+    if (text.includes(tag)) found.push(tag);
   }
   return found;
 }
@@ -103,10 +117,6 @@ function extractCookingTags(text: string, metadata?: ListingMetadata): string[] 
     found.push(metadata.cookingMode);
   }
   return found;
-}
-
-function extractGenericKnownTags(text: string): string[] {
-  return H28_ALL_KNOWN_TAGS.filter((tag) => text.includes(tag));
 }
 
 export function parseRegionFromText(text: string): H28Region | undefined {
@@ -128,7 +138,6 @@ export function extractH28FilterTags(
   const combined = text.replace(/\s+/g, " ");
 
   const tags = new Set<string>([
-    ...extractGenericKnownTags(combined),
     ...extractSchoolNetTags(combined, metadata),
     ...extractUniversityTags(combined, metadata),
     ...extractDeveloperTags(combined, metadata),
@@ -138,6 +147,11 @@ export function extractH28FilterTags(
     ...extractFloorTag(combined, fields?.floorLevel),
     ...extractListingTypeTags(combined),
     ...extractExtraTags(combined),
+    ...matchKnownTags(combined, H28_VIEW_TAGS),
+    ...matchKnownTags(combined, H28_CATEGORY_TAGS.filter((t) => t !== "住宅")),
+    ...matchKnownTags(combined, H28_DECORATION_TAGS),
+    ...matchKnownTags(combined, H28_PARKING_TAGS),
+    ...matchKnownTags(combined, H28_FEATURE_TAGS),
   ]);
 
   // Ensure only known or school-net tags are kept

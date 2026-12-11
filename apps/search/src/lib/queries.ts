@@ -1,10 +1,15 @@
 import { prisma } from "@/lib/db";
 import { parseImageUrlLinks } from "@/lib/image-urls";
 import { getDistrictsForRegion } from "@/lib/hk-regions";
-import {
-  buildListingOrderBy,
-  buildListingWhere,
-} from "@/lib/listing-filter-query";
+import { buildListingOrderBy, buildListingWhere } from "@/lib/listing-filter-query";
+import { UNKNOWN_DISTRICT } from "@/lib/district-inference";
+import { getDuplicateGroupKey } from "@/lib/listing-duplicate-key";
+import type { ListingCollapseSlice } from "@/lib/listing-collapse";
+import { getCollapsedListingSlices } from "@/lib/listing-collapse-cache";
+import { listingFiltersUsePublicCollapseCache } from "@/lib/listing-filters-query";
+import { listingIdsForKeywordQuery } from "@/lib/keyword-search";
+import { publicListingScopeWhere } from "@/lib/listing-public-scope";
+import { refineListingTags } from "@/lib/listing-tag-refine";
 import type { ListingFilters } from "@/lib/listing-filters-shared";
 import { clampListingPage } from "@/lib/listings-pagination";
 import {
@@ -12,18 +17,66 @@ import {
   parseListingTags,
   type ListingMetadata,
 } from "@/lib/listing-metadata";
+import type { H28Sort } from "@/lib/h28-filter-vocabulary";
+import {
+  filterCollapsedSlicesForViewed,
+  type ViewedExclusionInput,
+} from "@/lib/listing-viewed-filter";
 
 export type { ListingFilters } from "@/lib/listing-filters-shared";
 
-function parseListingRecord<T extends { imageUrls: string; tags?: string; metadata?: string }>(
-  item: T
-) {
+function parseListingRecord<
+  T extends {
+    imageUrls: string;
+    tags?: string;
+    metadata?: string;
+    orientation?: string | null;
+    floorLevel?: string | null;
+    propertyRefNo?: string | null;
+  },
+>(item: T) {
+  const rawTags = parseListingTags(item.tags);
+  const metadata = parseListingMetadata(item.metadata) as ListingMetadata;
+  if (!metadata.propertyRefNo && item.propertyRefNo?.trim()) {
+    metadata.propertyRefNo = item.propertyRefNo.trim();
+  }
   return {
     ...item,
     imageUrls: parseImageUrlLinks(item.imageUrls),
-    tags: parseListingTags(item.tags),
-    metadata: parseListingMetadata(item.metadata) as ListingMetadata,
+    tags: refineListingTags({
+      tags: rawTags,
+      orientation: item.orientation ?? null,
+      floorLevel: item.floorLevel ?? null,
+    }),
+    metadata,
   };
+}
+
+function countsFromCollapsed(collapsed: ListingCollapseSlice[]) {
+  let sale = 0;
+  let rent = 0;
+  let h28 = 0;
+  let squarefoot = 0;
+  for (const row of collapsed) {
+    if (row.type === "sale") sale += 1;
+    if (row.type === "rent") rent += 1;
+    if (row.sourceId === "28hse") h28 += 1;
+    if (row.sourceId === "squarefoot") squarefoot += 1;
+  }
+  return { sale, rent, h28, squarefoot };
+}
+
+async function fetchFullListingsByIds(ids: string[]) {
+  if (ids.length === 0) return [];
+  const fullRows = await prisma.propertyListing.findMany({
+    where: { id: { in: ids } },
+    include: { source: true },
+  });
+  const byId = new Map(fullRows.map((r) => [r.id, r]));
+  return ids
+    .map((id) => byId.get(id))
+    .filter((r): r is NonNullable<typeof r> => r != null)
+    .map(parseListingRecord);
 }
 
 export async function getDistinctDistricts(region?: string) {
@@ -32,7 +85,13 @@ export async function getDistinctDistricts(region?: string) {
       ? {
           OR: [
             { metadata: { contains: `"region":"${region}"` } },
-            { district: { in: getDistrictsForRegion(region as "香港島" | "九龍" | "新界" | "離島") } },
+            {
+              district: {
+                in: getDistrictsForRegion(
+                  region as "香港島" | "九龍" | "新界" | "離島"
+                ),
+              },
+            },
           ],
         }
       : {};
@@ -44,57 +103,184 @@ export async function getDistinctDistricts(region?: string) {
     orderBy: { district: "asc" },
   });
 
-  return rows.map((r) => r.district).filter(Boolean);
+  return rows
+    .map((r) => r.district)
+    .filter((d) => d && d !== UNKNOWN_DISTRICT);
 }
 
-export async function getListings(filters: ListingFilters = {}) {
+export async function getHomePageListingData() {
+  const collapsed = await getCollapsedListingSlices(
+    publicListingScopeWhere(),
+    "latest",
+    { usePublicCache: true }
+  );
+  const counts = countsFromCollapsed(collapsed);
+  const pageSize = 6;
+  const pageIds = collapsed.slice(0, pageSize).map((r) => r.id);
+  const items = await attachDuplicateGroupCounts(
+    await fetchFullListingsByIds(pageIds)
+  );
+  return {
+    counts,
+    featured: {
+      items,
+      total: collapsed.length,
+      page: 1,
+      pageSize,
+      totalPages: Math.max(1, Math.ceil(collapsed.length / pageSize)),
+    },
+  };
+}
+
+export async function getListings(
+  filters: ListingFilters = {},
+  viewedExclusion?: ViewedExclusionInput
+) {
   const requestedPage = filters.page ?? 1;
   const pageSize = filters.pageSize ?? 12;
-  const where = buildListingWhere(filters);
-  const orderBy = buildListingOrderBy(filters.sort);
+  const sortKey = (filters.sort ?? "latest") as H28Sort;
+  const keywordIds = filters.q ? await listingIdsForKeywordQuery(filters.q) : null;
+  const where = buildListingWhere({ ...filters, q: undefined }, keywordIds);
+  const usePublicCache = listingFiltersUsePublicCollapseCache(filters, keywordIds);
 
-  const total = await prisma.propertyListing.count({ where });
+  let collapsed = await getCollapsedListingSlices(where, sortKey, {
+    usePublicCache,
+  });
+  let hideViewedHiddenCount: number | undefined;
+  let totalBeforeHideViewed: number | undefined;
+  if (filters.hideViewed && viewedExclusion) {
+    totalBeforeHideViewed = collapsed.length;
+    const { filtered, hiddenCount } = filterCollapsedSlicesForViewed(
+      collapsed,
+      viewedExclusion
+    );
+    collapsed = filtered;
+    hideViewedHiddenCount = hiddenCount;
+  }
+
+  const total = collapsed.length;
   const totalPages = Math.max(1, Math.ceil(total / pageSize));
   const page = clampListingPage(requestedPage, totalPages);
   const skip = (page - 1) * pageSize;
-
-  const items = await prisma.propertyListing.findMany({
-    where,
-    include: { source: true },
-    orderBy,
-    skip,
-    take: pageSize,
-  });
+  const pageIds = collapsed.slice(skip, skip + pageSize).map((r) => r.id);
+  const pageItems = await attachDuplicateGroupCounts(
+    await fetchFullListingsByIds(pageIds)
+  );
 
   return {
-    items: items.map(parseListingRecord),
+    items: pageItems,
     total,
     page,
     pageSize,
     totalPages,
+    hideViewedHiddenCount,
+    totalBeforeHideViewed,
   };
 }
 
+async function attachDuplicateGroupCounts<
+  T extends {
+    type: string;
+    estate: string;
+    saleableArea: number | null;
+    grossArea: number | null;
+    propertyRefNo?: string | null;
+    metadata: ListingMetadata;
+  },
+>(items: T[]): Promise<(T & { duplicateGroupSize: number })[]> {
+  const uniqueKeys = new Map<
+    string,
+    { type: string; estate: string; ref: string; area: number }
+  >();
+  for (const item of items) {
+    const key = getDuplicateGroupKey(item);
+    if (!key) continue;
+    const ref = (item.propertyRefNo ?? item.metadata?.propertyRefNo)?.trim();
+    const area = item.saleableArea ?? item.grossArea;
+    if (!ref || area == null) continue;
+    uniqueKeys.set(key, {
+      type: item.type,
+      estate: item.estate,
+      ref,
+      area,
+    });
+  }
+
+  const counts = new Map<string, number>();
+  await Promise.all(
+    [...uniqueKeys.entries()].map(async ([key, v]) => {
+      const c = await prisma.propertyListing.count({
+        where: {
+          AND: [
+            publicListingScopeWhere(),
+            { type: v.type, estate: v.estate },
+            {
+              OR: [{ saleableArea: v.area }, { grossArea: v.area }],
+            },
+            {
+              OR: [
+                { propertyRefNo: v.ref },
+                { metadata: { contains: `"propertyRefNo":"${v.ref}"` } },
+              ],
+            },
+          ],
+        },
+      });
+      counts.set(key, c);
+    })
+  );
+
+  return items.map((item) => {
+    const groupKey = getDuplicateGroupKey(item);
+    return {
+      ...item,
+      duplicateGroupSize: groupKey ? counts.get(groupKey) ?? 1 : 1,
+    };
+  });
+}
+
 export async function getListingById(id: string) {
-  const item = await prisma.propertyListing.findUnique({
-    where: { id },
+  const item = await prisma.propertyListing.findFirst({
+    where: {
+      AND: [publicListingScopeWhere(), { id }],
+    },
     include: { source: true },
   });
   if (!item) return null;
   return parseListingRecord(item);
 }
 
-export async function getRelatedListings(estate: string, excludeId: string, limit = 6) {
+export async function getRelatedListings(
+  estate: string,
+  excludeId: string,
+  limit = 6
+) {
   const items = await prisma.propertyListing.findMany({
     where: {
-      estate,
-      id: { not: excludeId },
+      AND: [
+        publicListingScopeWhere(),
+        { estate, id: { not: excludeId } },
+      ],
     },
-    orderBy: [{ postedAt: "desc" }, { sourceUpdatedAt: "desc" }, { fetchedAt: "desc" }],
+    orderBy: [
+      { postedAt: "desc" },
+      { sourceUpdatedAt: "desc" },
+      { fetchedAt: "desc" },
+    ],
     take: limit,
   });
 
   return items.map(parseListingRecord);
+}
+
+/** @deprecated Prefer getHomePageListingData for a single collapse pass. */
+export async function getListingCounts() {
+  const collapsed = await getCollapsedListingSlices(
+    publicListingScopeWhere(),
+    "latest",
+    { usePublicCache: true }
+  );
+  return countsFromCollapsed(collapsed);
 }
 
 export async function getEstateTransactions(estate: string, limit = 5) {
@@ -103,17 +289,6 @@ export async function getEstateTransactions(estate: string, limit = 5) {
     orderBy: { transactionDate: "desc" },
     take: limit,
   });
-}
-
-export async function getListingCounts() {
-  const [sale, rent, h28, squarefoot] = await Promise.all([
-    prisma.propertyListing.count({ where: { type: "sale" } }),
-    prisma.propertyListing.count({ where: { type: "rent" } }),
-    prisma.propertyListing.count({ where: { sourceId: "28hse" } }),
-    prisma.propertyListing.count({ where: { sourceId: "squarefoot" } }),
-  ]);
-
-  return { sale, rent, h28, squarefoot };
 }
 
 export async function getMarketStats() {

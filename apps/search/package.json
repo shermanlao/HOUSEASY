@@ -15,7 +15,9 @@
     "sync:h28": "tsx scripts/sync-h28.ts",
     "sync:squarefoot": "tsx scripts/sync-squarefoot.ts",
     "sync:centanet": "tsx scripts/sync-centanet-opendata.ts",
-    "sync:all": "tsx scripts/sync-all.ts"
+    "sync:all": "tsx scripts/sync-all.ts",
+    "backfill:listings": "tsx scripts/backfill-listing-fields.ts",
+    "test": "tsx --test src/lib/search-improvements.test.ts"
   },
   "dependencies": {
     "@prisma/client": "^6.9.0",

@@ -9,12 +9,16 @@
 | Prisma model | SQLite 表 | 內容 |
 |--------------|-----------|------|
 | `DataSource` | `data_sources` | 28Hse、Squarefoot、中原等來源與最後同步時間 |
-| `PropertyListing` | `property_listings` | 樓盤（售/租、價格、地區、標籤、相片 URL 等） |
+| `PropertyListing` | `property_listings` | 樓盤（售/租、價格、地區、標籤、相片 URL 等）；`property_ref_no` 為物業編號扁平欄（列表摺疊用，與 `metadata.propertyRefNo` 同步） |
 | `MarketTransaction` | `market_transactions` | 屋苑成交參考 |
 | `EstateStock` | `estate_stocks` | 屋苑庫存統計 |
 | `SyncLog` | `sync_logs` | 每次同步結果與筆數 |
 | `ListingPost` | `listing_posts` | 用戶免費放盤申請（審核前） |
 | `ListingReport` | `listing_reports` | 樓盤舉報 |
+
+## 部署順序（`property_ref_no`）
+
+列表摺疊查詢會讀取 `property_ref_no`。在 VPS 上請 **先** `npm run db:generate && npm run db:push`，**再**重啟 Next 進程；順序反轉會令首頁與搵樓列表 500。
 
 ## 常用指令
 

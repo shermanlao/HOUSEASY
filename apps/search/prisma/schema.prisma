@@ -49,6 +49,7 @@ model PropertyListing {
   viewCount            Int?      @map("view_count")
   tags                 String    @default("[]")
   metadata             String    @default("{}")
+  propertyRefNo        String?   @map("property_ref_no")
   imageUrls            String    @map("image_urls")
   detailUrl            String    @map("detail_url")
   description          String?

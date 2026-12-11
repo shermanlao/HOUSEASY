@@ -10,6 +10,10 @@
 | Squarefoot | 樓盤列表 | 資料來源：Squarefoot |
 | 中原地產 Open Data | 成交、庫存統計 | 資料來源：政府統計處及中原地圖 |
 
+## 生產部署（本 PR）
+
+**必須先**在已停機或舊版仍可用的窗口執行 `npm run db:push`（新增可為空的 `property_ref_no` 欄），**再**啟動包含本 PR 的 build。否則 `/`、`/listings` 及詳情頁會因 Prisma 查詢缺少欄位而 500。
+
 ## 快速開始
 
 ```bash

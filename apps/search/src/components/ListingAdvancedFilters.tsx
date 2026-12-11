@@ -27,6 +27,8 @@ const H28_AGE_PRESETS = [
 interface ListingAdvancedFiltersProps {
   filters: ListingFilters;
   districtOptions: string[];
+  hideRegionDistrict?: boolean;
+  showSourceOnMobile?: boolean;
   onToggleTag: (tag: string) => void;
   onUpdate: (patch: Partial<ListingFilters>) => void;
 }
@@ -34,6 +36,8 @@ interface ListingAdvancedFiltersProps {
 export function ListingAdvancedFilters({
   filters,
   districtOptions,
+  hideRegionDistrict = false,
+  showSourceOnMobile = false,
   onToggleTag,
   onUpdate,
 }: ListingAdvancedFiltersProps) {
@@ -47,52 +51,92 @@ export function ListingAdvancedFilters({
         點一下包含 · 再點排除 · 再點清除
       </p>
 
-      <CollapsibleSection title="區域" defaultOpen>
-        <div className="grid gap-4 sm:grid-cols-2">
-          <label className="flex flex-col gap-1 text-sm">
-            <span className="font-medium text-slate-700">大區</span>
+      {showSourceOnMobile && (
+        <CollapsibleSection title="資料來源" defaultOpen>
+          <label className="flex flex-col gap-1 text-sm sm:hidden">
+            <span className="font-medium text-slate-700">來源</span>
             <select
               className="rounded-lg border border-slate-300 px-3 py-2"
-              value={filters.region ?? ""}
-              onChange={(e) => {
-                const region = (e.target.value || undefined) as
-                  | H28Region
-                  | undefined;
-                const patch: Partial<ListingFilters> = { region };
-                if (
-                  region &&
-                  filters.district &&
-                  !isDistrictInRegion(filters.district, region)
-                ) {
-                  patch.district = undefined;
-                }
-                onUpdate(patch);
-              }}
+              value={filters.source ?? ""}
+              onChange={(e) =>
+                onUpdate({ source: e.target.value || undefined })
+              }
             >
-              <option value="">不限</option>
-              {H28_REGIONS.map((r) => (
-                <option key={r} value={r}>
-                  {r}
-                </option>
-              ))}
+              <option value="">全部</option>
+              <option value="28hse">28Hse</option>
+              <option value="squarefoot">Squarefoot</option>
+              <option value="houseasy_user">Houseasy 用戶刊登</option>
             </select>
           </label>
-          <label className="flex flex-col gap-1 text-sm">
-            <span className="font-medium text-slate-700">地區</span>
-            <select
-              className="rounded-lg border border-slate-300 px-3 py-2"
-              value={filters.district ?? ""}
-              onChange={(e) => onUpdate({ district: e.target.value || undefined })}
-            >
-              <option value="">不限</option>
-              {districtOptions.map((d) => (
-                <option key={d} value={d}>
-                  {d}
-                </option>
-              ))}
-            </select>
-          </label>
-        </div>
+        </CollapsibleSection>
+      )}
+
+      {!hideRegionDistrict && (
+        <CollapsibleSection title="區域" defaultOpen>
+          <div className="grid gap-4 sm:grid-cols-2">
+            <label className="flex flex-col gap-1 text-sm">
+              <span className="font-medium text-slate-700">大區</span>
+              <select
+                className="rounded-lg border border-slate-300 px-3 py-2"
+                value={filters.region ?? ""}
+                onChange={(e) => {
+                  const region = (e.target.value || undefined) as
+                    | H28Region
+                    | undefined;
+                  const patch: Partial<ListingFilters> = { region };
+                  if (
+                    region &&
+                    filters.district &&
+                    !isDistrictInRegion(filters.district, region)
+                  ) {
+                    patch.district = undefined;
+                  }
+                  onUpdate(patch);
+                }}
+              >
+                <option value="">不限</option>
+                {H28_REGIONS.map((r) => (
+                  <option key={r} value={r}>
+                    {r}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <label className="flex flex-col gap-1 text-sm">
+              <span className="font-medium text-slate-700">地區</span>
+              <select
+                className="rounded-lg border border-slate-300 px-3 py-2"
+                value={filters.district ?? ""}
+                onChange={(e) => onUpdate({ district: e.target.value || undefined })}
+              >
+                <option value="">不限</option>
+                {districtOptions.map((d) => (
+                  <option key={d} value={d}>
+                    {d}
+                  </option>
+                ))}
+              </select>
+            </label>
+          </div>
+        </CollapsibleSection>
+      )}
+
+      <CollapsibleSection title="校網">
+        <label className="flex flex-col gap-1 text-sm">
+          <span className="font-medium text-slate-700">校網標籤</span>
+          <input
+            type="text"
+            className="rounded-lg border border-slate-300 px-3 py-2"
+            placeholder="例如 74校網(元朗區)"
+            value={filters.schoolNet ?? ""}
+            onChange={(e) =>
+              onUpdate({ schoolNet: e.target.value.trim() || undefined })
+            }
+          />
+          <span className="text-xs text-slate-500">
+            可輸入完整校網標籤或部分編號，例如「74校網」
+          </span>
+        </label>
       </CollapsibleSection>
 
       <CollapsibleSection title="類別及標籤">
