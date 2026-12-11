@@ -33,6 +33,9 @@ export default function RootLayout({
                 <Link href="/market-data" className="hover:text-slate-900">
                   樓市統計
                 </Link>
+                <Link href="/post" className="font-semibold text-slate-900 hover:underline">
+                  免費放盤
+                </Link>
               </nav>
               <SiteAuthLink />
             </div>

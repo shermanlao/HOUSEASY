@@ -112,3 +112,61 @@ model SyncLog {
   @@index([sourceId])
   @@map("sync_logs")
 }
+
+/// 用戶免費放盤申請（審核通過後才會寫入 PropertyListing）
+model ListingPost {
+  id                 String    @id @default(cuid())
+  status             String    @default("pending")
+  type               String
+  title              String
+  price              Int?
+  priceDisplay       String    @map("price_display")
+  district           String
+  estate             String
+  saleableArea       Int?      @map("saleable_area")
+  grossArea          Int?      @map("gross_area")
+  rooms              Int?
+  bathrooms          Int?
+  description        String?
+  imageUrls          String    @default("[]") @map("image_urls")
+  contactName        String    @map("contact_name")
+  contactPhone       String    @map("contact_phone")
+  contactEmail       String?   @map("contact_email")
+  contactWhatsapp    String?   @map("contact_whatsapp")
+  agreeTermsAt       DateTime  @map("agree_terms_at")
+  termsVersion       String    @default("terms") @map("terms_version")
+  listingTier        String    @default("free") @map("listing_tier")
+  expiresAt          DateTime? @map("expires_at")
+  freeQuotaApplied   Boolean   @default(true) @map("free_quota_applied")
+  paymentStatus      String    @default("not_required") @map("payment_status")
+  duplicateHint      String?   @map("duplicate_hint")
+  publishedListingId String?   @unique @map("published_listing_id")
+  moderationNote     String?   @map("moderation_note")
+  reviewedAt         DateTime? @map("reviewed_at")
+  reviewedBy         String?   @map("reviewed_by")
+  createdAt          DateTime  @default(now()) @map("created_at")
+  updatedAt          DateTime  @updatedAt @map("updated_at")
+
+  reports ListingReport[]
+
+  @@index([status])
+  @@index([type])
+  @@index([contactPhone])
+  @@index([district, estate])
+  @@map("listing_posts")
+}
+
+model ListingReport {
+  id              String   @id @default(cuid())
+  listingPostId   String?  @map("listing_post_id")
+  propertyListingId String? @map("property_listing_id")
+  reason          String
+  reporterContact String?  @map("reporter_contact")
+  createdAt       DateTime @default(now()) @map("created_at")
+
+  post ListingPost? @relation(fields: [listingPostId], references: [id])
+
+  @@index([listingPostId])
+  @@index([propertyListingId])
+  @@map("listing_reports")
+}

@@ -8,6 +8,7 @@
 - [docs/listing-filters.md](./docs/listing-filters.md) — 28Hse 風格篩選與包含/排除
 - [docs/prisma-database.md](./docs/prisma-database.md) — Prisma / SQLite 資料表與 Studio
 - [docs/terms-page.md](./docs/terms-page.md) — 公開使用條款及免責聲明頁（`/terms`）
+- [docs/listing-posts.md](./docs/listing-posts.md) — 用戶免費放盤、審核與舉報（`/post`、`/admin/listing-posts`）
 - Monorepo 總覽：[../../README.md](../../README.md)
 - 生產部署：與 RentalEasy 共用 Hostinger VPS；本站為 `/`，租務為 `/rental`（見 [../../docs/DEPLOY-VPS-HOSTINGER.md](../../docs/DEPLOY-VPS-HOSTINGER.md)）
 - 管理員搜尋控制台在租務 `/rental/admin/search`（見 [../rental/docs/SEARCH-ADMIN.md](../rental/docs/SEARCH-ADMIN.md)）；同步 API 需 `SEARCH_ADMIN_TOKEN`
@@ -52,3 +53,10 @@
 | 市場參考 | `src/components/MarketContextPanel.tsx` | 屋苑資料、成交、同屋苑放盤 |
 | 詳情操作 | `src/components/ListingActions.tsx` | 收藏、分享、原站 |
 | 樓市統計 | `src/app/market-data/page.tsx` | 成交與庫存展示 |
+| 免費放盤表單 | `src/app/post/page.tsx`, `src/components/ListingPostForm.tsx` | 公開投稿；`POST /api/listing-posts` |
+| 放盤審核 | `src/app/admin/listing-posts/page.tsx`, `src/actions/listing-post-admin.ts` | 管理員通過／拒絕／下架 |
+| 刊登發佈 | `src/lib/listing-post-publish.ts` | 審核通過後寫入 `houseasy_user` 樓盤 |
+| 重複檢查 | `src/lib/listing-post-duplicate.ts` | 提交時提示可能重複 |
+| 舉報樓盤 | `src/components/ReportListingButton.tsx`, `POST /api/listing-reports` | 詳情頁舉報 |
+| 樓盤相片 | `src/components/ListingPhoto.tsx` | 用戶刊登用原生 img；同步來源用 next/image |
+| 放盤地區選項 | `src/lib/hk-regions.ts` `getPostingDistrictOptions` | 與篩選地區一致 |

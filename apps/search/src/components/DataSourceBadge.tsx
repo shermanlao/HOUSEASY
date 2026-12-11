@@ -18,9 +18,12 @@ export function DataSourceBadge({
       url: "#",
     };
 
+  const isExternalDetail =
+    detailUrl && /^https?:\/\//i.test(detailUrl);
+
   return (
     <div className="flex flex-wrap items-center gap-2 text-xs text-slate-500">
-      {detailUrl ? (
+      {isExternalDetail ? (
         <a
           href={detailUrl}
           target="_blank"

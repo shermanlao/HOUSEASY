@@ -6,13 +6,17 @@ interface ListingActionsProps {
   listingId: string;
   detailUrl: string;
   shareTitle: string;
+  sourceId?: string;
 }
 
 export function ListingActions({
   listingId,
   detailUrl,
   shareTitle,
+  sourceId,
 }: ListingActionsProps) {
+  const showOriginalSite =
+    sourceId !== "houseasy_user" && /^https?:\/\//i.test(detailUrl);
   const [favorite, setFavorite] = useState(false);
   const [showShare, setShowShare] = useState(false);
   const [copied, setCopied] = useState(false);
@@ -69,14 +73,16 @@ export function ListingActions({
       >
         分享
       </button>
-      <a
-        href={detailUrl}
-        target="_blank"
-        rel="noopener noreferrer"
-        className="btn-primary px-4 py-2"
-      >
-        原站 ↗
-      </a>
+      {showOriginalSite && (
+        <a
+          href={detailUrl}
+          target="_blank"
+          rel="noopener noreferrer"
+          className="btn-primary px-4 py-2"
+        >
+          原站 ↗
+        </a>
+      )}
 
       {showShare && (
         <div className="absolute right-0 top-12 z-10 min-w-40 rounded-xl border border-slate-200 bg-white p-2 shadow-lg">

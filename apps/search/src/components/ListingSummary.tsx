@@ -21,6 +21,7 @@ interface ListingSummaryProps {
     description?: string | null;
     imageUrls: string[];
     tags: string[];
+    sourceId?: string;
   };
 }
 
@@ -48,7 +49,11 @@ export function ListingSummary({ listing }: ListingSummaryProps) {
         }
       >
         {listing.imageUrls.length > 0 && (
-          <ListingImageGallery images={listing.imageUrls} alt={headline} />
+          <ListingImageGallery
+            images={listing.imageUrls}
+            alt={headline}
+            sourceId={listing.sourceId}
+          />
         )}
 
         <div className="space-y-4">

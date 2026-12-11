@@ -3,8 +3,17 @@
 import { useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { withBasePath } from '@/lib/base-path';
+import {
+  isRentalAppPath,
+  parseSafeNextPath,
+  rentalRouterPath,
+} from '@/lib/safe-next';
 
-export function LoginForm() {
+interface LoginFormProps {
+  next?: string | null;
+}
+
+export function LoginForm({ next }: LoginFormProps) {
   const router = useRouter();
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
@@ -23,7 +32,12 @@ export function LoginForm() {
       setError(data.error || '登入失敗');
       return;
     }
-    router.push('/properties');
+    const safeNext = parseSafeNextPath(next);
+    if (safeNext && !isRentalAppPath(safeNext)) {
+      window.location.assign(safeNext);
+      return;
+    }
+    router.push(rentalRouterPath(safeNext ?? '/properties'));
     router.refresh();
   }
 
