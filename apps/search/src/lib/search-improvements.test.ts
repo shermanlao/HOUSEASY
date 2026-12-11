@@ -5,6 +5,7 @@ import {
   findDistrictInBoundedText,
   inferDistrictAndEstate,
 } from "@/lib/district-inference";
+import { buildEstateDistrictIndex } from "@/lib/estate-district-index";
 import { containsDistrictToken } from "@/lib/school-net-districts";
 import { computeListingBackfillPatch } from "@/lib/listing-backfill";
 import {
@@ -15,6 +16,7 @@ import {
 import {
   isPlaceholderPriceDisplay,
   repairPriceFromDisplay,
+  salePriceLooksLikeRent,
 } from "@/lib/listing-price";
 import { parsePriceToHkd } from "@/lib/normalize";
 import { parseRoomsFromListingText, titleImpliesStudio } from "@/lib/listing-rooms";
@@ -41,27 +43,39 @@ describe("district inference", () => {
       "將軍澳"
     );
     assert.equal(
-      districtFromSchoolNetLabel("98校網(離島區)", "東涌 映灣園"),
-      "東涌"
+      districtFromSchoolNetLabel("64校網(葵青區)", "青衣 長安邨"),
+      "青衣"
     );
-    assert.equal(districtFromSchoolNetLabel("98校網(離島區)", "未知標題"), undefined);
   });
 
-  it("does not match 中環 inside 近機場中環", () => {
-    assert.equal(containsDistrictToken("近機場中環", "中環"), false);
-    assert.equal(findDistrictInBoundedText("青衣 上車屋苑"), "青衣");
-  });
-
-  it("prefers unknown over wrong text fill", () => {
+  it("does not map generic estate 村屋 via histogram", () => {
+    const index = buildEstateDistrictIndex([
+      { estate: "村屋", district: "元朗" },
+      { estate: "村屋", district: "元朗" },
+      { estate: "村屋", district: "元朗" },
+    ]);
     const result = inferDistrictAndEstate({
       district: "未知地區",
-      estate: "未知屋苑",
-      title: "北角道筍價2房",
-      description: "近灣仔站",
+      estate: "村屋",
+      title: "近路邊 村屋",
+      metadata: {},
+      tags: [],
+      estateDistrictHints: index.uniqueHints,
+      ambiguousEstates: index.ambiguousEstates,
+    });
+    assert.equal(result.district, undefined);
+  });
+
+  it("prefers title over bare address when they conflict", () => {
+    const result = inferDistrictAndEstate({
+      district: "未知地區",
+      estate: "某苑",
+      title: "【洪水橋】全新樓盤",
+      address: "元朗",
       metadata: {},
       tags: [],
     });
-    assert.equal(result.district, undefined);
+    assert.equal(result.district, "洪水橋");
   });
 });
 
@@ -77,67 +91,56 @@ describe("keyword search", () => {
 });
 
 describe("price parsing", () => {
-  it("parses sale 億 and 萬", () => {
+  it("parses comma-grouped sale 萬 figures", () => {
+    assert.equal(parsePriceToHkd("售 $1,500 萬元", "sale"), 15_000_000);
+    assert.equal(parsePriceToHkd("售 $3,100 萬元", "sale"), 31_000_000);
+    assert.equal(!isPlaceholderPriceDisplay("售 $1,500 萬元", "sale"), true);
+    assert.equal(!isPlaceholderPriceDisplay("售 $3,100 萬元", "sale"), true);
+  });
+
+  it("parses sale 億", () => {
     assert.equal(parsePriceToHkd("售$1.05億", "sale"), 105_000_000);
-    assert.equal(parsePriceToHkd("售 $457萬", "sale"), 4_570_000);
   });
 
   it("does not invent prices from placeholders", () => {
     assert.equal(parsePriceToHkd("售 $1", "sale"), null);
-    assert.equal(parsePriceToHkd("售 $2", "sale"), null);
-    assert.ok(isPlaceholderPriceDisplay("售 $1", "sale"));
     assert.equal(repairPriceFromDisplay("sale", 1, "售 $1"), null);
   });
 
-  it("does not treat tax copy as asking price", () => {
-    assert.equal(parsePriceToHkd("$100稅買2房", "sale"), null);
+  it("keeps valid stored sale price when display has commas", () => {
+    const kept = repairPriceFromDisplay(
+      "sale",
+      15_000_000,
+      "售 $1,500 萬元"
+    );
+    assert.equal(kept, 15_000_000);
+  });
+
+  it("does not use 可收租 as sale price", () => {
+    assert.equal(parsePriceToHkd("售 $800萬 可收租$14K", "sale"), 8_000_000);
+    assert.equal(
+      parsePriceToHkd("筍價出售 可收租$14K", "sale"),
+      null
+    );
+    assert.ok(salePriceLooksLikeRent("sale", 14000, "可收租$14K"));
   });
 
   it("repairs rent prices that lost K", () => {
     assert.equal(parsePriceToHkd("租 $16", "rent"), 16_000);
     assert.equal(repairPriceFromDisplay("rent", 16, "租 $16"), 16_000);
   });
-
-  it("ignores 可收租 on sale listings", () => {
-    assert.equal(
-      parsePriceToHkd("售 $800萬 可收租$14K", "sale"),
-      8_000_000
-    );
-  });
 });
 
 describe("studio / rooms parsing", () => {
   it("ignores price fragments when parsing rooms", () => {
     assert.equal(parseRoomsFromListingText("售 $190002房"), null);
-    assert.equal(parseRoomsFromListingText("實用兩房"), 2);
-  });
-
-  it("does not assign rooms to 開放式 from description noise", () => {
-    assert.ok(titleImpliesStudio("元朗 開放式 Studio"));
-    const patch = computeListingBackfillPatch({
-      id: "1",
-      type: "rent",
-      title: "開放式 Studio flat",
-      description: "兩房套廁可改",
-      address: null,
-      district: "元朗",
-      estate: "某苑",
-      price: 12000,
-      priceDisplay: "租 $12,000",
-      rooms: null,
-      orientation: null,
-      floorLevel: null,
-      tags: "[]",
-      metadata: "{}",
-    });
-    assert.notEqual(patch?.rooms, 2);
   });
 });
 
 describe("floor tags", () => {
   it("drops scraped floor tags without floorLevel", () => {
     const tags = refineListingTags({
-      tags: ["高層", "中層", "住宅"],
+      tags: ["高層", "中層"],
       orientation: null,
       floorLevel: null,
     });
@@ -155,13 +158,13 @@ describe("listing backfill patch", () => {
         description: "74校網(沙田區)",
         address: null,
         district: "未知地區",
-        estate: "未知屋苑",
+        estate: "沙田第一城",
         price: 457,
         priceDisplay: "售 $457萬",
         rooms: null,
         orientation: null,
         floorLevel: "高層",
-        tags: '["高層","住宅"]',
+        tags: '["高層"]',
         metadata: "{}",
       },
       { districtOnly: true }

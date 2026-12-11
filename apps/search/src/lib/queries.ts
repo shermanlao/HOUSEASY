@@ -112,63 +112,28 @@ export async function getListings(filters: ListingFilters = {}) {
   const keywordIds = filters.q ? await listingIdsForKeywordQuery(filters.q) : null;
   const where = buildListingWhere({ ...filters, q: undefined }, keywordIds);
 
-  const total = await prisma.propertyListing.count({ where });
-  const totalPages = Math.max(1, Math.ceil(total / pageSize));
-  const page = clampListingPage(requestedPage, totalPages);
+  const allRows = await prisma.propertyListing.findMany({
+    where,
+    include: { source: true },
+    orderBy:
+      sortKey === "price_asc" || sortKey === "price_desc"
+        ? undefined
+        : buildListingOrderBy(sortKey),
+  });
 
-  let items;
+  let parsed = allRows.map(parseListingRecord);
+
   if (sortKey === "price_asc" || sortKey === "price_desc") {
-    const candidates = await prisma.propertyListing.findMany({
-      where,
-      select: {
-        id: true,
-        price: true,
-        priceDisplay: true,
-        type: true,
-        postedAt: true,
-      },
-    });
-    candidates.sort((a, b) =>
-      compareListingsForSort(
-        {
-          price: a.price,
-          priceDisplay: a.priceDisplay,
-          type: a.type,
-          postedAt: a.postedAt,
-          id: a.id,
-        },
-        {
-          price: b.price,
-          priceDisplay: b.priceDisplay,
-          type: b.type,
-          postedAt: b.postedAt,
-          id: b.id,
-        },
-        sortKey
-      )
-    );
-    const skip = (page - 1) * pageSize;
-    const pageIds = candidates.slice(skip, skip + pageSize).map((c) => c.id);
-    const fetched = await prisma.propertyListing.findMany({
-      where: { id: { in: pageIds } },
-      include: { source: true },
-    });
-    const byId = new Map(fetched.map((row) => [row.id, row]));
-    items = pageIds.map((id) => byId.get(id)).filter(Boolean) as typeof fetched;
-  } else {
-    const skip = (page - 1) * pageSize;
-    items = await prisma.propertyListing.findMany({
-      where,
-      include: { source: true },
-      orderBy: buildListingOrderBy(sortKey),
-      skip,
-      take: pageSize,
-    });
+    parsed = [...parsed].sort((a, b) => compareListingsForSort(a, b, sortKey));
   }
 
-  const parsed = items.map(parseListingRecord);
   const collapsed = collapseDuplicateListings(parsed);
-  const withDupes = await attachDuplicateGroupCounts(collapsed);
+  const total = collapsed.length;
+  const totalPages = Math.max(1, Math.ceil(total / pageSize));
+  const page = clampListingPage(requestedPage, totalPages);
+  const skip = (page - 1) * pageSize;
+  const pageItems = collapsed.slice(skip, skip + pageSize);
+  const withDupes = await attachDuplicateGroupCounts(pageItems);
 
   return {
     items: withDupes,
@@ -215,10 +180,7 @@ async function attachDuplicateGroupCounts<
             publicListingScopeWhere(),
             { type: v.type, estate: v.estate },
             {
-              OR: [
-                { saleableArea: v.area },
-                { grossArea: v.area },
-              ],
+              OR: [{ saleableArea: v.area }, { grossArea: v.area }],
             },
             { metadata: { contains: `"propertyRefNo":"${v.ref}"` } },
           ],
@@ -280,18 +242,19 @@ export async function getEstateTransactions(estate: string, limit = 5) {
 }
 
 export async function getListingCounts() {
+  const scope = publicListingScopeWhere();
   const [sale, rent, h28, squarefoot] = await Promise.all([
     prisma.propertyListing.count({
-      where: { AND: [publicListingScopeWhere(), { type: "sale" }] },
+      where: { AND: [scope, { type: "sale" }] },
     }),
     prisma.propertyListing.count({
-      where: { AND: [publicListingScopeWhere(), { type: "rent" }] },
+      where: { AND: [scope, { type: "rent" }] },
     }),
     prisma.propertyListing.count({
-      where: { AND: [publicListingScopeWhere(), { sourceId: "28hse" }] },
+      where: { AND: [scope, { sourceId: "28hse" }] },
     }),
     prisma.propertyListing.count({
-      where: { AND: [publicListingScopeWhere(), { sourceId: "squarefoot" }] },
+      where: { AND: [scope, { sourceId: "squarefoot" }] },
     }),
   ]);
 

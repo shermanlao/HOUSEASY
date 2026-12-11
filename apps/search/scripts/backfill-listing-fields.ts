@@ -1,6 +1,6 @@
 import { prisma } from "../src/lib/db";
 import {
-  buildEstateDistrictHints,
+  buildEstateDistrictIndex,
   evaluateDistrictInferenceAccuracy,
   inferDistrictAndEstate,
   isUnknownDistrict,
@@ -9,6 +9,7 @@ import {
   computeListingBackfillPatch,
   type ListingBackfillRow,
 } from "../src/lib/listing-backfill";
+import { listingTypeFromDetailUrl } from "../src/lib/listing-type";
 
 const SAMPLE_SIZE = 12;
 
@@ -28,7 +29,7 @@ async function main() {
     where: { district: { not: "未知地區" } },
     select: { estate: true, district: true },
   });
-  const estateDistrictHints = buildEstateDistrictHints(knownRows);
+  const estateDistrictIndex = buildEstateDistrictIndex(knownRows);
 
   const accuracyRows = await prisma.propertyListing.findMany({
     where: { district: { not: "未知地區" } },
@@ -50,7 +51,7 @@ async function main() {
       tags: JSON.parse(row.tags || "[]") as string[],
       metadata: JSON.parse(row.metadata || "{}"),
     })),
-    estateDistrictHints
+    estateDistrictIndex
   );
 
   const rows = await prisma.propertyListing.findMany({
@@ -60,7 +61,8 @@ async function main() {
 
   let scanned = 0;
   let wouldUpdate = 0;
-  let districtFilled = 0;
+  let subDistrictFills = 0;
+  let regionOnlyFills = 0;
   let districtStillUnknown = 0;
   let typeChanges = 0;
   let priceChanges = 0;
@@ -73,9 +75,12 @@ async function main() {
     if (onlyUnknownDistrict && !isUnknownDistrict(row.district)) continue;
     scanned += 1;
 
+    const urlType = row.detailUrl ? listingTypeFromDetailUrl(row.detailUrl) : undefined;
+    if (urlType && urlType !== row.type) typeChanges += 1;
+
     const patch = computeListingBackfillPatch(row as ListingBackfillRow, {
       districtOnly: onlyUnknownDistrict,
-      estateDistrictHints,
+      estateDistrictIndex,
     });
 
     if (isUnknownDistrict(row.district)) {
@@ -87,10 +92,16 @@ async function main() {
         address: row.address,
         metadata: JSON.parse(row.metadata || "{}"),
         tags: JSON.parse(row.tags || "[]") as string[],
-        estateDistrictHints,
+        estateDistrictHints: estateDistrictIndex.uniqueHints,
+        ambiguousEstates: estateDistrictIndex.ambiguousEstates,
       });
-      if (inferred.district) districtFilled += 1;
-      else districtStillUnknown += 1;
+      if (inferred.district && !inferred.regionOnly) {
+        subDistrictFills += 1;
+      } else if (inferred.regionOnly && inferred.region) {
+        regionOnlyFills += 1;
+      } else {
+        districtStillUnknown += 1;
+      }
     }
 
     if (!patch) continue;
@@ -117,17 +128,23 @@ async function main() {
         onlyUnknownDistrict,
         scanned,
         wouldUpdate,
-        districtFilledAmongUnknown: districtFilled,
+        subDistrictFillsAmongUnknown: subDistrictFills,
+        regionOnlyFillsAmongUnknown: regionOnlyFills,
         districtStillUnknownAmongUnknown: districtStillUnknown,
-        typeChanges,
+        typeUrlMismatches: typeChanges,
         priceChanges,
         districtInferenceAccuracy: {
           evaluated: accuracy.evaluated,
           correct: accuracy.correct,
-          accuracy: Number(accuracy.accuracy.toFixed(4)),
+          wrong: accuracy.wrong,
+          blank: accuracy.blank,
+          accuracyAmongGuessed: Number(accuracy.accuracy.toFixed(4)),
           mismatchSamples: accuracy.samples,
         },
         sample: samples,
+        note: typeChanges
+          ? "typeUrlMismatches counts rows where detail URL buy/rent disagrees with DB type (never auto-patched)"
+          : undefined,
       },
       null,
       2

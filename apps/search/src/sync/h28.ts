@@ -12,6 +12,10 @@ import {
   isUnknownDistrict,
   UNKNOWN_DISTRICT,
 } from "@/lib/district-inference";
+import {
+  buildEstateDistrictIndex,
+  type EstateDistrictIndex,
+} from "@/lib/estate-district-index";
 import { repairPriceFromDisplay } from "@/lib/listing-price";
 import { refineListingTags } from "@/lib/listing-tag-refine";
 import { parseRoomsFromListingText } from "@/lib/listing-rooms";
@@ -82,6 +86,8 @@ const H28_LIST_SOURCES = [
 
 const DEFAULT_MAX_LIST_PAGES = 100;
 const DEFAULT_DETAIL_REFRESH_HOURS = 168; // 7 days
+
+let syncEstateDistrictIndex: EstateDistrictIndex | undefined;
 
 function getH28MaxListPages(): number {
   const raw = process.env.H28_MAX_LIST_PAGES;
@@ -429,7 +435,13 @@ function preferKnownDistrict(
 }
 
 function finalizeScrapedListing(listing: ScrapedListing): ScrapedListing {
-  const enriched = applyDistrictInference(listing);
+  const enriched = applyDistrictInference({
+    ...listing,
+    metadata: listing.metadata,
+    tags: listing.tags,
+    estateDistrictHints: syncEstateDistrictIndex?.uniqueHints,
+    ambiguousEstates: syncEstateDistrictIndex?.ambiguousEstates,
+  });
   const type = listing.type;
   const price = repairPriceFromDisplay(
     type,
@@ -901,6 +913,13 @@ export async function syncH28Listings(
   let detailSkipped = 0;
 
   try {
+    syncEstateDistrictIndex = buildEstateDistrictIndex(
+      await prisma.propertyListing.findMany({
+        where: { district: { not: UNKNOWN_DISTRICT } },
+        select: { estate: true, district: true },
+      })
+    );
+
     const allListings: ScrapedListing[] = [];
     const knownExternalIds = isIncrementalSyncMode(mode)
       ? await loadKnownExternalIds(sourceId)

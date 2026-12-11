@@ -2,8 +2,8 @@ import {
   inferDistrictAndEstate,
   isUnknownDistrict,
   isUnknownEstate,
-  type EstateDistrictHints,
 } from "@/lib/district-inference";
+import type { EstateDistrictIndex } from "@/lib/estate-district-index";
 import { getRegionForDistrict } from "@/lib/hk-regions";
 import type { ListingMetadata } from "@/lib/listing-metadata";
 import { repairPriceFromDisplay } from "@/lib/listing-price";
@@ -43,7 +43,7 @@ export interface ListingBackfillPatch {
 
 export interface ListingBackfillOptions {
   districtOnly?: boolean;
-  estateDistrictHints?: EstateDistrictHints;
+  estateDistrictIndex?: EstateDistrictIndex;
 }
 
 function parseJsonArray(raw: string): string[] {
@@ -62,11 +62,6 @@ function parseJsonMeta(raw: string): ListingMetadata {
   }
 }
 
-function regionForDistrictPatch(district: string): string | undefined {
-  const region = getRegionForDistrict(district);
-  return region;
-}
-
 export function computeListingBackfillPatch(
   row: ListingBackfillRow,
   options: ListingBackfillOptions = {}
@@ -76,6 +71,8 @@ export function computeListingBackfillPatch(
   const patch: ListingBackfillPatch = {};
   let changed = false;
 
+  const index = options.estateDistrictIndex;
+
   const inferred = inferDistrictAndEstate({
     district: row.district,
     estate: row.estate,
@@ -84,10 +81,13 @@ export function computeListingBackfillPatch(
     address: row.address,
     metadata,
     tags,
-    estateDistrictHints: options.estateDistrictHints,
+    estateDistrictHints: index?.uniqueHints,
+    ambiguousEstates: index?.ambiguousEstates,
   });
 
-  if (isUnknownDistrict(row.district) && inferred.district) {
+  const enrichedMeta = { ...metadata };
+
+  if (isUnknownDistrict(row.district) && inferred.district && !inferred.regionOnly) {
     patch.district = inferred.district;
     changed = true;
   }
@@ -99,18 +99,17 @@ export function computeListingBackfillPatch(
     }
   }
 
-  const enrichedMeta = { ...metadata };
   const districtForRegion =
     patch.district ??
     (!isUnknownDistrict(row.district) ? row.district : undefined);
   if (districtForRegion) {
-    const region = regionForDistrictPatch(districtForRegion);
+    const region = getRegionForDistrict(districtForRegion);
     if (region && enrichedMeta.region !== region) {
       enrichedMeta.region = region;
       patch.metadata = JSON.stringify(enrichedMeta);
       changed = true;
     }
-  } else if (inferred.region && !enrichedMeta.region) {
+  } else if (inferred.region && (!enrichedMeta.region || enrichedMeta.region !== inferred.region)) {
     enrichedMeta.region = inferred.region;
     patch.metadata = JSON.stringify(enrichedMeta);
     changed = true;
