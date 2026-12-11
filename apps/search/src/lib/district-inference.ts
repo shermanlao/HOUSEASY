@@ -288,10 +288,7 @@ export function inferDistrictAndEstate(
     titleHead && !isAgentMarketingTitle(title)
       ? collectTrustedDistrictMentions(titleHead)
       : [];
-  const description = input.description?.trim() ?? "";
-  const contextForNet = [titleHead, estateRaw, address, description.slice(0, 200)]
-    .filter(Boolean)
-    .join(" ");
+  const contextForNet = [titleHead, estateRaw, address].filter(Boolean).join(" ");
 
   if (isUnknownDistrict(input.district)) {
     if (
@@ -303,13 +300,8 @@ export function inferDistrictAndEstate(
       result.source = "estateHistogram";
     }
 
-    if (!result.district) {
-      const locationText = [address, estateRaw].filter(Boolean).join(" ");
-      const detailText = description.slice(0, 400);
-      const fromAddr =
-        findDistrictInBoundedText(address) ??
-        findDistrictInBoundedText(locationText) ??
-        findDistrictInBoundedText(detailText);
+    if (!result.district && address) {
+      const fromAddr = findDistrictInBoundedText(address);
 
       if (fromAddr && MACRO_DISTRICT_LABELS.has(fromAddr)) {
         const region = macroLabelToRegion(fromAddr);

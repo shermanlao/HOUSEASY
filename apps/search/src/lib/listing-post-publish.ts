@@ -3,6 +3,7 @@ import { prisma } from "@/lib/db";
 import { USER_LISTING_SOURCE_ID } from "@/lib/constants";
 import type { ListingMetadata } from "@/lib/listing-metadata";
 import { getRegionForDistrict } from "@/lib/hk-regions";
+import { invalidatePublicListingCollapseCache } from "@/lib/listing-collapse-cache";
 
 function listingDetailPath(listingId: string): string {
   return `/listings/${listingId}`;
@@ -99,6 +100,7 @@ export async function publishListingPost(
     },
   });
 
+  invalidatePublicListingCollapseCache();
   return publishedId;
 }
 
@@ -110,4 +112,5 @@ export async function unpublishListingPost(postId: string): Promise<void> {
     where: { id: postId },
     data: { publishedListingId: null, status: "rejected" },
   });
+  invalidatePublicListingCollapseCache();
 }

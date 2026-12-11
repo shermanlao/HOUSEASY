@@ -204,6 +204,20 @@ describe("price parsing", () => {
 });
 
 describe("agent marketing titles", () => {
+  it("does not infer district from agent service-area description", () => {
+    const r = inferDistrictAndEstate({
+      district: "未知地區",
+      estate: "某園",
+      title: "白石角三房",
+      address: "科進路12號",
+      description:
+        "新界東豪宅大量買賣，租盤 （沙田，大圍，馬鞍山，大埔）",
+      metadata: { schoolNets: [{ label: "89校網(沙田區)" }] },
+      tags: [],
+    });
+    assert.notEqual(r.district, "馬鞍山");
+  });
+
   it("skips district from 租盤專家 slogans", () => {
     assert.ok(isAgentMarketingTitle("大圍 租盤專家"));
     const r = inferDistrictAndEstate({

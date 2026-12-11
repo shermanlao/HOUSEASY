@@ -51,7 +51,7 @@ async function main() {
     getCollapsedListingSlices(where, "latest")
   );
 
-  await timeMs("full collapse pipeline cached (2nd call)", () =>
+  await timeMs("full collapse pipeline memory-cached (2nd call)", () =>
     getCollapsedListingSlices(where, "latest", { usePublicCache: true })
   );
 
