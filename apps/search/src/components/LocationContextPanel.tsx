@@ -1,5 +1,5 @@
 import type { ListingMetadata } from "@/lib/listing-metadata";
-import { nearbyPoisForDisplay } from "@/lib/nearby-poi";
+import { nearbyPoisForDisplay, sortPoiCategories } from "@/lib/nearby-poi";
 import {
   getGoogleMapsEmbedUrl,
   getGoogleMapsLinkUrl,
@@ -71,7 +71,9 @@ export function LocationContextPanel({
 
         {Object.keys(grouped).length > 0 && (
           <div className="grid gap-4 sm:grid-cols-2">
-            {Object.entries(grouped).map(([category, items]) => (
+            {sortPoiCategories(Object.keys(grouped)).map((category) => {
+              const items = grouped[category]!;
+              return (
               <div key={category}>
                 <p className="text-sm font-medium text-slate-700">{category}</p>
                 <ul className="mt-2 space-y-1 text-sm text-slate-600">
@@ -83,7 +85,8 @@ export function LocationContextPanel({
                   ))}
                 </ul>
               </div>
-            ))}
+              );
+            })}
           </div>
         )}
       </div>

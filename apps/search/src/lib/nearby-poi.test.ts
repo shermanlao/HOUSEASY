@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import {
+  OTHER_POI_CATEGORY,
   classifyNearbyPoiByName,
   extractNearbyPoiSection,
   nearbyPoisForDisplay,
@@ -8,6 +9,10 @@ import {
   parseNearbyPoisFromText,
 } from "@/lib/nearby-poi";
 import type { NearbyPoi } from "@/lib/listing-metadata";
+
+function mislabeled(names: string[]): NearbyPoi[] {
+  return names.map((name) => ({ category: "醫療", name, walkTime: "3 分鐘" }));
+}
 
 describe("nearby POI categorization", () => {
   it("ignores stray 醫療 copy before the 配套 block", () => {
@@ -35,27 +40,57 @@ describe("nearby POI categorization", () => {
   it("reclassifies production mall names stored under 醫療", () => {
     assert.equal(classifyNearbyPoiByName("港灣豪庭廣場"), "商場");
     assert.equal(classifyNearbyPoiByName("黃埔天地"), "商場");
-    const mislabeled: NearbyPoi[] = [
-      { category: "醫療", name: "港灣豪庭廣場", walkTime: "3 分鐘" },
-      { category: "醫療", name: "黃埔天地", walkTime: "5 分鐘" },
-      { category: "醫療", name: "油麻地診所", walkTime: "8 分鐘" },
-    ];
-    const shown = nearbyPoisForDisplay(mislabeled);
+    assert.equal(classifyNearbyPoiByName("新港中心"), "商場");
+    assert.equal(classifyNearbyPoiByName("麗城薈三期"), "商場");
+    const shown = nearbyPoisForDisplay(
+      mislabeled(["港灣豪庭廣場", "黃埔天地", "油麻地診所"]),
+    );
     assert.deepEqual(
       shown.map((p) => `${p.category}:${p.name}`),
       ["商場:港灣豪庭廣場", "商場:黃埔天地", "醫療:油麻地診所"],
     );
   });
 
-  it("reclassifies schools, banks, and restaurants mislabeled as 醫療", () => {
-    assert.equal(normalizeNearbyPoiCategory("聖公會基恩小學", "醫療"), "學校");
-    assert.equal(normalizeNearbyPoiCategory("恒生銀行", "醫療"), "銀行");
-    assert.equal(normalizeNearbyPoiCategory("金飯館", "醫療"), "餐飲");
+  it("reclassifies production restaurant and mall names from regression report", () => {
+    const names = [
+      "Italian Tomato",
+      "譚仔雲南米線",
+      "鳴虎拉麵",
+      "必勝客",
+      "Chotto Maki",
+      "牛品台式火鍋",
+      "Chicken Factory",
+      "新天鵝堡",
+      "海逸坊",
+      "圍方",
+      "Airside",
+      "King Square",
+      "大埔超級城",
+      "Apm",
+      "圓方",
+      "七海商業中心",
+      "太古城中心",
+    ];
+    const shown = nearbyPoisForDisplay(mislabeled(names));
+    assert.equal(shown.length, names.length);
+    assert.ok(!shown.some((p) => p.category === "醫療"));
+    assert.equal(shown.find((p) => p.name === "必勝客")?.category, "餐飲");
+    assert.equal(shown.find((p) => p.name === "圍方")?.category, "商場");
+    assert.equal(shown.find((p) => p.name === "Italian Tomato")?.category, "餐飲");
   });
 
-  it("drops 醫療 rows that are not medical and cannot be classified", () => {
+  it("keeps unclassified mislabeled 醫療 POIs under 其他配套 instead of hiding them", () => {
     const pois: NearbyPoi[] = [{ category: "醫療", name: "某某苑會所", walkTime: "2 分鐘" }];
-    assert.equal(nearbyPoisForDisplay(pois).length, 0);
+    const shown = nearbyPoisForDisplay(pois);
+    assert.equal(shown.length, 1);
+    assert.equal(shown[0]?.category, OTHER_POI_CATEGORY);
+  });
+
+  it("keeps genuine clinics under 醫療 when mislabeled bucket was 醫療", () => {
+    const shown = nearbyPoisForDisplay(
+      mislabeled(["明愛診所", "瑪嘉烈醫院", "仁安醫院"]),
+    );
+    assert.ok(shown.every((p) => p.category === "醫療"));
   });
 
   it("does not invent POIs when block is absent", () => {
