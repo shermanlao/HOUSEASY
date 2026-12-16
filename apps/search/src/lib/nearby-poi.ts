@@ -3,6 +3,15 @@ import type { NearbyPoi } from "@/lib/listing-metadata";
 export const POI_CATEGORIES = ["交通", "商場", "餐飲", "學校", "銀行", "醫療"] as const;
 export type PoiCategory = (typeof POI_CATEGORIES)[number];
 
+/** Visible bucket for mis-synced names that are not medical and match no heuristic. */
+export const OTHER_POI_CATEGORY = "其他配套" as const;
+export type DisplayPoiCategory = PoiCategory | typeof OTHER_POI_CATEGORY;
+
+export const POI_DISPLAY_CATEGORY_ORDER: readonly DisplayPoiCategory[] = [
+  ...POI_CATEGORIES,
+  OTHER_POI_CATEGORY,
+];
+
 const WALK_TIME_PATTERN = /([^,，]+?)\s+(\d+)\s*分鐘\s*步行/g;
 
 const TRANSPORT_POI_NAME =
@@ -18,11 +27,11 @@ const SCHOOL_POI_NAME =
   /學校|小學|中學|幼稚園|書院|語文學習中心|College|School|Kindergarten|幼兒園|国际学校/i;
 
 const FOOD_POI_NAME =
-  /餐廳|食肆|酒樓|茶餐廳|冰室|快餐|食府|食堂|酒家|飯館|Coffee|Cafe|咖啡|McDonald|麥當勞|Starbucks|大家樂|美心|肯德基|KFC|Pizza/i;
+  /餐廳|食肆|酒樓|茶餐廳|冰室|快餐|食府|食堂|酒家|飯館|米線|拉麵|火鍋|壽司|燒肉|放題|天鵝堡|必勝客|譚仔|牛品|Tomato|Maki|Factory|Chicken|Italian|Chotto|Coffee|Cafe|咖啡|McDonald|麥當勞|Starbucks|大家樂|美心|肯德基|KFC|Pizza|漢堡|扒房|Bakery/i;
 
 /** Shopping / commercial complexes common in 28Hse POI names. */
 const MALL_POI_NAME =
-  /商場|Mall|Plaza|廣場|天地|新都|新城|購物|街市|市場|海之戀|如心|形點|K11|奧海城|新都城|時代廣|都會|食環薈|Whampoa\s*Plaza/i;
+  /商場|Mall|Plaza|廣場|天地|新都|新城|購物|街市|市場|商業中心|超級城|海之戀|如心|形點|K11|奧海城|新都城|時代廣|都會|食環薈|Whampoa\s*Plaza|圍方|圓方|海逸坊|麗城薈|Airside|Apm|APM|Square|Centre|Center|中心|坊|薈/i;
 
 type NameRule = { category: PoiCategory; pattern: RegExp };
 
@@ -85,27 +94,27 @@ export function extractNearbyPoiSection(bodyText: string): string {
   return bodyText;
 }
 
-export function normalizeNearbyPoiCategory(name: string, category: string): PoiCategory {
+export function normalizeNearbyPoiCategory(
+  name: string,
+  category: string,
+): DisplayPoiCategory {
   const trimmed = name.trim();
   const fromName = classifyNearbyPoiByName(trimmed);
   if (fromName) return fromName;
 
   if (POI_CATEGORIES.includes(category as PoiCategory)) {
     const stored = category as PoiCategory;
-    // Trust stored bucket unless it is the common mis-sync label「醫療」.
     if (stored !== "醫療") return stored;
     if (isMedicalPoiName(trimmed)) return "醫療";
-    return "醫療";
+    return OTHER_POI_CATEGORY;
   }
 
-  return "醫療";
+  return OTHER_POI_CATEGORY;
 }
 
-/** Drop 醫療 bucket entries that are not medical after name correction (no invented places). */
+/** Re-bucket stored metadata for listing detail (no resync). Never surfaces non-medical names under 醫療. */
 export function nearbyPoisForDisplay(pois: NearbyPoi[]): NearbyPoi[] {
-  return normalizeNearbyPois(pois).filter(
-    (poi) => poi.category !== "醫療" || isMedicalPoiName(poi.name)
-  );
+  return normalizeNearbyPois(pois);
 }
 
 export function normalizeNearbyPois(pois: NearbyPoi[]): NearbyPoi[] {
@@ -113,6 +122,13 @@ export function normalizeNearbyPois(pois: NearbyPoi[]): NearbyPoi[] {
     ...poi,
     category: normalizeNearbyPoiCategory(poi.name, poi.category),
   }));
+}
+
+export function sortPoiCategories(categories: string[]): string[] {
+  const rank = new Map(POI_DISPLAY_CATEGORY_ORDER.map((c, i) => [c, i]));
+  return [...categories].sort(
+    (a, b) => (rank.get(a as DisplayPoiCategory) ?? 99) - (rank.get(b as DisplayPoiCategory) ?? 99),
+  );
 }
 
 export function parseNearbyPoisFromText(bodyText: string): NearbyPoi[] | undefined {
