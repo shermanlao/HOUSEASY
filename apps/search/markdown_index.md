@@ -58,6 +58,7 @@
 | 詳情規格 | `src/components/ListingSpecsPanel.tsx` | 面積、房數、按揭估算 |
 | 代理聯絡 | `src/components/ListingContactPanel.tsx` | 致電 / WhatsApp |
 | 位置配套 | `src/components/LocationContextPanel.tsx` | Google 地圖及附近設施（可摺疊） |
+| 附近 POI 分類 | `src/lib/nearby-poi.ts` | 28Hse 配套區塊解析與交通／醫療名稱校正 |
 | Google 地圖 | `src/lib/google-maps.ts` | 地址/座標轉 Google Maps 連結 |
 | 市場參考 | `src/components/MarketContextPanel.tsx` | 屋苑資料、成交、同屋苑放盤 |
 | 詳情操作 | `src/components/ListingActions.tsx` | 收藏、分享、原站 |

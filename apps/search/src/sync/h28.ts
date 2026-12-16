@@ -17,6 +17,7 @@ import {
   type EstateDistrictIndex,
 } from "@/lib/estate-district-index";
 import { repairPriceFromDisplay } from "@/lib/listing-price";
+import { parseNearbyPoisFromText } from "@/lib/nearby-poi";
 import { refineListingTags } from "@/lib/listing-tag-refine";
 import { parseRoomsFromListingText } from "@/lib/listing-rooms";
 import {
@@ -477,32 +478,7 @@ function extractListingsFromHtml(
 }
 
 function parseNearbyPois(bodyText: string): ListingMetadata["nearbyPois"] {
-  const categories = ["交通", "商場", "餐飲", "學校", "銀行", "醫療"];
-  const pois: NonNullable<ListingMetadata["nearbyPois"]> = [];
-
-  for (const category of categories) {
-    const section = bodyText.match(
-      new RegExp(`${category}\\s+([\\s\\S]*?)(?=(?:交通|商場|餐飲|學校|銀行|醫療|沒有資料|$))`)
-    );
-    if (!section?.[1] || section[1].includes("沒有資料")) continue;
-
-    const items = section[1].match(
-      /([^,，]+?)\s+(\d+)\s*分鐘\s*步行/g
-    );
-    if (!items) continue;
-
-    for (const item of items) {
-      const match = item.match(/(.+?)\s+(\d+)\s*分鐘\s*步行/);
-      if (!match) continue;
-      pois.push({
-        category,
-        name: match[1].trim(),
-        walkTime: `${match[2]} 分鐘`,
-      });
-    }
-  }
-
-  return pois.length ? pois : undefined;
+  return parseNearbyPoisFromText(bodyText);
 }
 
 function parseEstateProfile(bodyText: string): ListingMetadata["estateProfile"] {

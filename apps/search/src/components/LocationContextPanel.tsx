@@ -1,4 +1,5 @@
 import type { ListingMetadata } from "@/lib/listing-metadata";
+import { normalizeNearbyPois } from "@/lib/nearby-poi";
 import {
   getGoogleMapsEmbedUrl,
   getGoogleMapsLinkUrl,
@@ -24,7 +25,7 @@ export function LocationContextPanel({
   headline,
   metadata,
 }: LocationContextPanelProps) {
-  const pois = metadata.nearbyPois ?? [];
+  const pois = normalizeNearbyPois(metadata.nearbyPois ?? []);
   const mapInput = { address, district, estate, headline, latitude, longitude };
   const embedUrl = getGoogleMapsEmbedUrl(mapInput);
   const mapsLink = getGoogleMapsLinkUrl(mapInput);

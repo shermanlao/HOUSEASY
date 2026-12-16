@@ -53,16 +53,27 @@ function formatHktDay(dateKey: string) {
   return `${y}/${m}/${d}`;
 }
 
-function TrendChart({ trend }: { trend: VisitorsResponse['dailyTrend'] }) {
+function TrendChart({
+  trend,
+  totalViews,
+  totalUniqueVisitors,
+}: {
+  trend: VisitorsResponse['dailyTrend'];
+  totalViews?: number;
+  totalUniqueVisitors?: number;
+}) {
   const maxViews = Math.max(1, ...trend.map((t) => t.views));
   const maxUnique = Math.max(1, ...trend.map((t) => t.uniqueVisitors));
   const chartH = 120;
 
   if (trend.length <= 1) {
-    const point = trend[0];
+    const sumViews = trend.reduce((sum, t) => sum + t.views, 0);
+    const sumUnique = trend.reduce((sum, t) => sum + t.uniqueVisitors, 0);
+    const views = totalViews ?? sumViews;
+    const unique = totalUniqueVisitors ?? sumUnique;
     return (
       <p style={{ fontSize: '0.875rem', color: 'var(--muted)' }}>
-        瀏覽 {point?.views ?? 0} · 不重複訪客 {point?.uniqueVisitors ?? 0}
+        瀏覽 {views} · 不重複訪客 {unique}
       </p>
     );
   }
@@ -330,12 +341,18 @@ export function VisitorsMonitor() {
         </div>
         <div className="card">
           <div style={{ fontSize: '0.875rem', color: 'var(--muted)' }}>新訪客</div>
+          <div style={{ fontSize: '0.75rem', color: 'var(--muted)', marginTop: '0.15rem' }}>
+            期內首次（相對期間起點）
+          </div>
           <div style={{ fontSize: '1.75rem', fontWeight: 600, marginTop: '0.25rem' }}>
             {metricText(totals?.newVisitors)}
           </div>
         </div>
         <div className="card">
           <div style={{ fontSize: '0.875rem', color: 'var(--muted)' }}>回訪客</div>
+          <div style={{ fontSize: '0.75rem', color: 'var(--muted)', marginTop: '0.15rem' }}>
+            期間前已出現的訪客
+          </div>
           <div style={{ fontSize: '1.75rem', fontWeight: 600, marginTop: '0.25rem' }}>
             {metricText(totals?.returningVisitors)}
           </div>
@@ -359,7 +376,11 @@ export function VisitorsMonitor() {
         {loading ? (
           <p style={{ color: 'var(--muted)' }}>載入中…</p>
         ) : (
-          <TrendChart trend={data?.dailyTrend ?? []} />
+          <TrendChart
+            trend={data?.dailyTrend ?? []}
+            totalViews={totals?.views}
+            totalUniqueVisitors={totals?.uniqueVisitors}
+          />
         )}
       </div>
 

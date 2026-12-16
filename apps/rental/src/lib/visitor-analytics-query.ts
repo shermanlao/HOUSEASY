@@ -147,6 +147,9 @@ function sqlAppClause(app: AppFilter): Prisma.Sql {
   return Prisma.sql`AND app = ${app}`;
 }
 
+/** SiteVisit.visitedAt is UTC wall time in TIMESTAMP WITHOUT TIME ZONE (Prisma default). */
+const HKT_DAY_SQL = Prisma.sql`(("visitedAt" AT TIME ZONE 'UTC') AT TIME ZONE 'Asia/Hong_Kong')`;
+
 async function dailyTrendHkt(
   rangeStart: Date,
   rangeDays: VisitorsRangeDays,
@@ -155,7 +158,7 @@ async function dailyTrendHkt(
 ) {
   const rows = await prisma.$queryRaw<{ day: string; views: bigint; unique_visitors: bigint }[]>`
     SELECT
-      to_char(("visitedAt" AT TIME ZONE 'Asia/Hong_Kong'), 'YYYY-MM-DD') AS day,
+      to_char(${HKT_DAY_SQL}, 'YYYY-MM-DD') AS day,
       COUNT(*)::bigint AS views,
       COUNT(DISTINCT "ipHash")::bigint AS unique_visitors
     FROM "SiteVisit"

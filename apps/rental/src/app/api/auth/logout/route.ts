@@ -1,9 +1,9 @@
 import { clearSession } from '@/lib/auth';
 import { withBasePath } from '@/lib/base-path';
+import { absolutePublicUrl } from '@/lib/site-redirect';
 import { NextResponse } from 'next/server';
 
 export async function POST(request: Request) {
   await clearSession();
-  const url = new URL(request.url);
-  return NextResponse.redirect(new URL(withBasePath('/login'), url.origin));
+  return NextResponse.redirect(absolutePublicUrl(request, withBasePath('/login')));
 }
