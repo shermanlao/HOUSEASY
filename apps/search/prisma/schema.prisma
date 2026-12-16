@@ -171,3 +171,22 @@ model ListingReport {
   @@index([propertyListingId])
   @@map("listing_reports")
 }
+
+/// 訪客於網站「聯絡我們」留言（不含對外顯示的 Houseasy 聯絡方式）
+model ContactMessage {
+  id              String    @id @default(cuid())
+  visitorName     String?   @map("visitor_name")
+  topic           String
+  message         String
+  visitorContact  String?   @map("visitor_contact")
+  clientIp        String?   @map("client_ip")
+  userAgent       String?   @map("user_agent")
+  readAt          DateTime? @map("read_at")
+  readBy          String?   @map("read_by")
+  createdAt       DateTime  @default(now()) @map("created_at")
+
+  @@index([createdAt])
+  @@index([readAt])
+  @@index([clientIp, createdAt])
+  @@map("contact_messages")
+}

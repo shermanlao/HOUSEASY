@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { ContactUsFooterLink } from "@/components/ContactUsFooterLink";
 import { DATA_SOURCES } from "@/lib/constants";
 
 interface DataSourceBadgeProps {
@@ -63,6 +64,7 @@ export function SiteFooterAttribution() {
         <Link href="/terms" className="text-blue-600 hover:underline">
           使用條款及免責聲明
         </Link>
+        <ContactUsFooterLink />
         {Object.values(DATA_SOURCES).map((source) => (
           <Link
             key={source.id}

@@ -24,6 +24,7 @@ function menuItems(session: AccountMenuSession | null): MenuItem[] {
   if (isAdmin(session)) {
     items.push(
       { kind: 'link', label: '放盤審核', href: '/admin/listing-posts', siteAbsolute: true },
+      { kind: 'link', label: '訪客留言', href: '/admin/contact-messages', siteAbsolute: true },
       { kind: 'link', label: '搜尋管理', href: '/admin/search' },
       { kind: 'link', label: '訪客監察', href: '/admin/visitors' },
       { kind: 'link', label: '用戶管理', href: '/admin/users' },
