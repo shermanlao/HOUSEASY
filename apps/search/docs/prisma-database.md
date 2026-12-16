@@ -15,6 +15,7 @@
 | `SyncLog` | `sync_logs` | 每次同步結果與筆數 |
 | `ListingPost` | `listing_posts` | 用戶免費放盤申請（審核前） |
 | `ListingReport` | `listing_reports` | 樓盤舉報 |
+| `ContactMessage` | `contact_messages` | 訪客「聯絡我們」留言 |
 
 ## 部署順序（`property_ref_no`）
 

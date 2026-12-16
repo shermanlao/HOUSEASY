@@ -9,6 +9,7 @@
 - [docs/prisma-database.md](./docs/prisma-database.md) — Prisma / SQLite 資料表與 Studio
 - [docs/terms-page.md](./docs/terms-page.md) — 公開使用條款及免責聲明頁（`/terms`）
 - [docs/listing-posts.md](./docs/listing-posts.md) — 用戶免費放盤、審核與舉報（`/post`、`/admin/listing-posts`）
+- [docs/contact-messages.md](./docs/contact-messages.md) — 訪客「聯絡我們」留言（`/api/contact-messages`、`/admin/contact-messages`）
 - Monorepo 總覽：[../../README.md](../../README.md)
 - 生產部署：與 RentalEasy 共用 Hostinger VPS；本站為 `/`，租務為 `/rental`（見 [../../docs/DEPLOY-VPS-HOSTINGER.md](../../docs/DEPLOY-VPS-HOSTINGER.md)）
 - 管理員搜尋控制台在租務 `/rental/admin/search`（見 [../rental/docs/SEARCH-ADMIN.md](../rental/docs/SEARCH-ADMIN.md)）；同步 API 需 `SEARCH_ADMIN_TOKEN`
@@ -19,7 +20,9 @@
 | 模組 | 路徑 | 說明 |
 |------|------|------|
 | 管理員同步 API | `src/app/api/admin/status/route.ts`, `src/app/api/sync/route.ts` | 需 `SEARCH_ADMIN_TOKEN` |
-| 頁首帳戶選單 | `src/components/SiteAuthLink.tsx`, `src/components/AccountMenu.tsx` | 個人圖示開啟選單：訪客登入；一般用戶租務／帳戶／放盤；管理員另含放盤審核、搜尋管理、訪客監察等 |
+| 頁首帳戶選單 | `src/components/SiteAuthLink.tsx`, `src/components/AccountMenu.tsx` | 個人圖示開啟選單：訪客登入；一般用戶租務／帳戶／放盤；管理員另含放盤審核、訪客留言、搜尋管理、訪客監察等 |
+| 聯絡我們 | `src/components/ContactUsFooterLink.tsx`, `ContactUsDialog.tsx`, `POST /api/contact-messages` | 頁尾開啟留言對話框；不顯示官方 email／WhatsApp |
+| 訪客留言收件匣 | `src/app/admin/contact-messages/page.tsx` | 管理員查閱與標記已讀 |
 | 28Hse 同步 | `src/sync/h28.ts` | 樓盤列表同步 |
 | Squarefoot 同步 | `src/sync/squarefoot.ts` | 樓盤同步與去重 |
 | 中原 Open Data | `src/sync/centanet-opendata.ts` | 成交與庫存統計 |
