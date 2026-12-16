@@ -1,6 +1,6 @@
 # 物業搜尋控制台
 
-管理員登入租務（`/rental/login`）後，導覽「搜尋管理」進入 `/rental/admin/search`。
+管理員登入租務（`/rental/login`）後，點頁首右側帳戶圖示，選「搜尋管理」進入 `/rental/admin/search`。
 
 樓盤與同步紀錄存在 PropertySearching 的 SQLite，不在租務 PostgreSQL。控制台畫面在租務管理員區；租務伺服器以 `SEARCH_ADMIN_TOKEN` 呼叫搜尋服務。
 
@@ -32,7 +32,7 @@ SEARCH_ADMIN_TOKEN="shared-secret"
 JWT_SECRET="same-as-rental-app"
 ```
 
-兩邊 `SEARCH_ADMIN_TOKEN` 與 `JWT_SECRET` 必須相同。搜尋站頁首在偵測到登入 cookie 時顯示用戶姓名；管理員另外顯示連到此控制台的「搜尋管理」。未登入才顯示「登入」。
+兩邊 `SEARCH_ADMIN_TOKEN` 與 `JWT_SECRET` 必須相同。搜尋站頁首帳戶圖示選單：未登入為「登入」；已登入用戶為租務／帳戶；管理員另含「搜尋管理」等項目。
 
 搜尋服務受保護的 API：
 

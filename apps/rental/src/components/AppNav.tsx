@@ -1,11 +1,15 @@
 import { Link } from '@/components/NavLink';
-import { LogoutButton } from '@/components/LogoutButton';
+import { AccountMenu } from '@/components/AccountMenu';
 
 export function AppNav({
   role,
+  name,
 }: {
   role?: string;
+  name?: string;
 }) {
+  const session = role ? { role, name: name || '帳戶' } : null;
+
   return (
     <nav className="nav">
       <Link href="/">首頁</Link>
@@ -18,10 +22,7 @@ export function AppNav({
       ) : (
         <Link href="/account">用戶</Link>
       )}
-      {role === 'ADMIN' && <Link href="/admin/deploy">版本管理</Link>}
-      {role === 'ADMIN' && <Link href="/admin/search">搜尋管理</Link>}
-      {role === 'ADMIN' && <Link href="/admin/visitors">訪客監察</Link>}
-      <LogoutButton />
+      <AccountMenu session={session} />
     </nav>
   );
 }

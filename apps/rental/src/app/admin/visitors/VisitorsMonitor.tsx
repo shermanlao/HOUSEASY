@@ -1,6 +1,6 @@
 'use client';
 
-import { useCallback, useEffect, useMemo, useState, type CSSProperties } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
 import { withBasePath } from '@/lib/base-path';
 
 type VisitRow = {
@@ -188,34 +188,61 @@ export function VisitorsMonitor() {
     return p.toString();
   }, [range, app, device]);
 
+  const fetchGeneration = useRef(0);
+  const loadInFlight = useRef(false);
+
   const load = useCallback(async () => {
-    const res = await fetch(withBasePath(`/api/admin/visitors?${query}`));
+    const generation = ++fetchGeneration.current;
+    const res = await fetch(withBasePath(`/api/admin/visitors?${query}`), {
+      signal: AbortSignal.timeout(120_000),
+    });
     const json = await res.json().catch(() => ({}));
+    if (generation !== fetchGeneration.current) return;
     if (!res.ok) {
       setError(json.error || '讀取失敗');
       setData(null);
-      return;
+      return false;
     }
     setError('');
     setData(json);
+    return true;
   }, [query]);
 
   useEffect(() => {
+    setLoading(true);
+    setData(null);
+    setError('');
     let cancelled = false;
     (async () => {
-      setLoading(true);
-      await load();
-      if (!cancelled) setLoading(false);
+      loadInFlight.current = true;
+      try {
+        await load();
+      } finally {
+        loadInFlight.current = false;
+        if (!cancelled) setLoading(false);
+      }
     })();
-    const interval = window.setInterval(load, 30_000);
     return () => {
       cancelled = true;
-      window.clearInterval(interval);
+      fetchGeneration.current += 1;
     };
+  }, [load]);
+
+  useEffect(() => {
+    const interval = window.setInterval(() => {
+      if (loadInFlight.current) return;
+      loadInFlight.current = true;
+      void load().finally(() => {
+        loadInFlight.current = false;
+      });
+    }, 30_000);
+    return () => window.clearInterval(interval);
   }, [load]);
 
   const totals = data?.totals;
   const rangeLabel = range === '1' ? '今日' : range === '7' ? '近 7 日' : '近 30 日';
+  const metricText = (value: number | undefined) =>
+    loading ? '載入中…' : String(value ?? 0);
 
   return (
     <>
@@ -292,44 +319,44 @@ export function VisitorsMonitor() {
         <div className="card">
           <div style={{ fontSize: '0.875rem', color: 'var(--muted)' }}>{rangeLabel}瀏覽（真人）</div>
           <div style={{ fontSize: '1.75rem', fontWeight: 600, marginTop: '0.25rem' }}>
-            {loading && !totals ? '…' : (totals?.views ?? 0)}
+            {metricText(totals?.views)}
           </div>
         </div>
         <div className="card">
           <div style={{ fontSize: '0.875rem', color: 'var(--muted)' }}>{rangeLabel}不重複訪客</div>
           <div style={{ fontSize: '1.75rem', fontWeight: 600, marginTop: '0.25rem' }}>
-            {loading && !totals ? '…' : (totals?.uniqueVisitors ?? 0)}
+            {metricText(totals?.uniqueVisitors)}
           </div>
         </div>
         <div className="card">
           <div style={{ fontSize: '0.875rem', color: 'var(--muted)' }}>新訪客</div>
           <div style={{ fontSize: '1.75rem', fontWeight: 600, marginTop: '0.25rem' }}>
-            {loading && !totals ? '…' : (totals?.newVisitors ?? 0)}
+            {metricText(totals?.newVisitors)}
           </div>
         </div>
         <div className="card">
           <div style={{ fontSize: '0.875rem', color: 'var(--muted)' }}>回訪客</div>
           <div style={{ fontSize: '1.75rem', fontWeight: 600, marginTop: '0.25rem' }}>
-            {loading && !totals ? '…' : (totals?.returningVisitors ?? 0)}
+            {metricText(totals?.returningVisitors)}
           </div>
         </div>
         <div className="card">
           <div style={{ fontSize: '0.875rem', color: 'var(--muted)' }}>AI crawler</div>
           <div style={{ fontSize: '1.75rem', fontWeight: 600, marginTop: '0.25rem' }}>
-            {loading && !totals ? '…' : (totals?.aiCrawlerRequests ?? 0)}
+            {metricText(totals?.aiCrawlerRequests)}
           </div>
         </div>
         <div className="card">
           <div style={{ fontSize: '0.875rem', color: 'var(--muted)' }}>Scraper</div>
           <div style={{ fontSize: '1.75rem', fontWeight: 600, marginTop: '0.25rem' }}>
-            {loading && !totals ? '…' : (totals?.scraperRequests ?? 0)}
+            {metricText(totals?.scraperRequests)}
           </div>
         </div>
       </div>
 
       <div className="card" style={{ marginBottom: '1.5rem' }}>
         <h2 style={{ marginBottom: '0.75rem' }}>每日趨勢（香港時間）</h2>
-        {loading && !data?.dailyTrend?.length ? (
+        {loading ? (
           <p style={{ color: 'var(--muted)' }}>載入中…</p>
         ) : (
           <TrendChart trend={data?.dailyTrend ?? []} />
@@ -344,12 +371,24 @@ export function VisitorsMonitor() {
           marginBottom: '1.5rem',
         }}
       >
-        <RankingList title="熱門頁面" items={data?.topPages ?? []} emptyLabel="暫無資料" />
-        <RankingList title="登陸頁" items={data?.landingPages ?? []} emptyLabel="暫無資料" />
-        <RankingList title="外部來源" items={data?.topReferrers ?? []} emptyLabel="暫無資料" />
+        <RankingList
+          title="熱門頁面"
+          items={loading ? [] : (data?.topPages ?? [])}
+          emptyLabel={loading ? '載入中…' : '暫無資料'}
+        />
+        <RankingList
+          title="登陸頁"
+          items={loading ? [] : (data?.landingPages ?? [])}
+          emptyLabel={loading ? '載入中…' : '暫無資料'}
+        />
+        <RankingList
+          title="外部來源"
+          items={loading ? [] : (data?.topReferrers ?? [])}
+          emptyLabel={loading ? '載入中…' : '暫無資料'}
+        />
       </div>
 
-      {data?.channels?.length ? (
+      {!loading && data?.channels?.length ? (
         <div className="card" style={{ marginBottom: '1.5rem' }}>
           <h2 style={{ marginBottom: '0.75rem' }}>渠道分佈</h2>
           <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.75rem' }}>

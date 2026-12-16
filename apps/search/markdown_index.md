@@ -19,7 +19,7 @@
 | 模組 | 路徑 | 說明 |
 |------|------|------|
 | 管理員同步 API | `src/app/api/admin/status/route.ts`, `src/app/api/sync/route.ts` | 需 `SEARCH_ADMIN_TOKEN` |
-| 頁首登入／搜尋管理 | `src/components/SiteAuthLink.tsx` | 未登入顯示登入；已登入顯示姓名，管理員另顯示搜尋管理 |
+| 頁首帳戶選單 | `src/components/SiteAuthLink.tsx`, `src/components/AccountMenu.tsx` | 個人圖示開啟選單：訪客登入；一般用戶租務／帳戶／放盤；管理員另含放盤審核、搜尋管理、訪客監察等 |
 | 28Hse 同步 | `src/sync/h28.ts` | 樓盤列表同步 |
 | Squarefoot 同步 | `src/sync/squarefoot.ts` | 樓盤同步與去重 |
 | 中原 Open Data | `src/sync/centanet-opendata.ts` | 成交與庫存統計 |

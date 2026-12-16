@@ -65,7 +65,7 @@ npm run sync:all
 | `SYNC_FORCE_ON_DEV_START` | `false` | 設 `true` 強制 dev 啟動時抓取（仍為 incremental if stale path） |
 | `SYNC_SCHEDULER_ENABLED` | `true` | 設 `false` 關閉定時排程 |
 | `SEARCH_ADMIN_TOKEN` | （必填才開放同步 API） | 與 RentalEasy 共用，保護狀態／同步 API |
-| `JWT_SECRET` | （與租務相同） | 租務登入 cookie。已登入時頁首顯示用戶姓名；管理員另顯示「搜尋管理」 |
+| `JWT_SECRET` | （與租務相同） | 租務登入 cookie。頁首帳戶圖示選單依角色顯示租務／管理項目 |
 
 日誌範例：
 
