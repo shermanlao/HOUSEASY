@@ -1,14 +1,56 @@
 import type { NearbyPoi } from "@/lib/listing-metadata";
 
-const POI_CATEGORIES = ["交通", "商場", "餐飲", "學校", "銀行", "醫療"] as const;
+export const POI_CATEGORIES = ["交通", "商場", "餐飲", "學校", "銀行", "醫療"] as const;
+export type PoiCategory = (typeof POI_CATEGORIES)[number];
+
 const WALK_TIME_PATTERN = /([^,，]+?)\s+(\d+)\s*分鐘\s*步行/g;
 
-/** Transport facilities mis-tagged as 醫療 when body text contains an early unrelated「醫療」heading. */
 const TRANSPORT_POI_NAME =
-  /巴士站|小巴站|巴士總站|港鐵|地鐵|MTR|月台|鐵路|站\s*$|車站|Bus\s*Stop|Minibus/i;
+  /巴士站|小巴站|巴士總站|港鐵|地鐵|MTR|月台|鐵路|車站|Bus\s*Stop|Minibus|防火閘|隧道口/i;
 
 const MEDICAL_POI_NAME =
-  /醫院|診所|醫療中心|醫務所|牙科|護理|藥房|Hospital|Clinic|Health\s*Centre/i;
+  /醫院|診所|醫療中心|醫務所|牙科|護理|藥房|醫務|Hospital|Clinic|Health\s*Centre/i;
+
+const BANK_POI_NAME =
+  /銀行|Bank|滙豐|匯豐|恒生|中銀|渣打|東亞銀行|Citibank|ICBC|工銀|建行|ATM/i;
+
+const SCHOOL_POI_NAME =
+  /學校|小學|中學|幼稚園|書院|語文學習中心|College|School|Kindergarten|幼兒園|国际学校/i;
+
+const FOOD_POI_NAME =
+  /餐廳|食肆|酒樓|茶餐廳|冰室|快餐|食府|食堂|酒家|飯館|Coffee|Cafe|咖啡|McDonald|麥當勞|Starbucks|大家樂|美心|肯德基|KFC|Pizza/i;
+
+/** Shopping / commercial complexes common in 28Hse POI names. */
+const MALL_POI_NAME =
+  /商場|Mall|Plaza|廣場|天地|新都|新城|購物|街市|市場|海之戀|如心|形點|K11|奧海城|新都城|時代廣|都會|食環薈|Whampoa\s*Plaza/i;
+
+type NameRule = { category: PoiCategory; pattern: RegExp };
+
+/** First match wins — more specific categories before broad mall keywords. */
+const NAME_CATEGORY_RULES: NameRule[] = [
+  { category: "交通", pattern: TRANSPORT_POI_NAME },
+  { category: "銀行", pattern: BANK_POI_NAME },
+  { category: "學校", pattern: SCHOOL_POI_NAME },
+  { category: "醫療", pattern: MEDICAL_POI_NAME },
+  { category: "餐飲", pattern: FOOD_POI_NAME },
+  { category: "商場", pattern: MALL_POI_NAME },
+];
+
+/**
+ * Infer 28Hse-style category from the place name (real source text; wrong bucket only).
+ */
+export function classifyNearbyPoiByName(name: string): PoiCategory | null {
+  const trimmed = name.trim();
+  if (!trimmed) return null;
+  for (const rule of NAME_CATEGORY_RULES) {
+    if (rule.pattern.test(trimmed)) return rule.category;
+  }
+  return null;
+}
+
+export function isMedicalPoiName(name: string): boolean {
+  return MEDICAL_POI_NAME.test(name.trim());
+}
 
 /**
  * Slice the flat detail-page text to the 28Hse「附近配套」block (skips stray「醫療」in nav/filter copy).
@@ -43,11 +85,27 @@ export function extractNearbyPoiSection(bodyText: string): string {
   return bodyText;
 }
 
-export function normalizeNearbyPoiCategory(name: string, category: string): string {
+export function normalizeNearbyPoiCategory(name: string, category: string): PoiCategory {
   const trimmed = name.trim();
-  if (TRANSPORT_POI_NAME.test(trimmed)) return "交通";
-  if (MEDICAL_POI_NAME.test(trimmed)) return "醫療";
-  return category;
+  const fromName = classifyNearbyPoiByName(trimmed);
+  if (fromName) return fromName;
+
+  if (POI_CATEGORIES.includes(category as PoiCategory)) {
+    const stored = category as PoiCategory;
+    // Trust stored bucket unless it is the common mis-sync label「醫療」.
+    if (stored !== "醫療") return stored;
+    if (isMedicalPoiName(trimmed)) return "醫療";
+    return "醫療";
+  }
+
+  return "醫療";
+}
+
+/** Drop 醫療 bucket entries that are not medical after name correction (no invented places). */
+export function nearbyPoisForDisplay(pois: NearbyPoi[]): NearbyPoi[] {
+  return normalizeNearbyPois(pois).filter(
+    (poi) => poi.category !== "醫療" || isMedicalPoiName(poi.name)
+  );
 }
 
 export function normalizeNearbyPois(pois: NearbyPoi[]): NearbyPoi[] {
@@ -75,14 +133,15 @@ export function parseNearbyPoisFromText(bodyText: string): NearbyPoi[] | undefin
     for (const item of items) {
       const match = item.match(/(.+?)\s+(\d+)\s*分鐘\s*步行/);
       if (!match) continue;
+      const name = match[1].trim();
       pois.push({
-        category: normalizeNearbyPoiCategory(match[1].trim(), category),
-        name: match[1].trim(),
+        category: normalizeNearbyPoiCategory(name, category),
+        name,
         walkTime: `${match[2]} 分鐘`,
       });
     }
   }
 
-  const normalized = normalizeNearbyPois(pois);
+  const normalized = nearbyPoisForDisplay(pois);
   return normalized.length ? normalized : undefined;
 }
