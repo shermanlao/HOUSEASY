@@ -2,7 +2,6 @@ import { NextResponse } from 'next/server';
 import { requireAdmin } from '@/lib/auth';
 import { prisma } from '@/lib/db';
 import {
-  aggregateVisitorAnalytics,
   buildVisitWhere,
   displaySourceForRow,
   typeLabelForRow,
@@ -11,6 +10,7 @@ import {
   type SiteVisitRow,
   type VisitorsRangeDays,
 } from '@/lib/visitor-analytics';
+import { queryVisitorAnalytics } from '@/lib/visitor-analytics-query';
 import { deviceHintMatchesFilter } from '@/lib/visitor-log';
 import { hktRangeStartUtc } from '@/lib/visitor-log';
 
@@ -72,24 +72,10 @@ export async function GET(request: Request) {
   const limit = Math.min(Math.max(Number.isFinite(limitRaw) ? limitRaw : 80, 1), 200);
 
   const rangeStart = hktRangeStartUtc(rangeDays);
-
   const where = buildVisitWhere(rangeStart, app);
 
-  const [rangeRows, previousHashes, recent] = await Promise.all([
-    prisma.siteVisit.findMany({
-      where,
-      select: visitSelect,
-      orderBy: { visitedAt: 'asc' },
-    }),
-    prisma.siteVisit.findMany({
-      where: {
-        visitedAt: { lt: rangeStart },
-        isBot: false,
-        ipHash: { not: null },
-      },
-      distinct: ['ipHash'],
-      select: { ipHash: true },
-    }),
+  const [analytics, recent] = await Promise.all([
+    queryVisitorAnalytics(rangeStart, rangeDays, app, device),
     prisma.siteVisit.findMany({
       where,
       orderBy: { visitedAt: 'desc' },
@@ -97,20 +83,6 @@ export async function GET(request: Request) {
       select: visitSelect,
     }),
   ]);
-
-  const previousVisitors = new Set(
-    previousHashes.map((r) => r.ipHash).filter((h): h is string => Boolean(h)),
-  );
-
-  const rows = rangeRows as SiteVisitRow[];
-  const analytics = aggregateVisitorAnalytics(
-    rows,
-    rangeDays,
-    app,
-    device,
-    rangeStart,
-    previousVisitors,
-  );
 
   return NextResponse.json({
     filters: { rangeDays, app, device },
@@ -120,18 +92,18 @@ export async function GET(request: Request) {
       .filter((row) => device === 'all' || deviceHintMatchesFilter(row.deviceHint, device))
       .slice(0, limit)
       .map((row) => {
-      const source = displaySourceForRow(row);
-      return {
-        id: row.id,
-        visitedAt: row.visitedAt.toISOString(),
-        app: row.app,
-        path: row.path,
-        deviceHint: row.deviceHint,
-        typeLabel: typeLabelForRow(row),
-        channelLabel: source.channelLabel,
-        sourceLabel: source.sourceLabel,
-        sourceTitle: source.sourceTitle,
-      };
-    }),
+        const source = displaySourceForRow(row);
+        return {
+          id: row.id,
+          visitedAt: row.visitedAt.toISOString(),
+          app: row.app,
+          path: row.path,
+          deviceHint: row.deviceHint,
+          typeLabel: typeLabelForRow(row),
+          channelLabel: source.channelLabel,
+          sourceLabel: source.sourceLabel,
+          sourceTitle: source.sourceTitle,
+        };
+      }),
   });
 }

@@ -11,18 +11,23 @@ export interface ClientPageLayoutProps {
 }
 
 export function ClientPageLayout({ breadcrumb, children, style }: ClientPageLayoutProps) {
-  const [role, setRole] = useState<string | undefined>(undefined);
+  const [session, setSession] = useState<{ role?: string; name?: string }>({});
 
   useEffect(() => {
     fetch(withBasePath('/api/auth/session'))
       .then((res) => res.json())
-      .then((data) => setRole(typeof data?.role === 'string' ? data.role : undefined))
-      .catch(() => setRole(undefined));
+      .then((data) => {
+        setSession({
+          role: typeof data?.role === 'string' ? data.role : undefined,
+          name: typeof data?.name === 'string' ? data.name : undefined,
+        });
+      })
+      .catch(() => setSession({}));
   }, []);
 
   return (
     <div className="container" style={{ paddingTop: '2rem', ...style }}>
-      <AppNav role={role} />
+      <AppNav role={session.role} name={session.name} />
       {breadcrumb && <div style={{ marginTop: '1rem' }}>{breadcrumb}</div>}
       {children}
     </div>

@@ -38,6 +38,7 @@ Sherman and other **ADMIN** users can review public-site traffic at **`/rental/a
 - Date range: **今日**, **7 日**, **30 日** (HKT).
 - Filters: app (搜尋 / 租務) and device (手機 / 電腦).
 - Summary cards, daily trend (views + unique visitors), top pages, landing pages, external referrers, channel breakdown, new vs returning visitors (by `ipHash` before range).
+- Filter or range changes show **載入中…** and clear stale numbers; auto-refresh skips overlapping fetches.
 - **來源** ignores same-site `houseasy.io` referrers; prefers UTM, then external referrer, else Direct.
 
 ## Auth
@@ -61,7 +62,7 @@ After deploy:
 - Source / channel: `src/lib/visitor-source.ts`
 - Bot classes: `src/lib/visitor-bot.ts`
 - Session: `src/lib/visitor-session.ts`
-- Analytics: `src/lib/visitor-analytics.ts`
+- Analytics: `src/lib/visitor-analytics.ts`, aggregated queries in `src/lib/visitor-analytics-query.ts` (SQL / `groupBy`, no full-range row load)
 - Ingest: `src/app/api/visitor-ingest/route.ts`
 - Admin API: `src/app/api/admin/visitors/route.ts`
 - UI: `src/app/admin/visitors/`
