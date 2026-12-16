@@ -1,5 +1,6 @@
 import { clearSession } from '@/lib/auth';
 import { withBasePath } from '@/lib/base-path';
+import { absolutePublicUrl } from '@/lib/site-redirect';
 import { NextResponse } from 'next/server';
 
 function isPrefetch(request: Request): boolean {
@@ -16,6 +17,5 @@ export async function GET(request: Request) {
     return new NextResponse(null, { status: 204 });
   }
   await clearSession();
-  const url = new URL(request.url);
-  return NextResponse.redirect(new URL(withBasePath('/login'), url.origin));
+  return NextResponse.redirect(absolutePublicUrl(request, withBasePath('/login')));
 }

@@ -38,6 +38,8 @@ Sherman and other **ADMIN** users can review public-site traffic at **`/rental/a
 - Date range: **今日**, **7 日**, **30 日** (HKT).
 - Filters: app (搜尋 / 租務) and device (手機 / 電腦).
 - Summary cards, daily trend (views + unique visitors), top pages, landing pages, external referrers, channel breakdown, new vs returning visitors (by `ipHash` before range).
+- **新訪客 / 回訪客** are relative to the selected period start (HKT midnight): **回訪客** = unique `ipHash` that also appears in human visits **before** that start. **今日** can show returning visitors while **7 日 / 30 日** show `0` when analytics recording began inside the window (no pre-range history). **7 日** and **30 日** totals can match when the site has fewer than seven days of data.
+- Daily trend buckets use HKT calendar days with `visitedAt` treated as UTC wall time in PostgreSQL (same as summary `count` filters).
 - Filter or range changes show **載入中…** and clear stale numbers; auto-refresh skips overlapping fetches.
 - **來源** ignores same-site `houseasy.io` referrers; prefers UTM, then external referrer, else Direct.
 
