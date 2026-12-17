@@ -36,15 +36,17 @@ export function RentalSubNav({ role }: { role?: string }) {
     pathname === '/admin/users' ||
     pathname.startsWith('/admin/users/');
 
+  const homeActive = pathname === '/';
+
   return (
     <nav
       aria-label="租務管理"
       className="border-b border-slate-200 bg-white"
     >
       <div className="mx-auto flex max-w-6xl flex-wrap items-center gap-x-4 gap-y-1 px-4">
-        <a href="/" className={navLinkClass(false)}>
+        <Link href="/" className={navLinkClass(homeActive)}>
           首頁
-        </a>
+        </Link>
         {RENTAL_LINKS.map((item) => (
           <Link
             key={item.href}

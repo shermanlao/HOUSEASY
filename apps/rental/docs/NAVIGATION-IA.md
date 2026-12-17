@@ -10,7 +10,7 @@
 
 | 連結 | 路徑 | 說明 |
 |------|------|------|
-| 首頁 | `/`（搜尋站） | 離開 `/rental` 回到搜尋首頁 |
+| 首頁 | `/rental/` | 租務儀表板入口（Next `Link` + `basePath`，同 PR #27 前 `AppNav`） |
 | 物業 | `/rental/properties` | 物業列表；房間以物業為中心 |
 | 租客 | `/rental/tenants` | 租客列表 |
 | 租約 | `/rental/leases` | 租約與列印租賃合約 |
