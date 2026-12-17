@@ -20,7 +20,7 @@ function menuItems(session: AccountMenuSession | null): MenuItem[] {
   if (!session) {
     return [{ kind: 'link', label: '登入', href: '/login' }];
   }
-  const items: MenuItem[] = [{ kind: 'link', label: '租務管理', href: '/' }];
+  const items: MenuItem[] = [{ kind: 'link', label: '租務管理', href: '/properties' }];
   if (isAdmin(session)) {
     items.push(
       { kind: 'link', label: '放盤審核', href: '/admin/listing-posts', siteAbsolute: true },
@@ -40,11 +40,12 @@ function menuItems(session: AccountMenuSession | null): MenuItem[] {
   return items;
 }
 
-function UserIcon() {
+function UserIcon({ className }: { className?: string }) {
   return (
     <svg
-      width="22"
-      height="22"
+      className={className}
+      width="24"
+      height="24"
       viewBox="0 0 24 24"
       fill="none"
       stroke="currentColor"
@@ -81,25 +82,33 @@ export function AccountMenu({ session }: { session: AccountMenuSession | null })
   }, [open]);
 
   return (
-    <div ref={rootRef} className="account-menu">
+    <div ref={rootRef} className="relative">
       <button
         type="button"
-        className="account-menu-trigger"
+        className="flex items-center gap-1.5 rounded-full border border-slate-200 bg-white p-1.5 text-slate-800 shadow-sm hover:bg-slate-50"
         aria-expanded={open}
         aria-haspopup="menu"
         aria-controls={menuId}
         title={label}
         onClick={() => setOpen((v) => !v)}
       >
-        <UserIcon />
-        <span className="account-menu-sr">{label}</span>
+        <UserIcon className="h-6 w-6" />
+        <span className="sr-only">{label}</span>
       </button>
       {open ? (
-        <div id={menuId} role="menu" className="account-menu-panel">
+        <div
+          id={menuId}
+          role="menu"
+          className="absolute right-0 z-50 mt-2 min-w-[11rem] rounded-lg border border-slate-200 bg-white py-1 shadow-lg"
+        >
           {items.map((item) =>
             item.kind === 'logout' ? (
               <form key="logout" action="/rental/api/auth/logout" method="POST">
-                <button type="submit" role="menuitem" className="account-menu-item account-menu-button">
+                <button
+                  type="submit"
+                  role="menuitem"
+                  className="block w-full px-4 py-2 text-left text-sm text-slate-800 hover:bg-slate-50"
+                >
                   登出
                 </button>
               </form>
@@ -108,7 +117,7 @@ export function AccountMenu({ session }: { session: AccountMenuSession | null })
                 key={item.href + item.label}
                 role="menuitem"
                 href={item.href}
-                className="account-menu-item"
+                className="block px-4 py-2 text-sm text-slate-800 no-underline hover:bg-slate-50"
                 onClick={() => setOpen(false)}
               >
                 {item.label}
@@ -118,7 +127,7 @@ export function AccountMenu({ session }: { session: AccountMenuSession | null })
                 key={item.href + item.label}
                 href={item.href}
                 role="menuitem"
-                className="account-menu-item"
+                className="block px-4 py-2 text-sm text-slate-800 no-underline hover:bg-slate-50"
                 onClick={() => setOpen(false)}
               >
                 {item.label}

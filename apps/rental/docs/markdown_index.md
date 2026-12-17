@@ -16,5 +16,6 @@
 | [DEPLOY-PANEL.md](DEPLOY-PANEL.md) | Admin git versions and Put up for RentalEasy (`/rental/admin/deploy`) |
 | [VISITOR-MONITOR.md](VISITOR-MONITOR.md) | Admin public-site visitor log (`/rental/admin/visitors`) |
 | [PRINT.md](PRINT.md) | Statement and receipt print page, including Download PDF |
+| [SITE-SHELL.md](SITE-SHELL.md) | Shared search header/footer + rental sub-nav and Tailwind styling |
 | [NAVIGATION-IA.md](NAVIGATION-IA.md) | Navbar, `/leases`, `/statements`, room redirects, lease-before-statement |
 | [LEASES.md](LEASES.md) | Lease form UX, landlord autofill, receipts, key photos, print |
