@@ -1,7 +1,7 @@
 import * as cheerio from "cheerio";
 import type { Element } from "domhandler";
 import { prisma } from "@/lib/db";
-import type { ListingMetadata } from "@/lib/listing-metadata";
+import type { AgentContact, ListingMetadata } from "@/lib/listing-metadata";
 import {
   extractH28FilterTags,
   mergeTags,
@@ -580,7 +580,7 @@ function parseAgentMetadata(
         }
       : undefined;
 
-  let agentContact =
+  let agentContact: AgentContact | undefined =
     contactHeading || phone || whatsappText
       ? {
           name: contactHeading || undefined,
