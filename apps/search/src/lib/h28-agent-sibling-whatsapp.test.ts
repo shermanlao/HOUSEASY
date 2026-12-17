@@ -7,6 +7,7 @@ import { agentContactForEnrich } from "./whatsapp-contact";
 import { parsedAgentContactSupersedesStored } from "./h28-listing-detail-validity";
 import { enrichAgentWhatsAppForStoredListing } from "./h28-agent-sibling-whatsapp";
 import { pickAgentWhatsAppPhone } from "./whatsapp-contact";
+import { parseH28DetailHtml } from "../sync/h28";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const FIXTURE_REDIRECT = path.join(__dirname, "h28-estate-redirect.fixture.html");
@@ -39,6 +40,15 @@ describe("agent contact merge on expired 28Hse detail", () => {
     });
     assert.equal(merged.name, "吳家希 Benny Ng");
     assert.equal(merged.license, "S-378743");
+    assert.equal(merged.phone, undefined);
+    const parsedFromRedirect = parseH28DetailHtml(html, "sale").metadata
+      ?.agentContact;
+    assert.ok(parsedFromRedirect?.phone?.includes("27488080"));
+    const mergedParsed = agentContactForEnrich(parsedFromRedirect, BENNY_STORED, {
+      html,
+      externalId: "4018281",
+    });
+    assert.equal(mergedParsed.phone, undefined);
   });
 
   it("expired Benny enriches from live sibling name card (js OCR only)", async () => {
@@ -83,6 +93,7 @@ describe("agent contact merge on expired 28Hse detail", () => {
       assert.equal(pickAgentWhatsAppPhone(enriched), "85260872576");
       assert.equal(enriched.name, "吳家希 Benny Ng");
       assert.equal(enriched.license, "S-378743");
+      assert.equal(enriched.phone, undefined);
       assert.notEqual(pickAgentWhatsAppPhone(enriched), "85268216615");
     } finally {
       globalThis.fetch = originalFetch;
@@ -148,6 +159,7 @@ describe("agent contact merge on expired 28Hse detail", () => {
       assert.equal(pickAgentWhatsAppPhone(enriched), "85293447680");
       assert.notEqual(pickAgentWhatsAppPhone(enriched), "85263609780");
       assert.equal(enriched.agentProfileUrl, undefined);
+      assert.equal(enriched.phone, undefined);
     } finally {
       globalThis.fetch = originalFetch;
       if (prevTess === undefined) delete process.env.TESSERACT_PATH;

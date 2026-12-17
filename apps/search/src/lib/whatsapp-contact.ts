@@ -67,9 +67,9 @@ export function agentContactForEnrich(
         ...stored,
         name: stored?.name ?? parsed?.name,
         license: stored?.license ?? parsed?.license,
-        phone: stored?.phone ?? parsed?.phone,
+        phone: stored?.phone,
         whatsappText: stored?.whatsappText ?? parsed?.whatsappText,
-        agentProfileUrl: stored?.agentProfileUrl ?? parsed?.agentProfileUrl,
+        agentProfileUrl: stored?.agentProfileUrl,
         nameCardImageUrl: stored?.nameCardImageUrl ?? parsed?.nameCardImageUrl,
       };
 

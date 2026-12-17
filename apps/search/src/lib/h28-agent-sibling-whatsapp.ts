@@ -116,7 +116,7 @@ export async function enrichAgentWhatsAppForStoredListing(
   );
 
   if (pickAgentWhatsAppPhone(enriched)) {
-    return preserveStoredIdentity(storedContact, enriched);
+    return preserveStoredIdentity(storedContact, enriched, detailIsLive);
   }
 
   if (siblingStoredPhone) {
@@ -124,7 +124,7 @@ export async function enrichAgentWhatsAppForStoredListing(
       ...enriched,
       whatsappPhone: siblingStoredPhone,
       agentProfileUrl: undefined,
-    });
+    }, detailIsLive);
   }
 
   for (const sibling of siblings) {
@@ -137,7 +137,7 @@ export async function enrichAgentWhatsAppForStoredListing(
         ...enriched,
         whatsappPhone: rowStoredPhone,
         agentProfileUrl: undefined,
-      });
+      }, detailIsLive);
     }
 
     try {
@@ -171,7 +171,7 @@ export async function enrichAgentWhatsAppForStoredListing(
           ...(fromSibling.nameCardImageUrl
             ? { nameCardImageUrl: fromSibling.nameCardImageUrl }
             : {}),
-        });
+        }, detailIsLive);
       }
     } catch {
       // try next sibling
@@ -180,10 +180,10 @@ export async function enrichAgentWhatsAppForStoredListing(
 
   if (!detailIsLive) {
     const { whatsappPhone: _drop, agentProfileUrl: _dropUrl, ...rest } = enriched;
-    return preserveStoredIdentity(storedContact, rest);
+    return preserveStoredIdentity(storedContact, rest, detailIsLive);
   }
 
-  return preserveStoredIdentity(storedContact, enriched);
+  return preserveStoredIdentity(storedContact, enriched, detailIsLive);
 }
 
 function pickTrustedSiblingStoredPhone(
@@ -220,11 +220,21 @@ function stripUntrustedLicencePhoneOnRedirect(
 
 function preserveStoredIdentity(
   stored: AgentContact | undefined,
-  enriched: AgentContact
+  enriched: AgentContact,
+  detailIsLive = true
 ): AgentContact {
-  if (!stored?.name && !stored?.license) return enriched;
+  let phone: string | undefined;
+  if (stored?.phone?.trim()) {
+    phone = stored.phone.trim();
+  } else if (detailIsLive && enriched.phone?.trim()) {
+    phone = enriched.phone.trim();
+  }
+  const withoutStrayPhone = { ...enriched, phone };
+  if (!stored?.name && !stored?.license) {
+    return withoutStrayPhone;
+  }
   return {
-    ...enriched,
+    ...withoutStrayPhone,
     name: stored.name ?? enriched.name,
     license: stored.license ?? enriched.license,
     whatsappText: stored.whatsappText ?? enriched.whatsappText,
