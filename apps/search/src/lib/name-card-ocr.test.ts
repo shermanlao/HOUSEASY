@@ -131,10 +131,15 @@ describe("resolveWhatsAppFromOcrVariants (regression fixtures)", () => {
 });
 
 describe("Centaline photographed name card", () => {
-  it("Benny desk photo OCR variants prefer agent mobile not branch hotline", async () => {
-    const variants = await loadOcrVariants("benny-photo-desk.json");
-    assert.equal(resolveWhatsAppFromOcrVariants(variants), "85260872576");
-    assert.notEqual(resolveWhatsAppFromOcrVariants(variants), "85268216615");
+  it("Benny desk photo resolves with tesseract.js only (no native binary)", async () => {
+    const buffer = await readFile(
+      path.join(FIXTURE_DIR, "agent-namecard-benny-photo.jpg")
+    );
+    await withTesseractPath("/missing/nonexistent", async () => {
+      const pick = await pickWhatsAppFromNameCardImageBuffer(buffer);
+      assert.equal(pick, "85260872576");
+      assert.notEqual(pick, "85268216615");
+    });
   });
 
   it("excludes service hotline when OCR labels 手提 vs 服務熱線", () => {

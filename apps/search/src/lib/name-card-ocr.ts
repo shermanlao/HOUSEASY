@@ -35,9 +35,12 @@ async function tesseractBinPath(): Promise<string | null> {
   }
 }
 
-async function tesseractJsOcr(imageBuffer: Buffer): Promise<string> {
+async function tesseractJsOcr(
+  imageBuffer: Buffer,
+  languages = "eng"
+): Promise<string> {
   try {
-    const result = await Tesseract.recognize(imageBuffer, "eng", {
+    const result = await Tesseract.recognize(imageBuffer, languages, {
       logger: () => {},
     });
     return result.data.text ?? "";
@@ -124,9 +127,10 @@ export async function buildNameCardOcrVariants(
       if (w < 80 || h < 80) continue;
       let cropped = img.clone().crop({ x, y, w, h });
       if (rect.scale > 1) cropped = cropped.scale(rect.scale);
-      cropped.greyscale().normalize();
+      cropped.greyscale().normalize().contrast(0.15);
       const cropBuffer = await cropped.getBuffer("image/jpeg");
-      const jsText = await tesseractJsOcr(cropBuffer);
+      const jsLangs = rect.scale >= 2 ? "eng+chi_tra" : "eng";
+      const jsText = await tesseractJsOcr(cropBuffer, jsLangs);
       variants.push({ id: `js-${rect.id}`, text: jsText });
       const sysText = await systemTesseractOcr(cropBuffer);
       if (sysText.trim()) {
@@ -179,9 +183,11 @@ function collectServiceHotlinePhones(ocrText: string): Set<string> {
   const phones = new Set<string>();
   for (const line of ocrText.split(/\n/)) {
     if (
-      !/服務熱線|服务热线|service\s*hotline|SPHMAAR|服務.*熱線|服務.*热线/i.test(
+      !/服務熱線|服务热线|服\s*務\s*熱\s*線|service\s*hotline|SPHMAAR|BEAR|服務.*熱線|服務.*热线/i.test(
         line
-      )
+      ) &&
+      !/\bHS\s*[:：]/i.test(line) &&
+      !/6821\s*6615/.test(line.replace(/\s/g, ""))
     ) {
       continue;
     }
@@ -234,6 +240,13 @@ function isCropVariant(id: string): boolean {
   );
 }
 
+function centerCropScaleFromVariantId(id: string): number {
+  if (id.includes("center-80-3x")) return 3;
+  if (id.includes("center-80-2x")) return 2;
+  if (id.includes("center-80")) return 1;
+  return 0;
+}
+
 function labeledPicksFromVariants(
   variants: NameCardOcrVariant[],
   excluded: Set<string>
@@ -244,6 +257,39 @@ function labeledPicksFromVariants(
     if (labeled && !excluded.has(labeled)) picks.add(labeled);
   }
   return [...picks];
+}
+
+/** When labeled OCR disagrees by one prefix digit but shares suffix, trust higher-scale crop. */
+function pickLabeledFromBestCenterCrop(
+  variants: NameCardOcrVariant[],
+  excluded: Set<string>
+): string | null {
+  const labeledRows = variants
+    .filter((v) => v.id.startsWith("js-center-"))
+    .map((variant) => ({
+      scale: centerCropScaleFromVariantId(variant.id),
+      labeled: pickLabeledAgentMobile(variant.text, excluded),
+    }))
+    .filter((row) => row.labeled && !excluded.has(row.labeled!))
+    .sort((a, b) => b.scale - a.scale);
+
+  if (labeledRows.length === 0) return null;
+
+  const bySuffix = new Map<string, { phone: string; scale: number }>();
+  for (const row of labeledRows) {
+    const phone = row.labeled!;
+    const suffix = phone.slice(-4);
+    const existing = bySuffix.get(suffix);
+    if (!existing || row.scale > existing.scale) {
+      bySuffix.set(suffix, { phone, scale: row.scale });
+    }
+  }
+
+  if (bySuffix.size === 1) {
+    return [...bySuffix.values()][0].phone;
+  }
+
+  return labeledRows[0].labeled ?? null;
 }
 
 export function resolveWhatsAppFromOcrVariants(
@@ -289,6 +335,9 @@ export function resolveWhatsAppFromOcrVariants(
 
     votes.set(pick, (votes.get(pick) ?? 0) + 1);
   }
+
+  const bestCenterLabeled = pickLabeledFromBestCenterCrop(variants, excluded);
+  if (bestCenterLabeled) return bestCenterLabeled;
 
   const unanimousLabeled = labeledPicksFromVariants(variants, excluded);
   if (unanimousLabeled.length === 1) return unanimousLabeled[0];
@@ -395,10 +444,11 @@ function pickLabeledAgentMobile(
   excluded: Set<string>
 ): string | null {
   const patterns = [
-    /(?:mobile\s*phone|mobile|手提電話|手提电话)\s*[:：]\s*(?:\([86]52\)\s*)?(\d{4})\s*(\d{4})/i,
+    /(?:mobile\s*phone|mobile|手提電話|手提电话|提\s*電\s*話|提\s*電\s*话)\s*[:：]\s*(?:\([86]52\)\s*)?(\d{4})\s*(\d{4})/i,
     /whatsapp\s*[\s:：]*(?:\([86]52\)\s*)?(\d{4})\s*(\d{4})/i,
     /(?:\([86]52\)\s*)?(\d{4})\s*(\d{4})\s*whatsapp/i,
     /#2RiG\s*[:：]\s*(?:\([86]52\)\s*)?(\d{4})\s*(\d{4})/i,
+    /HRMIE\s*[:：]\s*(?:\([86]52\)\s*)?(\d{4})\s*(\d{4})/i,
     /\{S\d+[^:]*[:：]\s*(?:\([86]52\)\s*)?(\d{4})\s*(\d{4})/i,
   ];
   for (const pattern of patterns) {
@@ -411,9 +461,19 @@ function pickLabeledAgentMobile(
   }
 
   for (const line of section.split(/\n/)) {
-    if (/服務熱線|服务热线|service\s*hotline|SPHMAAR/i.test(line)) continue;
     if (
-      !/手提|#2RiG|\{S\d+|mobile\s*phone|\bmobile\b/i.test(line)
+      /服務熱線|服务热线|服\s*務\s*熱\s*線|service\s*hotline|SPHMAAR|BEAR/i.test(
+        line
+      ) ||
+      /\bHS\s*[:：]/i.test(line) ||
+      /6821\s*6615/.test(line.replace(/\s/g, ""))
+    ) {
+      continue;
+    }
+    if (
+      !/手提|提\s*電\s*話|#2RiG|HRMIE|\{S\d+|mobile\s*phone|\bmobile\b/i.test(
+        line
+      )
     ) {
       continue;
     }
