@@ -22,6 +22,11 @@ export function normalizeAgentLicense(
   return m ? m[1].toUpperCase() : null;
 }
 
+/** Public SEO URL: `/hk/agent/s-535375` redirects to the agent profile JSON state. */
+export function ricacorpAgentUrlForLicense(license: string): string {
+  return `https://property.ricacorp.com/hk/agent/${normalizeAgentLicense(license)?.toLowerCase() ?? license.toLowerCase()}`;
+}
+
 export function parseRicacorpAgentProfileFromHtml(
   html: string,
   profileUrl?: string

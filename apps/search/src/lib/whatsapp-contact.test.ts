@@ -28,6 +28,15 @@ const FIXTURE_CHERIE_HTML = path.join(__dirname, "h28-namecard-btn.fixture.html"
 const FIXTURE_IVY_HTML = path.join(__dirname, "h28-namecard-ivy.fixture.html");
 const FIXTURE_MULTI_4144222 = path.join(__dirname, "h28-multi-4144222.fixture.html");
 const FIXTURE_MULTI_4144247 = path.join(__dirname, "h28-multi-4144247.fixture.html");
+const FIXTURE_CHLOE_DETAIL = path.join(__dirname, "h28-chloe-4144559.fixture.html");
+const FIXTURE_CHLOE_RICA = path.join(
+  __dirname,
+  "fixtures/ricacorp-chloe-s-543155.fixture.html"
+);
+const FIXTURE_DIRECTORY_2691 = path.join(
+  __dirname,
+  "h28-agent-directory-2691.fixture.html"
+);
 const FIXTURE_CHERIE_CARD = path.join(__dirname, "fixtures/agent-namecard-cherrie.jpg");
 const FIXTURE_IVY_CARD = path.join(__dirname, "fixtures/agent-namecard-ivy.jpg");
 const FIXTURE_BILLY_CARD = path.join(__dirname, "fixtures/agent-namecard-billy.jpg");
@@ -186,5 +195,38 @@ describe("h28 agent whatsapp integration", () => {
     });
     assert.equal(enriched.nameCardImageUrl, undefined);
     assert.equal(enriched.whatsappPhone, undefined);
+  });
+
+  it("Chloe 4144559 enriches via Ricacorp licence slug (no name card)", async () => {
+    const detail = await readFile(FIXTURE_CHLOE_DETAIL, "utf8");
+    const ricacorp = await readFile(FIXTURE_CHLOE_RICA, "utf8");
+    const directory = await readFile(FIXTURE_DIRECTORY_2691, "utf8");
+    const contact = {
+      name: "刁佩儀 Chloe",
+      license: "S-543155",
+      whatsappText: "刁佩儀 你好，我在 28Hse 看到這個樓盤",
+    };
+
+    const originalFetch = globalThis.fetch;
+    globalThis.fetch = async (input: RequestInfo | URL) => {
+      const url = String(input);
+      if (url.includes("property.ricacorp.com/hk/agent/s-543155")) {
+        return new Response(ricacorp, { status: 200 });
+      }
+      if (url.includes("www.28hse.com/agent/2691")) {
+        return new Response(directory, { status: 200 });
+      }
+      return originalFetch(input);
+    };
+
+    try {
+      const enriched = await enrichH28AgentWhatsApp(detail, contact);
+      assert.equal(enriched.whatsappPhone, "85252869896");
+      const link = buildListingWhatsAppLink(enriched);
+      assert.ok(link.href?.startsWith("https://wa.me/85252869896?text="));
+      assert.equal(link.missingPhone, false);
+    } finally {
+      globalThis.fetch = originalFetch;
+    }
   });
 });
