@@ -115,11 +115,12 @@ export function DeployPanel() {
           font-size: 0.875rem; padding: 0.5rem 0.75rem; border-radius: 0.375rem;
           border: 1px solid #d1d5db; background: #fff; cursor: pointer;
         }
-        .vps-panel button.primary { background: #2563eb; color: #fff; border-color: #2563eb; }
+        .vps-panel button.primary { background: #0f172a; color: #fff; border-color: #0f172a; }
+        .vps-panel button.primary:not(:disabled):hover { background: #1e293b; border-color: #1e293b; }
         .vps-panel button.danger { color: #b91c1c; }
         .vps-panel button:disabled { opacity: 0.5; cursor: not-allowed; }
         .vps-panel .bar { height: 8px; background: #e5e7eb; border-radius: 999px; overflow: hidden; margin: 0 0 0.75rem; }
-        .vps-panel .bar-run { display: none; height: 100%; width: 40%; background: #2563eb; animation: vps-slide 1.2s linear infinite; }
+        .vps-panel .bar-run { display: none; height: 100%; width: 40%; background: #0f172a; animation: vps-slide 1.2s linear infinite; }
         .vps-panel .bar.on .bar-run { display: block; }
         @keyframes vps-slide { from { transform: translateX(-100%); } to { transform: translateX(280%); } }
         .vps-panel pre.log {
