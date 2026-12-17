@@ -12,7 +12,7 @@
 3. 名片圖（**僅限**與 Houseasy 顯示聯絡人相符的 `nameCardBtn`；多代理放盤依牌照／姓名配對 `h28-agent-blocks.ts`，配不到則不沿用其他同事卡片）：
    - 下載公開 CDN 圖（`Accept: image/jpeg`）
    - 若有 Ricacorp **代理** QR → 同上，**僅在身份相符時**採用該頁 `AGENT.whatsapp`（避免「我的商店」QR 指向其他同事，例如 Ivy 卡片 QR → 趙君陽）
-   - 否則 **OCR**（`tesseract.js` 全圖 + 底部裁切重跑，並在可用時併用系統 `tesseract`）讀取卡片上標示的 WhatsApp／手提電話；**至少兩個 OCR 結果一致** 或（非 Tel/Fax 行）單一高可信結果才寫入，避免 3482→3432 類錯號；排除直屬主管、分行、傳真、內地 86；中原「直線 + 香港」兩個未標 WhatsApp 的號碼不猜
+   - 否則 **OCR**（`tesseract.js` 全圖 + 底部約 18% 裁切；系統 OCR 僅用 `/usr/bin/tesseract` 或 `TESSERACT_PATH`，**不用** `PATH` 上的 `tesseract`）讀取 WhatsApp／手提／Mobile Phone；Tel/Fax 行不用全圖單次結果，靠裁切／系統 OCR 共識；**排除**主管、傳真、直線（當同時有 Mobile Phone）、「Walk」誤判 WhatsApp；永不採用主管票；無共識則不寫入
 
 不經 28Hse Turnstile 聯絡 API。
 

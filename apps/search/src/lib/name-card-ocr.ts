@@ -1,4 +1,6 @@
+import { access } from "node:fs/promises";
 import { execFile } from "node:child_process";
+import { constants } from "node:fs";
 import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
@@ -9,6 +11,8 @@ import { normalizeHongKongWhatsAppDigits } from "@/lib/whatsapp-contact";
 
 const execFileAsync = promisify(execFile);
 
+const DEFAULT_TESSERACT_BIN = "/usr/bin/tesseract";
+
 const SUPERVISOR_SPLIT =
   /直屬主管|直属主管|supervisor\s*[:：]|主管\s*[:：]|fx\s+[a-z]/i;
 
@@ -18,6 +22,17 @@ const MAINLAND_HINT = /(?:^|[^\d])86[\s-]*1\d{10}|\+86|\(\s*86\s*\)/i;
 export function nameCardOcrNeedsConsensus(ocrText: string): boolean {
   const section = agentSectionBeforeSupervisor(ocrText);
   return /tel\s*:/i.test(section) && /fax\s*:/i.test(section);
+}
+
+async function tesseractBinPath(): Promise<string | null> {
+  const configured = process.env.TESSERACT_PATH?.trim();
+  const candidate = configured || DEFAULT_TESSERACT_BIN;
+  try {
+    await access(candidate, constants.X_OK);
+    return candidate;
+  } catch {
+    return null;
+  }
 }
 
 async function tesseractJsOcr(imageBuffer: Buffer): Promise<string> {
@@ -32,7 +47,9 @@ async function tesseractJsOcr(imageBuffer: Buffer): Promise<string> {
 }
 
 async function systemTesseractOcr(imageBuffer: Buffer): Promise<string> {
-  const bin = process.env.TESSERACT_PATH?.trim() || "tesseract";
+  const bin = await tesseractBinPath();
+  if (!bin) return "";
+
   const dir = await mkdtemp(path.join(tmpdir(), "houseasy-ocr-"));
   try {
     const imgPath = path.join(dir, "card.jpg");
@@ -67,7 +84,7 @@ export async function buildNameCardOcrVariants(
   try {
     const img = await Jimp.read(imageBuffer);
     const { width, height } = img.bitmap;
-    for (const frac of [0.18, 0.22] as const) {
+    for (const frac of [0.18] as const) {
       const y = Math.floor(height * (1 - frac));
       if (y <= 0 || height - y < 40) continue;
       const cropped = img
@@ -90,36 +107,142 @@ export async function buildNameCardOcrVariants(
   return variants;
 }
 
+function agentSectionBeforeSupervisor(ocrText: string): string {
+  const idx = ocrText.search(SUPERVISOR_SPLIT);
+  return idx >= 0 ? ocrText.slice(0, idx) : ocrText;
+}
+
+function collectSupervisorPhones(ocrText: string): Set<string> {
+  const phones = new Set<string>();
+  const idx = ocrText.search(SUPERVISOR_SPLIT);
+  if (idx >= 0) {
+    for (const phone of extractHkMobilesFromChunk(ocrText.slice(idx))) {
+      phones.add(phone);
+    }
+  }
+  const lines = ocrText.split(/\n/);
+  for (let i = 0; i < lines.length; i++) {
+    const line = lines[i];
+    if (
+      !/supervisor|主管|直屬|直属|lam\s*ken|lamken|浩然|楊|杨/i.test(line)
+    ) {
+      continue;
+    }
+    for (const phone of extractHkMobilesFromChunk(line)) phones.add(phone);
+    for (const phone of extractHkMobilesFromChunk(lines[i + 1] ?? "")) {
+      phones.add(phone);
+    }
+  }
+  return phones;
+}
+
+function collectFaxPhones(ocrText: string): Set<string> {
+  const phones = new Set<string>();
+  for (const line of ocrText.split(/\n/)) {
+    const faxMatch = line.match(
+      /fax\s*[:：]?\s*(?:\(852\)\s*)?(\d{4})\s*(\d{4})/i
+    );
+    if (!faxMatch) continue;
+    const normalized = normalizeHongKongWhatsAppDigits(
+      `${faxMatch[1]}${faxMatch[2]}`
+    );
+    if (normalized) phones.add(normalized);
+  }
+  return phones;
+}
+
+function collectDirectLinePhones(ocrText: string): Set<string> {
+  const phones = new Set<string>();
+  for (const line of ocrText.split(/\n/)) {
+    if (!/direct\s*line|直線|直线/i.test(line)) continue;
+    for (const phone of extractHkMobilesFromChunk(line)) phones.add(phone);
+  }
+  return phones;
+}
+
+function collectExcludedPhones(ocrText: string): Set<string> {
+  const excluded = new Set<string>();
+  const section = agentSectionBeforeSupervisor(ocrText);
+  for (const phone of collectSupervisorPhones(ocrText)) excluded.add(phone);
+  for (const phone of collectFaxPhones(ocrText)) excluded.add(phone);
+  if (/mobile\s*phone|手提/i.test(section)) {
+    for (const phone of collectDirectLinePhones(ocrText)) excluded.add(phone);
+  }
+  return excluded;
+}
+
+function isCropVariant(id: string): boolean {
+  return id.startsWith("js-crop-");
+}
+
 export function resolveWhatsAppFromOcrVariants(
   variants: NameCardOcrVariant[]
 ): string | null {
+  const fullJsText = variants.find((v) => v.id === "js-full")?.text ?? "";
+  const exclusionContext =
+    fullJsText ||
+    variants.find((v) => v.id === "system-full")?.text ||
+    variants.map((v) => v.text).join("\n");
+  const excluded = collectExcludedPhones(exclusionContext);
+  const fullJsPick = fullJsText
+    ? pickWhatsAppFromNameCardOcr(fullJsText, excluded)
+    : null;
+  const telFaxConsensus = nameCardOcrNeedsConsensus(fullJsText);
+
   const votes = new Map<string, number>();
-  const picks: { pick: string; text: string }[] = [];
 
   for (const variant of variants) {
-    const pick = pickWhatsAppFromNameCardOcr(variant.text);
-    if (!pick) continue;
+    let pick = pickWhatsAppFromNameCardOcr(variant.text, excluded);
+    if (!pick || excluded.has(pick)) continue;
+
+    if (telFaxConsensus && variant.id === "js-full") continue;
+
+    if (isCropVariant(variant.id)) {
+      if (excluded.has(pick)) continue;
+      if (fullJsPick && pick !== fullJsPick && !telFaxConsensus) continue;
+    }
+
     votes.set(pick, (votes.get(pick) ?? 0) + 1);
-    picks.push({ pick, text: variant.text });
   }
 
-  if (picks.length === 0) return null;
+  if (votes.size === 0) return null;
 
   const ranked = [...votes.entries()].sort((a, b) => b[1] - a[1]);
   const [winner, winnerVotes] = ranked[0];
-  if (ranked[1] && ranked[1][1] === winnerVotes) {
-    return null;
-  }
+  if (ranked[1] && ranked[1][1] === winnerVotes) return null;
 
   if (winnerVotes >= 2) return winner;
 
-  if (picks.length === 1) {
-    const { text } = picks[0];
-    if (nameCardOcrNeedsConsensus(text)) return null;
+  if (
+    winnerVotes === 1 &&
+    telFaxConsensus &&
+    variants.some((v) => isCropVariant(v.id))
+  ) {
+    return winner;
+  }
+
+  if (votes.size === 1 && winnerVotes === 1) {
+    if (telFaxConsensus && !variants.some((v) => isCropVariant(v.id))) {
+      return null;
+    }
+    if (fullJsPick === winner) return winner;
+    if (fullJsText) {
+      const ambiguous = countAgentMobiles(fullJsText, excluded) >= 2;
+      const labeled = pickLabeledAgentMobile(fullJsText, excluded);
+      if (ambiguous && (!labeled || labeled !== winner)) return null;
+    }
     return winner;
   }
 
   return null;
+}
+
+function countAgentMobiles(ocrText: string, excluded: Set<string>): number {
+  const section = agentSectionBeforeSupervisor(ocrText);
+  const phones = extractHkMobilesFromChunk(section).filter(
+    (p) => !excluded.has(p)
+  );
+  return new Set(phones).size;
 }
 
 /** @deprecated Prefer multi-variant OCR; kept for tests that inject raw text. */
@@ -142,14 +265,25 @@ function extractHkMobilesFromChunk(chunk: string): string[] {
   return [...found];
 }
 
+function lineHasWhatsAppMarker(line: string): boolean {
+  if (/whatsapp/i.test(line)) return true;
+  if (/\(wa\)/i.test(line)) return true;
+  if (/@\s*h\b/i.test(line)) return true;
+  if (/\bw\s*a\s*[:：]/i.test(line)) return true;
+  if (/\bwa\s*\)/i.test(line)) return true;
+  return false;
+}
+
 function whatsappMarkedNumbers(section: string): string[] {
   const marked = new Set<string>();
   const lines = section.split(/\n/);
   for (let i = 0; i < lines.length; i++) {
     const line = lines[i];
-    if (!/whatsapp|wa\)|\(wa\)|w\s*a/i.test(line)) continue;
+    if (!lineHasWhatsAppMarker(line)) continue;
     for (const phone of extractHkMobilesFromChunk(line)) marked.add(phone);
+    if (!/whatsapp/i.test(line)) continue;
     const next = lines[i + 1] ?? "";
+    if (/direct\s*line|fax|mobile\s*phone|直線|直线/i.test(next)) continue;
     for (const phone of extractHkMobilesFromChunk(next)) marked.add(phone);
   }
 
@@ -166,9 +300,24 @@ function whatsappMarkedNumbers(section: string): string[] {
   return [...marked];
 }
 
-function agentSectionBeforeSupervisor(ocrText: string): string {
-  const idx = ocrText.search(SUPERVISOR_SPLIT);
-  return idx >= 0 ? ocrText.slice(0, idx) : ocrText;
+function pickLabeledAgentMobile(
+  section: string,
+  excluded: Set<string>
+): string | null {
+  const patterns = [
+    /(?:mobile\s*phone|mobile|手提電話|手提电话)\s*[:：]\s*(?:\(852\)\s*)?(\d{4})\s*(\d{4})/i,
+    /whatsapp\s*[\s:：]*(?:\(852\)\s*)?(\d{4})\s*(\d{4})/i,
+    /(?:\(852\)\s*)?(\d{4})\s*(\d{4})\s*whatsapp/i,
+  ];
+  for (const pattern of patterns) {
+    const match = section.match(pattern);
+    if (!match) continue;
+    const labeled = normalizeHongKongWhatsAppDigits(
+      `${match[1]}${match[2]}`
+    );
+    if (labeled && !excluded.has(labeled)) return labeled;
+  }
+  return null;
 }
 
 function hasCentalineAmbiguousDualLine(section: string): boolean {
@@ -179,11 +328,18 @@ function hasCentalineAmbiguousDualLine(section: string): boolean {
   return mobiles.length >= 2 && whatsappMarkedNumbers(section).length === 0;
 }
 
+function hasDirectLineAndMobilePhone(section: string): boolean {
+  return /direct\s*line|直線|直线/i.test(section) && /mobile\s*phone/i.test(section);
+}
+
 /**
  * Pick one WhatsApp / agent mobile from public name-card OCR text.
  * Returns wa.me digits (852…) or null when ambiguous.
  */
-export function pickWhatsAppFromNameCardOcr(ocrText: string): string | null {
+export function pickWhatsAppFromNameCardOcr(
+  ocrText: string,
+  excludedPhones: Set<string> = new Set()
+): string | null {
   if (!ocrText.trim()) return null;
   if (MAINLAND_HINT.test(ocrText) && !/whatsapp/i.test(ocrText)) {
     // still allow if HK whatsapp explicitly marked in agent section
@@ -195,30 +351,40 @@ export function pickWhatsAppFromNameCardOcr(ocrText: string): string | null {
     return null;
   }
 
-  const labeledMobile = section.match(
-    /(?:mobile|手提電話|手提电话)\s*[:：]\s*(?:\(852\)\s*)?(\d{4})\s*(\d{4})/i
-  );
-  if (labeledMobile) {
-    const labeled = normalizeHongKongWhatsAppDigits(
-      `${labeledMobile[1]}${labeledMobile[2]}`
-    );
-    if (labeled) return labeled;
+  if (/direct\s*line|直線|直线/i.test(section) && !/mobile\s*phone/i.test(section)) {
+    return null;
   }
 
-  const marked = whatsappMarkedNumbers(section);
+  if (hasDirectLineAndMobilePhone(section)) {
+    const labeled = pickLabeledAgentMobile(section, excludedPhones);
+    if (labeled) return labeled;
+    return null;
+  }
+
+  const labeled = pickLabeledAgentMobile(section, excludedPhones);
+  if (labeled) return labeled;
+
+  const marked = whatsappMarkedNumbers(section).filter(
+    (p) => !excludedPhones.has(p)
+  );
   if (marked.length === 1) return marked[0];
   if (marked.length > 1) return null;
 
   const licenseIdx = section.search(/[SE]-\d{5,6}/i);
   if (licenseIdx > 0) {
     const beforeLicense = section.slice(0, licenseIdx);
-    const beforePhones = extractHkMobilesFromChunk(beforeLicense);
+    const beforePhones = extractHkMobilesFromChunk(beforeLicense).filter(
+      (p) => !excludedPhones.has(p)
+    );
     const uniqueBefore = [...new Set(beforePhones)];
     if (uniqueBefore.length === 1) return uniqueBefore[0];
   }
 
-  const mobiles = extractHkMobilesFromChunk(section);
-  if (mobiles.length === 1) return mobiles[0];
+  const mobiles = extractHkMobilesFromChunk(section).filter(
+    (p) => !excludedPhones.has(p)
+  );
+  const uniqueMobiles = [...new Set(mobiles)];
+  if (uniqueMobiles.length === 1) return uniqueMobiles[0];
   return null;
 }
 
