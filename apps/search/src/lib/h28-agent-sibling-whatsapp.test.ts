@@ -90,4 +90,68 @@ describe("agent contact merge on expired 28Hse detail", () => {
       else process.env.TESSERACT_PATH = prevTess;
     }
   });
+
+  it("expired Jackie prefers sibling name-card 85293447680 over Ricacorp licence", async () => {
+    const redirectHtml = await readFile(
+      path.join(__dirname, "h28-jackie-4012798-redirect.fixture.html"),
+      "utf8"
+    );
+    const JACKIE_STORED = {
+      name: "萬頴心 Man Wing Sum Jackie",
+      license: "S-504895",
+      whatsappText: "查詢",
+    };
+    const wrongRica = `<script id="serverApp-state" type="application/json">${JSON.stringify(
+      {
+        AGENT: {
+          mobile: "63609780",
+          licenseNo: "S-504895",
+        },
+      }
+    )}</script>`;
+
+    const originalFetch = globalThis.fetch;
+    globalThis.fetch = async (input: RequestInfo | URL) => {
+      const url = String(input);
+      if (url.includes("property.ricacorp.com/hk/agent/s-504895")) {
+        return new Response(wrongRica, { status: 200 });
+      }
+      return originalFetch(input);
+    };
+
+    const prevTess = process.env.TESSERACT_PATH;
+    process.env.TESSERACT_PATH = "/tmp/nobin/no-tesseract";
+
+    try {
+      const enriched = await enrichAgentWhatsAppForStoredListing({
+        html: redirectHtml,
+        externalId: "4012798",
+        type: "sale",
+        storedContact: JACKIE_STORED,
+        parsedContact: { name: "Squarefoot 樓盤" },
+        listingId: "expired-jackie",
+        siblingsOverride: [
+          {
+            id: "live-jackie",
+            externalId: "4144249",
+            detailUrl: "https://www.28hse.com/buy/apartment/property-4144249",
+            type: "sale",
+            metadata: JSON.stringify({
+              agentContact: {
+                ...JACKIE_STORED,
+                whatsappPhone: "85293447680",
+              },
+            }),
+          },
+        ],
+      });
+      assert.equal(pickAgentWhatsAppPhone(enriched), "85293447680");
+      assert.notEqual(pickAgentWhatsAppPhone(enriched), "85263609780");
+      assert.equal(enriched.agentProfileUrl, undefined);
+    } finally {
+      globalThis.fetch = originalFetch;
+      if (prevTess === undefined) delete process.env.TESSERACT_PATH;
+      else process.env.TESSERACT_PATH = prevTess;
+    }
+  });
 });

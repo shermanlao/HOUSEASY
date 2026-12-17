@@ -193,14 +193,24 @@ export async function resolveWhatsAppFromNameCardImage(
   return agentProfileUrl ? { agentProfileUrl } : {};
 }
 
+export interface EnrichH28AgentWhatsAppOptions {
+  /**
+   * Ricacorp licence slug + 28Hse company directory (no listing name card).
+   * Disable on expired detail redirects — use sibling name cards instead.
+   */
+  allowRemoteLicenceSources?: boolean;
+}
+
 /**
  * Resolve agent WhatsApp from public 28Hse markup and linked agency pages.
  * Does not call 28Hse contact/Turnstile endpoints.
  */
 export async function enrichH28AgentWhatsApp(
   html: string,
-  contact: AgentContact
+  contact: AgentContact,
+  options: EnrichH28AgentWhatsAppOptions = {}
 ): Promise<AgentContact> {
+  const allowRemoteLicenceSources = options.allowRemoteLicenceSources !== false;
   const nameCardImageUrl = extractAgentNameCardForContact(html, contact);
   const profileUrls = extractRicacorpAgentProfileUrls(html);
   let agentProfileUrl: string | undefined;
@@ -237,7 +247,7 @@ export async function enrichH28AgentWhatsApp(
     }
   }
 
-  if (!whatsappPhone && contact.license) {
+  if (allowRemoteLicenceSources && !whatsappPhone && contact.license) {
     const byLicenseUrl = ricacorpAgentUrlForLicense(contact.license);
     const matched = await tryMatchedRicacorpProfile(byLicenseUrl, contact);
     if (matched.whatsappPhone) {
@@ -248,7 +258,7 @@ export async function enrichH28AgentWhatsApp(
     }
   }
 
-  if (!whatsappPhone) {
+  if (allowRemoteLicenceSources && !whatsappPhone) {
     const directoryUrl = extractH28CompanyAgentDirectoryUrl(html);
     if (directoryUrl) {
       try {

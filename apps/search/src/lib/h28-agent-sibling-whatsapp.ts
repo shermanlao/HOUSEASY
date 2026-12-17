@@ -92,31 +92,51 @@ export async function enrichAgentWhatsAppForStoredListing(
 
   const fetchHtml = fetchSiblingHtml ?? (async (url: string) => (await fetchWithCompliance(url)).text());
 
+  const detailIsLive = listingDetailHtmlLooksLikeProperty(html, externalId);
   const contactForEnrich = agentContactForEnrich(
     parsedContact,
     storedContact,
     { html, externalId }
   );
-  let enriched = await enrichH28AgentWhatsApp(html, contactForEnrich);
-  enriched = preferStoredWhatsAppPhone(storedContact, enriched);
-
-  if (pickAgentWhatsAppPhone(enriched)) {
-    return preserveStoredIdentity(storedContact, enriched);
-  }
 
   const siblings =
     siblingsOverride ??
     (await findSiblingH28ListingsForContact(contactForEnrich, listingId));
 
+  const siblingStoredPhone = pickTrustedSiblingStoredPhone(siblings);
+
+  let enriched = await enrichH28AgentWhatsApp(html, contactForEnrich, {
+    allowRemoteLicenceSources: detailIsLive,
+  });
+  enriched = preferStoredWhatsAppPhone(storedContact, enriched);
+  enriched = stripUntrustedLicencePhoneOnRedirect(
+    enriched,
+    detailIsLive,
+    siblingStoredPhone
+  );
+
+  if (pickAgentWhatsAppPhone(enriched)) {
+    return preserveStoredIdentity(storedContact, enriched);
+  }
+
+  if (siblingStoredPhone) {
+    return preserveStoredIdentity(storedContact, {
+      ...enriched,
+      whatsappPhone: siblingStoredPhone,
+      agentProfileUrl: undefined,
+    });
+  }
+
   for (const sibling of siblings) {
     const siblingMeta = parseListingMetadata(sibling.metadata);
-    const siblingStoredPhone = pickAgentWhatsAppPhone(
+    const rowStoredPhone = pickAgentWhatsAppPhone(
       siblingMeta.agentContact ?? {}
     );
-    if (siblingStoredPhone) {
+    if (rowStoredPhone) {
       return preserveStoredIdentity(storedContact, {
         ...enriched,
-        whatsappPhone: siblingStoredPhone,
+        whatsappPhone: rowStoredPhone,
+        agentProfileUrl: undefined,
       });
     }
 
@@ -158,7 +178,44 @@ export async function enrichAgentWhatsAppForStoredListing(
     }
   }
 
+  if (!detailIsLive) {
+    const { whatsappPhone: _drop, agentProfileUrl: _dropUrl, ...rest } = enriched;
+    return preserveStoredIdentity(storedContact, rest);
+  }
+
   return preserveStoredIdentity(storedContact, enriched);
+}
+
+function pickTrustedSiblingStoredPhone(
+  siblings: SiblingListingRow[]
+): string | null {
+  for (const sibling of siblings) {
+    const phone = pickAgentWhatsAppPhone(
+      parseListingMetadata(sibling.metadata).agentContact ?? {}
+    );
+    if (phone) return phone;
+  }
+  return null;
+}
+
+/** On redirects, never keep Ricacorp licence numbers when siblings carry name-card mobiles. */
+function stripUntrustedLicencePhoneOnRedirect(
+  enriched: AgentContact,
+  detailIsLive: boolean,
+  siblingStoredPhone: string | null
+): AgentContact {
+  if (detailIsLive) return enriched;
+  const phone = pickAgentWhatsAppPhone(enriched);
+  if (!phone) return enriched;
+  if (siblingStoredPhone && phone !== siblingStoredPhone) {
+    const { whatsappPhone: _w, agentProfileUrl: _p, ...rest } = enriched;
+    return rest;
+  }
+  if (!siblingStoredPhone && enriched.agentProfileUrl?.includes("/agent/s-")) {
+    const { whatsappPhone: _w, agentProfileUrl: _p, ...rest } = enriched;
+    return rest;
+  }
+  return enriched;
 }
 
 function preserveStoredIdentity(
