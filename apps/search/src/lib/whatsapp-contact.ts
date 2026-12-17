@@ -1,4 +1,5 @@
 import type { AgentContact } from "@/lib/listing-metadata";
+import { parsedAgentContactSupersedesStored } from "@/lib/h28-listing-detail-validity";
 
 /** Digits only, including Hong Kong country code 852, suitable for wa.me/{digits}. */
 export function normalizeHongKongWhatsAppDigits(
@@ -46,9 +47,32 @@ export function pickAgentWhatsAppPhone(contact: AgentContact): string | null {
 /** Merge stored contact into parsed detail contact before enrich; keep a reliable stored WhatsApp. */
 export function agentContactForEnrich(
   parsed: AgentContact | undefined,
-  stored: AgentContact | undefined
+  stored: AgentContact | undefined,
+  context?: { html?: string; externalId?: string }
 ): AgentContact {
-  const merged: AgentContact = { ...stored, ...parsed };
+  const useParsed =
+    !context?.html ||
+    !context?.externalId ||
+    parsedAgentContactSupersedesStored(
+      parsed,
+      stored,
+      context.html,
+      context.externalId
+    );
+
+  const merged: AgentContact = useParsed
+    ? { ...stored, ...parsed }
+    : {
+        ...parsed,
+        ...stored,
+        name: stored?.name ?? parsed?.name,
+        license: stored?.license ?? parsed?.license,
+        phone: stored?.phone ?? parsed?.phone,
+        whatsappText: stored?.whatsappText ?? parsed?.whatsappText,
+        agentProfileUrl: stored?.agentProfileUrl ?? parsed?.agentProfileUrl,
+        nameCardImageUrl: stored?.nameCardImageUrl ?? parsed?.nameCardImageUrl,
+      };
+
   const storedPhone = pickAgentWhatsAppPhone(stored ?? {});
   if (storedPhone) {
     merged.whatsappPhone = storedPhone;

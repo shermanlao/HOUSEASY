@@ -26,6 +26,7 @@
 | `npx tsx scripts/refresh-h28-listing.ts <externalId>` | 單筆重抓詳情並 enrich |
 | `npm run backfill:agent-whatsapp` | 最多 500 筆尚無 `whatsappPhone` 的 28Hse 樓盤 |
 | `npm run backfill:agent-whatsapp -- 4144305 4144242` | 指定 `externalId` |
+| （過期詳情 redirect） | 保留 DB 內代理姓名／牌照；向同代理另一仍有效 28Hse 放盤借用名片 OCR |
 | `npm run backfill:agent-whatsapp -- --all` | 全部 28Hse（慎用，請求多） |
 | `npm run sync:h28` | 僅在 `shouldRefreshDetail` 為真時重抓詳情（預設約 7 日，`H28_DETAIL_REFRESH_HOURS`）；**增量列表**在整頁 externalId 皆已存在時會停，不會逐頁重 enrich 舊盤 |
 

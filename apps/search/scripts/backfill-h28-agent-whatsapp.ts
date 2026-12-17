@@ -11,12 +11,9 @@
  * Respects sync delay between HTTP requests (≥1s).
  */
 import { parseListingMetadata } from "../src/lib/listing-metadata";
-import { enrichH28AgentWhatsApp } from "../src/lib/h28-agent-whatsapp";
-import {
-  agentContactForEnrich,
-  pickAgentWhatsAppPhone,
-  preferStoredWhatsAppPhone,
-} from "../src/lib/whatsapp-contact";
+import { enrichAgentWhatsAppForStoredListing } from "../src/lib/h28-agent-sibling-whatsapp";
+import { listingDetailHtmlLooksLikeProperty } from "../src/lib/h28-listing-detail-validity";
+import { pickAgentWhatsAppPhone } from "../src/lib/whatsapp-contact";
 import { prisma } from "../src/lib/db";
 import { fetchWithCompliance } from "../src/sync/base";
 import { parseH28DetailHtml } from "../src/sync/h28";
@@ -44,14 +41,21 @@ async function enrichListing(
     )?.metadata
   );
   const storedContact = storedMeta.agentContact;
-  const contactForEnrich = agentContactForEnrich(parsedContact, storedContact);
-  let enrichedContact = await enrichH28AgentWhatsApp(html, contactForEnrich);
-  enrichedContact = preferStoredWhatsAppPhone(storedContact, enrichedContact);
+  const enrichedContact = await enrichAgentWhatsAppForStoredListing({
+    html,
+    externalId,
+    type,
+    storedContact,
+    parsedContact,
+    listingId,
+  });
   if (!pickAgentWhatsAppPhone(enrichedContact)) return false;
 
   const metadata = {
     ...storedMeta,
-    ...detail.metadata,
+    ...(listingDetailHtmlLooksLikeProperty(html, externalId)
+      ? detail.metadata
+      : {}),
     agentContact: enrichedContact,
   };
 
