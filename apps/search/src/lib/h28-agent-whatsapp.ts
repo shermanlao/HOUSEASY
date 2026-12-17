@@ -1,6 +1,7 @@
 import { Jimp } from "jimp";
 import jsQR from "jsqr";
 import type { AgentContact } from "@/lib/listing-metadata";
+import { extractAgentNameCardForContact } from "@/lib/h28-agent-blocks";
 import { pickWhatsAppFromNameCardImageBuffer } from "@/lib/name-card-ocr";
 import {
   parseRicacorpAgentProfileFromHtml,
@@ -41,24 +42,17 @@ function normalizeRicacorpAgentProfileUrl(raw: string): string | null {
 }
 
 /**
- * Agent name-card image on 28Hse CDN.
- * 28Hse often exposes the card on the 卡片 control as `nameCardBtn` + `attr`, not `<img src>`.
+ * @deprecated Use extractAgentNameCardForContact(html, contact) for listing-safe lookup.
  */
-export function extractAgentNameCardImageUrl(html: string): string | undefined {
+export function extractAgentNameCardImageUrl(
+  html: string,
+  contact?: AgentContact
+): string | undefined {
+  if (contact) {
+    return extractAgentNameCardForContact(html, contact);
+  }
   const btnAttr = html.match(NAME_CARD_BTN_ATTR) ?? html.match(NAME_CARD_BTN_ATTR_ALT);
-  if (btnAttr?.[1]) return btnAttr[1];
-
-  const cardLink = html.match(
-    /<a[^>]+href="[^"]*property\.ricacorp\.com\/hk\/agent\/[^"]+"[^>]*>[\s\S]*?<img[^>]+src="(https?:\/\/i\d\.28hse\.com\/[^"]+_large\.jpg)"/i
-  );
-  if (cardLink?.[1]) return cardLink[1];
-
-  const nearCardLabel = html.match(
-    /卡片[\s\S]{0,400}?<img[^>]+src="(https?:\/\/i\d\.28hse\.com\/[^"]+_large\.jpg)"/i
-  );
-  if (nearCardLabel?.[1]) return nearCardLabel[1];
-
-  return undefined;
+  return btnAttr?.[1];
 }
 
 export async function decodeUrlFromNameCardQrImageBuffer(
@@ -198,19 +192,27 @@ export async function enrichH28AgentWhatsApp(
   html: string,
   contact: AgentContact
 ): Promise<AgentContact> {
-  const nameCardImageUrl = extractAgentNameCardImageUrl(html);
+  const nameCardImageUrl = extractAgentNameCardForContact(html, contact);
   const profileUrls = extractRicacorpAgentProfileUrls(html);
-  let agentProfileUrl = profileUrls[0];
+  let agentProfileUrl: string | undefined;
 
   let whatsappPhone =
     normalizeHongKongWhatsAppDigits(contact.whatsappPhone) ??
     normalizeHongKongWhatsAppDigits(contact.phone) ??
     undefined;
 
-  if (!whatsappPhone && agentProfileUrl) {
-    const matched = await tryMatchedRicacorpProfile(agentProfileUrl, contact);
-    if (matched.whatsappPhone) whatsappPhone = matched.whatsappPhone;
-    agentProfileUrl = matched.agentProfileUrl ?? agentProfileUrl;
+  if (!whatsappPhone) {
+    for (const profileUrl of profileUrls) {
+      const matched = await tryMatchedRicacorpProfile(profileUrl, contact);
+      if (matched.agentProfileUrl && !agentProfileUrl) {
+        agentProfileUrl = matched.agentProfileUrl;
+      }
+      if (matched.whatsappPhone) {
+        whatsappPhone = matched.whatsappPhone;
+        agentProfileUrl = matched.agentProfileUrl ?? profileUrl;
+        break;
+      }
+    }
   }
 
   if (!whatsappPhone && nameCardImageUrl) {

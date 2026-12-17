@@ -38,6 +38,8 @@ import {
   withSlowStepHeartbeat,
 } from "@/lib/sync-progress";
 import { isIncrementalSyncMode, type SyncFetchMode } from "@/lib/sync-mode";
+import { primaryAgentContactFromHtml } from "@/lib/h28-agent-blocks";
+import { normalizeAgentLicense } from "@/lib/ricacorp-agent";
 import { enrichH28AgentWhatsApp } from "@/lib/h28-agent-whatsapp";
 import { fetchWithCompliance } from "./base";
 
@@ -535,7 +537,7 @@ function parseAgentMetadata(
     .trim();
 
   const companyAddress = bodyText.match(/公司地址:\s*([^公司牌照]+)/)?.[1]?.trim();
-  const companyLicense = bodyText.match(/公司牌照號碼:\s*([A-Z]-\d+)/)?.[1];
+  const companyLicense = bodyText.match(/公司牌照號碼[：:]\s*([SE]-\d+)/i)?.[1];
   const companyUrl = $("a[href*='/agent/']").first().attr("href");
 
   const contactHeading = $("h4")
@@ -547,7 +549,14 @@ function parseAgentMetadata(
     .split("卡片")[0]
     .trim();
 
-  const contactLicense = bodyText.match(/代理個人牌照號碼:\s*([A-Z]-\d+)/)?.[1];
+  const contactLicenseRaw = (() => {
+    const blocks = bodyText.split(/代理個人牌照號碼[：:]/i);
+    const tail = blocks[blocks.length - 1] ?? "";
+    return tail.match(/^\s*([SE]-\d+)/i)?.[1];
+  })();
+  const contactLicense = contactLicenseRaw
+    ? normalizeAgentLicense(contactLicenseRaw) ?? undefined
+    : undefined;
   const phone =
     $("a[href^='tel:']").first().attr("href")?.replace("tel:", "") ??
     $("[attr1][class*='phone'], .phone, .tel").first().attr("attr1") ??
@@ -571,7 +580,7 @@ function parseAgentMetadata(
         }
       : undefined;
 
-  const agentContact =
+  let agentContact =
     contactHeading || phone || whatsappText
       ? {
           name: contactHeading || undefined,
@@ -580,6 +589,8 @@ function parseAgentMetadata(
           whatsappText,
         }
       : undefined;
+
+  agentContact = primaryAgentContactFromHtml(html, agentContact);
 
   return { propertyRefNo, agentCompany, agentContact };
 }

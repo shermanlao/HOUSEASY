@@ -15,13 +15,23 @@ import {
   extractRicacorpAgentProfileUrls,
   parseRicacorpWhatsAppFromAgentPageHtml,
 } from "./h28-agent-whatsapp";
+import {
+  extractAgentNameCardForContact,
+  parseH28AgentBlocksFromHtml,
+  pickAgentBlockForContact,
+} from "./h28-agent-blocks";
 import { pickWhatsAppFromNameCardImageBuffer } from "./name-card-ocr";
+import { parseH28DetailHtml } from "../sync/h28";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const FIXTURE_CHERIE_HTML = path.join(__dirname, "h28-namecard-btn.fixture.html");
 const FIXTURE_IVY_HTML = path.join(__dirname, "h28-namecard-ivy.fixture.html");
+const FIXTURE_MULTI_4144222 = path.join(__dirname, "h28-multi-4144222.fixture.html");
+const FIXTURE_MULTI_4144247 = path.join(__dirname, "h28-multi-4144247.fixture.html");
 const FIXTURE_CHERIE_CARD = path.join(__dirname, "fixtures/agent-namecard-cherrie.jpg");
 const FIXTURE_IVY_CARD = path.join(__dirname, "fixtures/agent-namecard-ivy.jpg");
+const FIXTURE_BILLY_CARD = path.join(__dirname, "fixtures/agent-namecard-billy.jpg");
+const FIXTURE_VINCENT_CARD = path.join(__dirname, "fixtures/agent-namecard-vincent.jpg");
 
 describe("normalizeHongKongWhatsAppDigits", () => {
   it("accepts spaced HK mobile", () => {
@@ -120,5 +130,60 @@ describe("h28 agent whatsapp integration", () => {
     });
     assert.equal(enriched.whatsappPhone, undefined);
     assert.equal(buildListingWhatsAppLink(enriched).href, null);
+  });
+
+  it("parses lowercase agent licence from detail html", async () => {
+    const html = await readFile(FIXTURE_CHERIE_HTML, "utf8");
+    const detail = parseH28DetailHtml(html, "sale");
+    assert.equal(detail.metadata.agentContact?.license, "S-535375");
+  });
+
+  it("property-4144222 uses displayed contact Billy card not first agent", async () => {
+    const html = await readFile(FIXTURE_MULTI_4144222, "utf8");
+    const contact = { name: "黃華標 Billy Wong", license: "S-460257", whatsappText: "查詢" };
+    const blocks = parseH28AgentBlocksFromHtml(html);
+    const block = pickAgentBlockForContact(blocks, contact);
+    assert.ok(block?.nameCardImageUrl?.includes("202102010308432400499"));
+    assert.ok(!block?.nameCardImageUrl?.includes("202207221237212928514"));
+
+    const cardUrl = extractAgentNameCardForContact(html, contact);
+    assert.equal(cardUrl, block?.nameCardImageUrl);
+
+    const fromOcr = await pickWhatsAppFromNameCardImageBuffer(
+      await readFile(FIXTURE_BILLY_CARD)
+    );
+    assert.equal(fromOcr, "85290839592");
+
+    const enriched = await enrichH28AgentWhatsApp(html, contact);
+    assert.equal(enriched.whatsappPhone, "85290839592");
+    assert.notEqual(enriched.whatsappPhone, "85291363448");
+  });
+
+  it("property-4144247 uses displayed contact Vincent card not May Li", async () => {
+    const html = await readFile(FIXTURE_MULTI_4144247, "utf8");
+    const contact = { name: "胡勇 Vincent Wu", license: "E-497644", whatsappText: "查詢" };
+    const block = pickAgentBlockForContact(parseH28AgentBlocksFromHtml(html), contact);
+    assert.ok(block?.nameCardImageUrl?.includes("202605041550326489019"));
+    assert.ok(!block?.nameCardImageUrl?.includes("202112121030348393851"));
+
+    const fromOcr = await pickWhatsAppFromNameCardImageBuffer(
+      await readFile(FIXTURE_VINCENT_CARD)
+    );
+    assert.ok(fromOcr);
+    assert.notEqual(fromOcr, "85268884855");
+
+    const enriched = await enrichH28AgentWhatsApp(html, contact);
+    assert.equal(enriched.whatsappPhone, fromOcr);
+    assert.notEqual(enriched.whatsappPhone, "85268884855");
+  });
+
+  it("does not attach another agent card when displayed contact is unmatched", async () => {
+    const html = await readFile(FIXTURE_MULTI_4144222, "utf8");
+    const enriched = await enrichH28AgentWhatsApp(html, {
+      name: "未知代理 Unknown Agent",
+      whatsappText: "查詢",
+    });
+    assert.equal(enriched.nameCardImageUrl, undefined);
+    assert.equal(enriched.whatsappPhone, undefined);
   });
 });
