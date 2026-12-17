@@ -28,6 +28,7 @@
 - 執行：`npm run sync:h28`
 - 單筆更新：`npx tsx scripts/refresh-h28-listing.ts <externalId>`
 - 全量補齊詳情：`npx tsx scripts/backfill-h28-listings.ts`
+- 補寫代理 WhatsApp（既有盤）：`npm run backfill:agent-whatsapp`（見 [listing-agent-whatsapp.md](./listing-agent-whatsapp.md)）
 
 ### squarefoot.ts
 

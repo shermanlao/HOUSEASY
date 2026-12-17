@@ -1,6 +1,12 @@
 import { Jimp } from "jimp";
 import jsQR from "jsqr";
 import type { AgentContact } from "@/lib/listing-metadata";
+import { pickWhatsAppFromNameCardImageBuffer } from "@/lib/name-card-ocr";
+import {
+  parseRicacorpAgentProfileFromHtml,
+  ricacorpProfileConflictsWithContact,
+  ricacorpProfileMatchesListingContact,
+} from "@/lib/ricacorp-agent";
 import { normalizeHongKongWhatsAppDigits } from "@/lib/whatsapp-contact";
 import { delay, fetchWithCompliance } from "@/sync/base";
 
@@ -69,7 +75,9 @@ export async function decodeUrlFromNameCardQrImageBuffer(
   }
 }
 
-async function fetchNameCardImageBuffer(imageUrl: string): Promise<Buffer> {
+export async function fetchNameCardImageBuffer(
+  imageUrl: string
+): Promise<Buffer> {
   await delay();
   const response = await fetch(imageUrl, {
     headers: {
@@ -96,41 +104,42 @@ export async function decodeUrlFromNameCardQrImageUrl(
   }
 }
 
-function decodeRicacorpServerAppState(raw: string): unknown {
-  const unescaped = raw.replace(/&q;/g, '"').replace(/&amp;/g, "&");
-  return JSON.parse(unescaped) as unknown;
-}
-
+/** @deprecated Use parseRicacorpAgentProfileFromHtml */
 export function parseRicacorpWhatsAppFromAgentPageHtml(
   html: string
 ): string | null {
-  const stateMatch = html.match(
-    /<script id="serverApp-state" type="application\/json">([\s\S]*?)<\/script>/
-  );
-  if (!stateMatch?.[1]) return null;
-
-  try {
-    const state = decodeRicacorpServerAppState(stateMatch[1]) as {
-      AGENT?: { whatsapp?: string; mobile?: string };
-    };
-    const whatsapp = state.AGENT?.whatsapp?.trim();
-    const mobile = state.AGENT?.mobile?.trim();
-    const raw = whatsapp || mobile;
-    return raw ? normalizeHongKongWhatsAppDigits(raw) : null;
-  } catch {
-    return null;
-  }
+  return parseRicacorpAgentProfileFromHtml(html)?.whatsappDigits ?? null;
 }
 
-export async function fetchRicacorpAgentWhatsAppDigits(
-  profileUrl: string
-): Promise<string | null> {
+async function tryMatchedRicacorpProfile(
+  profileUrl: string,
+  contact: AgentContact
+): Promise<{ whatsappPhone?: string; agentProfileUrl?: string }> {
   try {
     const response = await fetchWithCompliance(profileUrl);
-    const html = await response.text();
-    return parseRicacorpWhatsAppFromAgentPageHtml(html);
+    const profile = parseRicacorpAgentProfileFromHtml(
+      await response.text(),
+      profileUrl
+    );
+    if (!profile) return { agentProfileUrl: profileUrl };
+
+    if (ricacorpProfileConflictsWithContact(profile, contact)) {
+      return { agentProfileUrl: profileUrl };
+    }
+
+    if (
+      profile.whatsappDigits &&
+      ricacorpProfileMatchesListingContact(profile, contact)
+    ) {
+      return {
+        whatsappPhone: profile.whatsappDigits,
+        agentProfileUrl: profileUrl,
+      };
+    }
+
+    return { agentProfileUrl: profileUrl };
   } catch {
-    return null;
+    return {};
   }
 }
 
@@ -140,24 +149,45 @@ export interface NameCardWhatsAppResolution {
 }
 
 /**
- * Read agent WhatsApp from the public 28Hse name-card image: QR on the card → agency agent page.
- * Does not OCR the card or call 28Hse Turnstile contact APIs.
+ * Resolve WhatsApp from public name card: matched Ricacorp QR/profile, else OCR.
  */
 export async function resolveWhatsAppFromNameCardImage(
-  nameCardImageUrl: string
+  nameCardImageUrl: string,
+  contact: AgentContact
 ): Promise<NameCardWhatsAppResolution> {
-  const qrPayload = await decodeUrlFromNameCardQrImageUrl(nameCardImageUrl);
-  if (!qrPayload) return {};
-
-  const agentProfileUrl = normalizeRicacorpAgentProfileUrl(qrPayload);
-  if (!agentProfileUrl) return {};
-
-  const whatsappPhone = await fetchRicacorpAgentWhatsAppDigits(agentProfileUrl);
-  if (!whatsappPhone) {
-    return { agentProfileUrl };
+  let imageBuffer: Buffer;
+  try {
+    imageBuffer = await fetchNameCardImageBuffer(nameCardImageUrl);
+  } catch {
+    return {};
   }
 
-  return { whatsappPhone, agentProfileUrl };
+  const qrPayload = await decodeUrlFromNameCardQrImageBuffer(imageBuffer);
+  let agentProfileUrl: string | undefined;
+  if (qrPayload) {
+    agentProfileUrl =
+      normalizeRicacorpAgentProfileUrl(qrPayload) ?? undefined;
+    if (agentProfileUrl) {
+      const fromProfile = await tryMatchedRicacorpProfile(
+        agentProfileUrl,
+        contact
+      );
+      if (fromProfile.whatsappPhone) {
+        return {
+          whatsappPhone: fromProfile.whatsappPhone,
+          agentProfileUrl: fromProfile.agentProfileUrl,
+        };
+      }
+      agentProfileUrl = fromProfile.agentProfileUrl ?? agentProfileUrl;
+    }
+  }
+
+  const fromOcr = await pickWhatsAppFromNameCardImageBuffer(imageBuffer);
+  if (fromOcr) {
+    return { whatsappPhone: fromOcr, ...(agentProfileUrl ? { agentProfileUrl } : {}) };
+  }
+
+  return agentProfileUrl ? { agentProfileUrl } : {};
 }
 
 /**
@@ -178,12 +208,16 @@ export async function enrichH28AgentWhatsApp(
     undefined;
 
   if (!whatsappPhone && agentProfileUrl) {
-    const fromRica = await fetchRicacorpAgentWhatsAppDigits(agentProfileUrl);
-    if (fromRica) whatsappPhone = fromRica;
+    const matched = await tryMatchedRicacorpProfile(agentProfileUrl, contact);
+    if (matched.whatsappPhone) whatsappPhone = matched.whatsappPhone;
+    agentProfileUrl = matched.agentProfileUrl ?? agentProfileUrl;
   }
 
   if (!whatsappPhone && nameCardImageUrl) {
-    const fromCard = await resolveWhatsAppFromNameCardImage(nameCardImageUrl);
+    const fromCard = await resolveWhatsAppFromNameCardImage(
+      nameCardImageUrl,
+      contact
+    );
     if (fromCard.agentProfileUrl && !agentProfileUrl) {
       agentProfileUrl = fromCard.agentProfileUrl;
     }
@@ -192,11 +226,7 @@ export async function enrichH28AgentWhatsApp(
     }
   }
 
-  if (
-    !whatsappPhone &&
-    !agentProfileUrl &&
-    !nameCardImageUrl
-  ) {
+  if (!whatsappPhone && !agentProfileUrl && !nameCardImageUrl) {
     return contact;
   }
 

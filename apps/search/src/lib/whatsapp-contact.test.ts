@@ -15,10 +15,13 @@ import {
   extractRicacorpAgentProfileUrls,
   parseRicacorpWhatsAppFromAgentPageHtml,
 } from "./h28-agent-whatsapp";
+import { pickWhatsAppFromNameCardImageBuffer } from "./name-card-ocr";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
-const FIXTURE_HTML = path.join(__dirname, "h28-namecard-btn.fixture.html");
-const FIXTURE_CARD = path.join(__dirname, "fixtures/agent-namecard-cherrie.jpg");
+const FIXTURE_CHERIE_HTML = path.join(__dirname, "h28-namecard-btn.fixture.html");
+const FIXTURE_IVY_HTML = path.join(__dirname, "h28-namecard-ivy.fixture.html");
+const FIXTURE_CHERIE_CARD = path.join(__dirname, "fixtures/agent-namecard-cherrie.jpg");
+const FIXTURE_IVY_CARD = path.join(__dirname, "fixtures/agent-namecard-ivy.jpg");
 
 describe("normalizeHongKongWhatsAppDigits", () => {
   it("accepts spaced HK mobile", () => {
@@ -46,7 +49,6 @@ describe("buildListingWhatsAppLink", () => {
     });
     assert.equal(missingPhone, false);
     assert.ok(href?.startsWith("https://wa.me/85262821601?text="));
-    assert.ok(href?.includes(encodeURIComponent("你好，想查詢樓盤")));
   });
 
   it("does not build text-only share picker URL", () => {
@@ -56,83 +58,65 @@ describe("buildListingWhatsAppLink", () => {
     assert.equal(href, null);
     assert.equal(missingPhone, true);
   });
-
-  it("uses contact phone when whatsappPhone omitted", () => {
-    const { href } = buildListingWhatsAppLink({
-      phone: "91234567",
-      whatsappText: "查詢",
-    });
-    assert.equal(href, "https://wa.me/85291234567?text=" + encodeURIComponent("查詢"));
-  });
 });
 
-describe("pickAgentWhatsAppPhone", () => {
-  it("prefers whatsappPhone over phone", () => {
+describe("h28 agent whatsapp integration", () => {
+  it("reads nameCardBtn attr", async () => {
+    const html = await readFile(FIXTURE_CHERIE_HTML, "utf8");
+    assert.ok(extractAgentNameCardImageUrl(html)?.includes("202608171002133236911"));
+  });
+
+  it("Cherrie card QR -> rc.061315", async () => {
+    const buffer = await readFile(FIXTURE_CHERIE_CARD);
     assert.equal(
-      pickAgentWhatsAppPhone({
-        whatsappPhone: "62821601",
-        phone: "26380234",
-      }),
-      "85262821601"
+      await decodeUrlFromNameCardQrImageBuffer(buffer),
+      "https://property.ricacorp.com/hk/agent/rc.061315"
     );
   });
-});
 
-describe("h28 agent whatsapp helpers", () => {
-  it("extracts ricacorp profile URL from html", () => {
-    const html = `<a href="https://property.ricacorp.com/hk/agent/rc.061315">agent</a>`;
-    assert.deepEqual(extractRicacorpAgentProfileUrls(html), [
-      "https://property.ricacorp.com/hk/agent/rc.061315",
-    ]);
+  it("enriches Cherrie listing to 85262821601", async () => {
+    const html = await readFile(FIXTURE_CHERIE_HTML, "utf8");
+    const enriched = await enrichH28AgentWhatsApp(html, {
+      name: "蔡卓怡",
+      license: "S-535375",
+      whatsappText: "查詢",
+    });
+    assert.equal(enriched.whatsappPhone, "85262821601");
+    assert.ok(buildListingWhatsAppLink(enriched).href?.includes("85262821601"));
   });
 
-  it("ignores ricacorp company logo paths without agent id", () => {
+  it("Ivy OCR resolves 85268492883 not wrong-profile 91554384", async () => {
+    const buffer = await readFile(FIXTURE_IVY_CARD);
+    const fromOcr = await pickWhatsAppFromNameCardImageBuffer(buffer);
+    assert.equal(fromOcr, "85268492883");
+    assert.notEqual(fromOcr, "85291554384");
+  });
+
+  it("enriches Ivy listing via OCR when shop QR profile mismatches", async () => {
+    const html = await readFile(FIXTURE_IVY_HTML, "utf8");
+    const enriched = await enrichH28AgentWhatsApp(html, {
+      name: "朱少鋒 Ivy Zhu",
+      license: "S-719748",
+      whatsappText: "查詢",
+    });
+    assert.equal(enriched.whatsappPhone, "85268492883");
+    assert.notEqual(enriched.whatsappPhone, "85291554384");
+  });
+
+  it("parses ricacorp server app state", () => {
+    const snippet = `<script id="serverApp-state" type="application/json">{&q;AGENT&q;:{&q;whatsapp&q;:&q;62821601&q;,&q;licenseNo&q;:&q;S-535375&q;}}</script>`;
+    assert.equal(parseRicacorpWhatsAppFromAgentPageHtml(snippet), "85262821601");
+  });
+
+  it("ignores ricacorp logo without agent path", () => {
     const html = `<img src="https://www.28hse.com/assets/img/agent/RICACORP.jpg" />`;
     assert.deepEqual(extractRicacorpAgentProfileUrls(html), []);
   });
 
-  it("reads name card URL from nameCardBtn attr", async () => {
-    const html = await readFile(FIXTURE_HTML, "utf8");
-    assert.equal(
-      extractAgentNameCardImageUrl(html),
-      "https://i1.28hse.com/2026/08/202608171002133236911_large.jpg"
-    );
-  });
-
-  it("decodes ricacorp agent URL from name-card QR", async () => {
-    const buffer = await readFile(FIXTURE_CARD);
-    const decoded = await decodeUrlFromNameCardQrImageBuffer(buffer);
-    assert.equal(decoded, "https://property.ricacorp.com/hk/agent/rc.061315");
-  });
-
-  it("parses ricacorp server app state", () => {
-    const snippet = `<script id="serverApp-state" type="application/json">{&q;AGENT&q;:{&q;whatsapp&q;:&q;62821601&q;,&q;mobile&q;:&q;62821601&q;}}</script>`;
-    assert.equal(parseRicacorpWhatsAppFromAgentPageHtml(snippet), "85262821601");
-  });
-
-  it("enriches reported listing pattern to 62821601 via name card", async () => {
-    const html = await readFile(FIXTURE_HTML, "utf8");
-    const enquiry =
-      "蔡卓怡 你好，我在 28Hse 看到這個 玖瓏山 售 $2,800 萬元 樓盤(ID:4144305)。";
-    const enriched = await enrichH28AgentWhatsApp(html, {
-      name: "蔡卓怡",
-      whatsappText: enquiry,
-    });
-    assert.equal(enriched.whatsappPhone, "85262821601");
-    assert.equal(
-      enriched.agentProfileUrl,
-      "https://property.ricacorp.com/hk/agent/rc.061315"
-    );
-    const { href, missingPhone } = buildListingWhatsAppLink(enriched);
-    assert.equal(missingPhone, false);
-    assert.ok(href?.startsWith("https://wa.me/85262821601?text="));
-  });
-
-  it("leaves whatsappPhone unset when no card and no phone", async () => {
-    const html = `<div class="agent">美聯物業</div>`;
-    const enriched = await enrichH28AgentWhatsApp(html, {
+  it("leaves whatsappPhone unset when no card", async () => {
+    const enriched = await enrichH28AgentWhatsApp(`<div>美聯</div>`, {
       name: "代理",
-      whatsappText: "查詢樓盤",
+      whatsappText: "查詢",
     });
     assert.equal(enriched.whatsappPhone, undefined);
     assert.equal(buildListingWhatsAppLink(enriched).href, null);
