@@ -2,6 +2,7 @@ import type { ListingPost } from "@prisma/client";
 import { prisma } from "@/lib/db";
 import { USER_LISTING_SOURCE_ID } from "@/lib/constants";
 import type { ListingMetadata } from "@/lib/listing-metadata";
+import { normalizeHongKongWhatsAppDigits } from "@/lib/whatsapp-contact";
 import { getRegionForDistrict } from "@/lib/hk-regions";
 import { invalidatePublicListingCollapseCache } from "@/lib/listing-collapse-cache";
 
@@ -22,6 +23,8 @@ function buildMetadata(post: ListingPost): ListingMetadata {
     agentContact: {
       name: post.contactName,
       phone: post.contactPhone,
+      whatsappPhone:
+        normalizeHongKongWhatsAppDigits(post.contactPhone) ?? undefined,
       whatsappText,
     },
     agentCompany: {

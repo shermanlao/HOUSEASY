@@ -21,13 +21,14 @@
 - 每筆樓盤會再抓取詳情頁，補齊：
   - 基本資料：屋苑、地區、面積、房/浴室、座向、樓層、樓齡、地址、呎價
   - **相片連結**：只從 JSON-LD 擷取 `https://…` URL 存入 `image_urls`（**不下載圖片檔**）；詳情頁由 Next.js Image 直接載入原站 CDN
-  - 代理：公司、聯絡人、電話、WhatsApp 查詢文字（存入 `metadata`）
+  - 代理：公司、聯絡人、電話、WhatsApp 查詢文字、可靠 WhatsApp 號碼（公開代理頁／`tel:`；存入 `metadata`；見 [listing-agent-whatsapp.md](./listing-agent-whatsapp.md)）
   - 配套：座標、附近 POI（`src/lib/nearby-poi.ts` — 鎖定配套區塊；依設施名稱對應交通／商場／餐飲／學校／銀行／醫療）、校網、屋苑簡介
   - 市場：同頁成交參考表 → `MarketTransaction`
   - **篩選標籤**：列表卡及詳情頁文字經 `h28-tag-extraction.ts` 正規化為 canonical 標籤（類別、景觀、裝修、發展商、校網等），存入 `tags` JSON；大區存入 `metadata.region`
 - 執行：`npm run sync:h28`
 - 單筆更新：`npx tsx scripts/refresh-h28-listing.ts <externalId>`
 - 全量補齊詳情：`npx tsx scripts/backfill-h28-listings.ts`
+- 補寫代理 WhatsApp（既有盤）：`npm run backfill:agent-whatsapp`（見 [listing-agent-whatsapp.md](./listing-agent-whatsapp.md)）
 
 ### squarefoot.ts
 
