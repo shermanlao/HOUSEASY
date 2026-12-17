@@ -4,7 +4,14 @@ import type { AgentContact } from "@/lib/listing-metadata";
 import { extractAgentNameCardForContact } from "@/lib/h28-agent-blocks";
 import { pickWhatsAppFromNameCardImageBuffer } from "@/lib/name-card-ocr";
 import {
+  extractH28CompanyAgentDirectoryUrl,
+  parseH28CompanyAgentDirectoryHtml,
+  pickDirectoryAgentForContact,
+  resolveWhatsAppFromDirectoryAgent,
+} from "@/lib/h28-company-agent-directory";
+import {
   parseRicacorpAgentProfileFromHtml,
+  ricacorpAgentUrlForLicense,
   ricacorpProfileConflictsWithContact,
   ricacorpProfileMatchesListingContact,
 } from "@/lib/ricacorp-agent";
@@ -225,6 +232,38 @@ export async function enrichH28AgentWhatsApp(
     }
     if (fromCard.whatsappPhone) {
       whatsappPhone = fromCard.whatsappPhone;
+    }
+  }
+
+  if (!whatsappPhone && contact.license) {
+    const byLicenseUrl = ricacorpAgentUrlForLicense(contact.license);
+    const matched = await tryMatchedRicacorpProfile(byLicenseUrl, contact);
+    if (matched.whatsappPhone) {
+      whatsappPhone = matched.whatsappPhone;
+      agentProfileUrl = matched.agentProfileUrl ?? byLicenseUrl;
+    } else if (matched.agentProfileUrl && !agentProfileUrl) {
+      agentProfileUrl = matched.agentProfileUrl;
+    }
+  }
+
+  if (!whatsappPhone) {
+    const directoryUrl = extractH28CompanyAgentDirectoryUrl(html);
+    if (directoryUrl) {
+      try {
+        const directoryHtml = await (
+          await fetchWithCompliance(directoryUrl)
+        ).text();
+        const row = pickDirectoryAgentForContact(
+          parseH28CompanyAgentDirectoryHtml(directoryHtml),
+          contact
+        );
+        const fromDirectory = row
+          ? resolveWhatsAppFromDirectoryAgent(row, contact)
+          : undefined;
+        if (fromDirectory) whatsappPhone = fromDirectory;
+      } catch {
+        // ignore unreachable directory
+      }
     }
   }
 

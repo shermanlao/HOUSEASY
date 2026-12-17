@@ -1,4 +1,9 @@
 import { enrichH28AgentWhatsApp } from "../src/lib/h28-agent-whatsapp";
+import { parseListingMetadata } from "../src/lib/listing-metadata";
+import {
+  agentContactForEnrich,
+  preferStoredWhatsAppPhone,
+} from "../src/lib/whatsapp-contact";
 import { prisma } from "../src/lib/db";
 import { fetchWithCompliance } from "../src/sync/base";
 import {
@@ -22,12 +27,16 @@ async function main() {
   const html = await response.text();
   const detail = parseH28DetailHtml(html, listing.type as "sale" | "rent");
   if (detail.metadata?.agentContact) {
+    const storedContact = parseListingMetadata(listing.metadata).agentContact;
+    const contactForEnrich = agentContactForEnrich(
+      detail.metadata.agentContact,
+      storedContact
+    );
+    let agentContact = await enrichH28AgentWhatsApp(html, contactForEnrich);
+    agentContact = preferStoredWhatsAppPhone(storedContact, agentContact);
     detail.metadata = {
       ...detail.metadata,
-      agentContact: await enrichH28AgentWhatsApp(
-        html,
-        detail.metadata.agentContact
-      ),
+      agentContact,
     };
   }
 

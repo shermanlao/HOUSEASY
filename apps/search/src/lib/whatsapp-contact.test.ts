@@ -4,9 +4,11 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { describe, it } from "node:test";
 import {
+  agentContactForEnrich,
   buildListingWhatsAppLink,
   normalizeHongKongWhatsAppDigits,
   pickAgentWhatsAppPhone,
+  preferStoredWhatsAppPhone,
 } from "./whatsapp-contact";
 import {
   decodeUrlFromNameCardQrImageBuffer,
@@ -28,6 +30,15 @@ const FIXTURE_CHERIE_HTML = path.join(__dirname, "h28-namecard-btn.fixture.html"
 const FIXTURE_IVY_HTML = path.join(__dirname, "h28-namecard-ivy.fixture.html");
 const FIXTURE_MULTI_4144222 = path.join(__dirname, "h28-multi-4144222.fixture.html");
 const FIXTURE_MULTI_4144247 = path.join(__dirname, "h28-multi-4144247.fixture.html");
+const FIXTURE_CHLOE_DETAIL = path.join(__dirname, "h28-chloe-4144559.fixture.html");
+const FIXTURE_CHLOE_RICA = path.join(
+  __dirname,
+  "fixtures/ricacorp-chloe-s-543155.fixture.html"
+);
+const FIXTURE_DIRECTORY_2691 = path.join(
+  __dirname,
+  "h28-agent-directory-2691.fixture.html"
+);
 const FIXTURE_CHERIE_CARD = path.join(__dirname, "fixtures/agent-namecard-cherrie.jpg");
 const FIXTURE_IVY_CARD = path.join(__dirname, "fixtures/agent-namecard-ivy.jpg");
 const FIXTURE_BILLY_CARD = path.join(__dirname, "fixtures/agent-namecard-billy.jpg");
@@ -186,5 +197,86 @@ describe("h28 agent whatsapp integration", () => {
     });
     assert.equal(enriched.nameCardImageUrl, undefined);
     assert.equal(enriched.whatsappPhone, undefined);
+  });
+
+  it("preferStoredWhatsAppPhone keeps Jackie production number over enrich", () => {
+    const stored = { whatsappPhone: "85293447680", license: "S-504895" };
+    const enriched = {
+      whatsappPhone: "85263609780",
+      agentProfileUrl: "https://property.ricacorp.com/hk/agent/s-504895",
+    };
+    const kept = preferStoredWhatsAppPhone(stored, enriched);
+    assert.equal(kept.whatsappPhone, "85293447680");
+    assert.equal(kept.agentProfileUrl, enriched.agentProfileUrl);
+  });
+
+  it("agentContactForEnrich passes stored phone into enrich input", () => {
+    const merged = agentContactForEnrich(
+      { name: "Jackie", license: "S-504895", whatsappText: "hi" },
+      { whatsappPhone: "85293447680" }
+    );
+    assert.equal(merged.whatsappPhone, "85293447680");
+  });
+
+  it("name card beats Ricacorp licence slug when numbers differ", async () => {
+    const html = await readFile(FIXTURE_MULTI_4144222, "utf8");
+    const contact = {
+      name: "黃華標 Billy Wong",
+      license: "S-460257",
+      whatsappText: "查詢",
+    };
+    const wrongLicenceHtml = `<script id="serverApp-state" type="application/json">${JSON.stringify(
+      {
+        AGENT: { whatsapp: "99999999", licenseNo: "S-460257", mobile: "99999999" },
+      }
+    )}</script>`;
+    const originalFetch = globalThis.fetch;
+    globalThis.fetch = async (input: RequestInfo | URL) => {
+      const url = String(input);
+      if (url.includes("property.ricacorp.com/hk/agent/s-460257")) {
+        return new Response(wrongLicenceHtml, { status: 200 });
+      }
+      return originalFetch(input);
+    };
+    try {
+      const enriched = await enrichH28AgentWhatsApp(html, contact);
+      assert.equal(enriched.whatsappPhone, "85290839592");
+      assert.notEqual(enriched.whatsappPhone, "85299999999");
+    } finally {
+      globalThis.fetch = originalFetch;
+    }
+  });
+
+  it("Chloe 4144559 enriches via Ricacorp licence slug (no name card)", async () => {
+    const detail = await readFile(FIXTURE_CHLOE_DETAIL, "utf8");
+    const ricacorp = await readFile(FIXTURE_CHLOE_RICA, "utf8");
+    const directory = await readFile(FIXTURE_DIRECTORY_2691, "utf8");
+    const contact = {
+      name: "刁佩儀 Chloe",
+      license: "S-543155",
+      whatsappText: "刁佩儀 你好，我在 28Hse 看到這個樓盤",
+    };
+
+    const originalFetch = globalThis.fetch;
+    globalThis.fetch = async (input: RequestInfo | URL) => {
+      const url = String(input);
+      if (url.includes("property.ricacorp.com/hk/agent/s-543155")) {
+        return new Response(ricacorp, { status: 200 });
+      }
+      if (url.includes("www.28hse.com/agent/2691")) {
+        return new Response(directory, { status: 200 });
+      }
+      return originalFetch(input);
+    };
+
+    try {
+      const enriched = await enrichH28AgentWhatsApp(detail, contact);
+      assert.equal(enriched.whatsappPhone, "85252869896");
+      const link = buildListingWhatsAppLink(enriched);
+      assert.ok(link.href?.startsWith("https://wa.me/85252869896?text="));
+      assert.equal(link.missingPhone, false);
+    } finally {
+      globalThis.fetch = originalFetch;
+    }
   });
 });

@@ -43,6 +43,32 @@ export function pickAgentWhatsAppPhone(contact: AgentContact): string | null {
   return null;
 }
 
+/** Merge stored contact into parsed detail contact before enrich; keep a reliable stored WhatsApp. */
+export function agentContactForEnrich(
+  parsed: AgentContact | undefined,
+  stored: AgentContact | undefined
+): AgentContact {
+  const merged: AgentContact = { ...stored, ...parsed };
+  const storedPhone = pickAgentWhatsAppPhone(stored ?? {});
+  if (storedPhone) {
+    merged.whatsappPhone = storedPhone;
+  }
+  return merged;
+}
+
+/** Never replace an already-stored reliable WhatsApp with a different enrich result. */
+export function preferStoredWhatsAppPhone(
+  stored: AgentContact | undefined,
+  enriched: AgentContact
+): AgentContact {
+  const storedPhone = pickAgentWhatsAppPhone(stored ?? {});
+  const enrichedPhone = pickAgentWhatsAppPhone(enriched);
+  if (storedPhone && enrichedPhone && storedPhone !== enrichedPhone) {
+    return { ...enriched, whatsappPhone: storedPhone };
+  }
+  return enriched;
+}
+
 export interface ListingWhatsAppLink {
   /** Direct chat URL including phone; null when no reliable recipient. */
   href: string | null;

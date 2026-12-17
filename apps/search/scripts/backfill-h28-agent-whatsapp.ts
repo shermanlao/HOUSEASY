@@ -12,7 +12,11 @@
  */
 import { parseListingMetadata } from "../src/lib/listing-metadata";
 import { enrichH28AgentWhatsApp } from "../src/lib/h28-agent-whatsapp";
-import { pickAgentWhatsAppPhone } from "../src/lib/whatsapp-contact";
+import {
+  agentContactForEnrich,
+  pickAgentWhatsAppPhone,
+  preferStoredWhatsAppPhone,
+} from "../src/lib/whatsapp-contact";
 import { prisma } from "../src/lib/db";
 import { fetchWithCompliance } from "../src/sync/base";
 import { parseH28DetailHtml } from "../src/sync/h28";
@@ -28,21 +32,25 @@ async function enrichListing(
   const response = await fetchWithCompliance(detailUrl);
   const html = await response.text();
   const detail = parseH28DetailHtml(html, type);
-  const contact = detail.metadata?.agentContact;
-  if (!contact) return false;
+  const parsedContact = detail.metadata?.agentContact;
+  if (!parsedContact) return false;
 
-  const enrichedContact = await enrichH28AgentWhatsApp(html, contact);
+  const storedMeta = parseListingMetadata(
+    (
+      await prisma.propertyListing.findUnique({
+        where: { id: listingId },
+        select: { metadata: true },
+      })
+    )?.metadata
+  );
+  const storedContact = storedMeta.agentContact;
+  const contactForEnrich = agentContactForEnrich(parsedContact, storedContact);
+  let enrichedContact = await enrichH28AgentWhatsApp(html, contactForEnrich);
+  enrichedContact = preferStoredWhatsAppPhone(storedContact, enrichedContact);
   if (!pickAgentWhatsAppPhone(enrichedContact)) return false;
 
   const metadata = {
-    ...parseListingMetadata(
-      (
-        await prisma.propertyListing.findUnique({
-          where: { id: listingId },
-          select: { metadata: true },
-        })
-      )?.metadata
-    ),
+    ...storedMeta,
     ...detail.metadata,
     agentContact: enrichedContact,
   };

@@ -1,7 +1,11 @@
 import * as cheerio from "cheerio";
 import type { Element } from "domhandler";
 import { prisma } from "@/lib/db";
-import type { AgentContact, ListingMetadata } from "@/lib/listing-metadata";
+import {
+  type AgentContact,
+  type ListingMetadata,
+  parseListingMetadata,
+} from "@/lib/listing-metadata";
 import {
   extractH28FilterTags,
   mergeTags,
@@ -41,6 +45,10 @@ import { isIncrementalSyncMode, type SyncFetchMode } from "@/lib/sync-mode";
 import { primaryAgentContactFromHtml } from "@/lib/h28-agent-blocks";
 import { normalizeAgentLicense } from "@/lib/ricacorp-agent";
 import { enrichH28AgentWhatsApp } from "@/lib/h28-agent-whatsapp";
+import {
+  agentContactForEnrich,
+  preferStoredWhatsAppPhone,
+} from "@/lib/whatsapp-contact";
 import { fetchWithCompliance } from "./base";
 
 export interface ScrapedTransaction {
@@ -970,12 +978,20 @@ export async function syncH28Listings(
           const detailHtml = await detailResponse.text();
           const detailData = parseH28DetailHtml(detailHtml, listing.type);
           if (detailData.metadata?.agentContact) {
+            const storedContact = parseListingMetadata(existing?.metadata)
+              .agentContact;
+            const contactForEnrich = agentContactForEnrich(
+              detailData.metadata.agentContact,
+              storedContact
+            );
+            let agentContact = await enrichH28AgentWhatsApp(
+              detailHtml,
+              contactForEnrich
+            );
+            agentContact = preferStoredWhatsAppPhone(storedContact, agentContact);
             detailData.metadata = {
               ...detailData.metadata,
-              agentContact: await enrichH28AgentWhatsApp(
-                detailHtml,
-                detailData.metadata.agentContact
-              ),
+              agentContact,
             };
           }
           enriched = mergeListing(listing, detailData);
