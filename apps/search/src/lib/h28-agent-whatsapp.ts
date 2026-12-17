@@ -222,6 +222,19 @@ export async function enrichH28AgentWhatsApp(
     }
   }
 
+  if (!whatsappPhone && nameCardImageUrl) {
+    const fromCard = await resolveWhatsAppFromNameCardImage(
+      nameCardImageUrl,
+      contact
+    );
+    if (fromCard.agentProfileUrl && !agentProfileUrl) {
+      agentProfileUrl = fromCard.agentProfileUrl;
+    }
+    if (fromCard.whatsappPhone) {
+      whatsappPhone = fromCard.whatsappPhone;
+    }
+  }
+
   if (!whatsappPhone && contact.license) {
     const byLicenseUrl = ricacorpAgentUrlForLicense(contact.license);
     const matched = await tryMatchedRicacorpProfile(byLicenseUrl, contact);
@@ -251,19 +264,6 @@ export async function enrichH28AgentWhatsApp(
       } catch {
         // ignore unreachable directory
       }
-    }
-  }
-
-  if (!whatsappPhone && nameCardImageUrl) {
-    const fromCard = await resolveWhatsAppFromNameCardImage(
-      nameCardImageUrl,
-      contact
-    );
-    if (fromCard.agentProfileUrl && !agentProfileUrl) {
-      agentProfileUrl = fromCard.agentProfileUrl;
-    }
-    if (fromCard.whatsappPhone) {
-      whatsappPhone = fromCard.whatsappPhone;
     }
   }
 

@@ -9,14 +9,14 @@
 
 1. 已儲存欄位／`tel:` 解析的香港流動（5/6/9 開首 8 位）
 2. 28Hse HTML 內 `property.ricacorp.com/hk/agent/rc.*`（逐個嘗試，**不用**頁面第一個連結代替顯示聯絡人）**且**公開代理頁與放盤聯絡人一致（**牌照**如 `S-719748`／小寫 `s-535375` 會正規化，或中／英文姓名）
-3. 若無名片／listing 內 Ricacorp 連結：公開 **`property.ricacorp.com/hk/agent/{s-牌照}`**（例 `s-543155`）讀取 `AGENT.mobile`／`whatsapp`，須與顯示聯絡人牌照一致
-4. 仍無號碼時：放盤詳情連結的 **28Hse 公司代理名錄** `www.28hse.com/agent/{id}`，按牌照或姓名配對列上的 `Tel:`（僅香港流動 5/6/9）
-5. 名片圖（**僅限**與 Houseasy 顯示聯絡人相符的 `nameCardBtn`；多代理放盤依牌照／姓名配對 `h28-agent-blocks.ts`，配不到則不沿用其他同事卡片）：
+3. 名片圖（**僅限**與 Houseasy 顯示聯絡人相符的 `nameCardBtn`；多代理放盤依牌照／姓名配對 `h28-agent-blocks.ts`，配不到則不沿用其他同事卡片）：
    - 下載公開 CDN 圖（`Accept: image/jpeg`）
    - 若有 Ricacorp **代理** QR → 同上，**僅在身份相符時**採用該頁 `AGENT.whatsapp`（避免「我的商店」QR 指向其他同事，例如 Ivy 卡片 QR → 趙君陽）
    - 否則 **OCR**（`tesseract.js` 全圖 + 底部約 18% 裁切；系統 OCR 僅用 `/usr/bin/tesseract` 或 `TESSERACT_PATH`，**不用** `PATH` 上的 `tesseract`）讀取 WhatsApp／手提／Mobile Phone；Tel/Fax 行不用全圖單次結果，靠裁切／系統 OCR 共識；**排除**主管、傳真、直線（當同時有 Mobile Phone）、「Walk」誤判 WhatsApp；永不採用主管票；無共識則不寫入
+4. 仍無號碼且無已配對名片：公開 **`property.ricacorp.com/hk/agent/{s-牌照}`**（例 `s-543155`）讀取 `AGENT.mobile`／`whatsapp`，須與顯示聯絡人牌照一致（**不用**取代名片已讀到的號碼，例 Jackie S-504895）
+5. 仍無號碼時：放盤詳情連結的 **28Hse 公司代理名錄** `www.28hse.com/agent/{id}`，按牌照或姓名配對列上的 `Tel:`（僅香港流動 5/6/9）
 
-不經 28Hse Turnstile 聯絡 API。
+不經 28Hse Turnstile 聯絡 API。Backfill／詳情 refresh **不會**以不同號碼覆寫已儲存可靠的 `whatsappPhone`。
 
 ## 既有 28Hse 紀錄如何寫入 `whatsappPhone`
 
