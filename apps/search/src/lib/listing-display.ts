@@ -37,7 +37,9 @@ export function getListingSections(listing: ListingSectionSource) {
   );
 
   const hasContact = Boolean(
-    metadata.agentContact?.phone || metadata.agentContact?.whatsappText
+    metadata.agentContact?.phone ||
+      metadata.agentContact?.whatsappPhone ||
+      metadata.agentContact?.whatsappText
   );
 
   const hasLocation = Boolean(

@@ -1,3 +1,4 @@
+import { enrichH28AgentWhatsApp } from "../src/lib/h28-agent-whatsapp";
 import { prisma } from "../src/lib/db";
 import { fetchWithCompliance } from "../src/sync/base";
 import {
@@ -20,6 +21,15 @@ async function main() {
   const response = await fetchWithCompliance(listing.detailUrl);
   const html = await response.text();
   const detail = parseH28DetailHtml(html, listing.type as "sale" | "rent");
+  if (detail.metadata?.agentContact) {
+    detail.metadata = {
+      ...detail.metadata,
+      agentContact: await enrichH28AgentWhatsApp(
+        html,
+        detail.metadata.agentContact
+      ),
+    };
+  }
 
   const baseListing = {
     externalId: listing.externalId,

@@ -100,7 +100,12 @@ export default async function ListingDetailPage({
         />
       )}
 
-      {sections.hasContact && <ListingContactPanel metadata={listing.metadata} />}
+      {sections.hasContact && (
+        <ListingContactPanel
+          metadata={listing.metadata}
+          sourceDetailUrl={listing.detailUrl}
+        />
+      )}
 
       {showLocation && (
         <LocationContextPanel

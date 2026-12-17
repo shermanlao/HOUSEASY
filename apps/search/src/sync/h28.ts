@@ -38,6 +38,7 @@ import {
   withSlowStepHeartbeat,
 } from "@/lib/sync-progress";
 import { isIncrementalSyncMode, type SyncFetchMode } from "@/lib/sync-mode";
+import { enrichH28AgentWhatsApp } from "@/lib/h28-agent-whatsapp";
 import { fetchWithCompliance } from "./base";
 
 export interface ScrapedTransaction {
@@ -957,6 +958,15 @@ export async function syncH28Listings(
           );
           const detailHtml = await detailResponse.text();
           const detailData = parseH28DetailHtml(detailHtml, listing.type);
+          if (detailData.metadata?.agentContact) {
+            detailData.metadata = {
+              ...detailData.metadata,
+              agentContact: await enrichH28AgentWhatsApp(
+                detailHtml,
+                detailData.metadata.agentContact
+              ),
+            };
+          }
           enriched = mergeListing(listing, detailData);
 
           const transactions = parseEstateTransactionsFromDetailHtml(

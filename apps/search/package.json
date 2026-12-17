@@ -17,7 +17,7 @@
     "sync:centanet": "tsx scripts/sync-centanet-opendata.ts",
     "sync:all": "tsx scripts/sync-all.ts",
     "backfill:listings": "tsx scripts/backfill-listing-fields.ts",
-    "test": "tsx --test src/lib/search-improvements.test.ts src/lib/contact-message.test.ts src/lib/nearby-poi.test.ts"
+    "test": "tsx --test src/lib/search-improvements.test.ts src/lib/contact-message.test.ts src/lib/nearby-poi.test.ts src/lib/whatsapp-contact.test.ts"
   },
   "dependencies": {
     "@prisma/client": "^6.9.0",

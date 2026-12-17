@@ -9,7 +9,13 @@ export interface AgentContact {
   name?: string;
   license?: string;
   phone?: string;
+  /** Hong Kong mobile for wa.me (8 digits or 852…), when known from public sources. */
+  whatsappPhone?: string;
   whatsappText?: string;
+  /** Public agency profile page linked from 28Hse (e.g. Ricacorp). */
+  agentProfileUrl?: string;
+  /** 28Hse CDN name-card image URL when present in listing HTML. */
+  nameCardImageUrl?: string;
 }
 
 export interface SchoolNet {
