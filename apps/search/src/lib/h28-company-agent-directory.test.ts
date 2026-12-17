@@ -46,6 +46,17 @@ describe("h28 company agent directory", () => {
     );
   });
 
+  it("parses licence with spaces in directory block (Paul S-129646)", () => {
+    const html = `
+      <h4>陳曉生 Paul Chan</h4>
+      <p>代理牌照 S - 129646 Tel: 852-94240580</p>
+    `;
+    const agents = parseH28CompanyAgentDirectoryHtml(html);
+    assert.equal(agents.length, 1);
+    assert.equal(agents[0]?.license, "S-129646");
+    assert.equal(agents[0]?.whatsappPhone, "85294240580");
+  });
+
   it("builds Ricacorp public URL from licence slug", () => {
     assert.equal(
       ricacorpAgentUrlForLicense("S-543155"),

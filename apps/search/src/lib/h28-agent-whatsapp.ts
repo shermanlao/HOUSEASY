@@ -83,8 +83,9 @@ export async function fetchNameCardImageBuffer(
   const response = await fetch(imageUrl, {
     headers: {
       "User-Agent": COMPLIANCE_USER_AGENT,
-      Accept: "image/jpeg,image/png,image/*;q=0.8",
+      Accept: "image/jpeg,image/png,image/webp,image/*;q=0.8",
       "Accept-Language": "zh-HK,zh;q=0.9,en-US;q=0.8,en;q=0.7",
+      Referer: "https://www.28hse.com/",
     },
     signal: AbortSignal.timeout(30000),
   });

@@ -123,6 +123,26 @@ describe("resolveWhatsAppFromOcrVariants (regression fixtures)", () => {
     const variants = await loadOcrVariants("lok-centanet.json");
     assert.equal(resolveWhatsAppFromOcrVariants(variants), "85267537239");
   });
+
+  it("Paul 4142969 uses Mobile line despite noisy full-frame OCR", async () => {
+    const variants = await loadOcrVariants("paul-chan-4142969.json");
+    assert.equal(resolveWhatsAppFromOcrVariants(variants), "85294240580");
+  });
+});
+
+describe("Centaline photographed name card", () => {
+  it("Benny desk photo OCR variants prefer agent mobile not branch hotline", async () => {
+    const variants = await loadOcrVariants("benny-photo-desk.json");
+    assert.equal(resolveWhatsAppFromOcrVariants(variants), "85260872576");
+    assert.notEqual(resolveWhatsAppFromOcrVariants(variants), "85268216615");
+  });
+
+  it("excludes service hotline when OCR labels 手提 vs 服務熱線", () => {
+    const text = `SPHMAAR : (852) 6821 6615
+#2RiG : (852) 6087 2576`;
+    assert.equal(pickWhatsAppFromNameCardOcr(text), "85260872576");
+    assert.notEqual(pickWhatsAppFromNameCardOcr(text), "85268216615");
+  });
 });
 
 describe("pickWhatsAppFromNameCardImageBuffer env", () => {

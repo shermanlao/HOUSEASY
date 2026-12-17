@@ -4,6 +4,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { describe, it } from "node:test";
 import {
+  normalizeAgentLicense,
   parseRicacorpAgentProfileFromHtml,
   ricacorpProfileConflictsWithContact,
   ricacorpProfileMatchesListingContact,
@@ -16,6 +17,10 @@ const FIXTURE_CHLOE_RICA = path.join(
 );
 
 describe("ricacorp profile matching", () => {
+  it("normalizes spaced licence text", () => {
+    assert.equal(normalizeAgentLicense("S - 129646"), "S-129646");
+  });
+
   it("matches by licence", () => {
     assert.equal(
       ricacorpProfileMatchesListingContact(

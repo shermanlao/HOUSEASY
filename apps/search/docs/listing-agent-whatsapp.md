@@ -10,7 +10,8 @@
 1. 已儲存欄位／`tel:` 解析的香港流動（5/6/9 開首 8 位）
 2. 28Hse HTML 內 `property.ricacorp.com/hk/agent/rc.*`（逐個嘗試，**不用**頁面第一個連結代替顯示聯絡人）**且**公開代理頁與放盤聯絡人一致（**牌照**如 `S-719748`／小寫 `s-535375` 會正規化，或中／英文姓名）
 3. 名片圖（**僅限**與 Houseasy 顯示聯絡人相符的 `nameCardBtn`；多代理放盤依牌照／姓名配對 `h28-agent-blocks.ts`，配不到則不沿用其他同事卡片）：
-   - 下載公開 CDN 圖（`Accept: image/jpeg`）
+   - 下載公開 CDN 圖（同 28Hse 圖片 CDN：`Referer: https://www.28hse.com/`，`Accept: image/jpeg,…`）
+   - 若為「枱面拍攝」整張相片，額外 **中央裁切**（含 2× 放大）+ 底部裁切 + 系統 `tesseract` 再 OCR；**服務熱線**不入選，**手提／Mobile** 優先
    - 若有 Ricacorp **代理** QR → 同上，**僅在身份相符時**採用該頁 `AGENT.whatsapp`（避免「我的商店」QR 指向其他同事，例如 Ivy 卡片 QR → 趙君陽）
    - 否則 **OCR**（`tesseract.js` 全圖 + 底部約 18% 裁切；系統 OCR 僅用 `/usr/bin/tesseract` 或 `TESSERACT_PATH`，**不用** `PATH` 上的 `tesseract`）讀取 WhatsApp／手提／Mobile Phone；Tel/Fax 行不用全圖單次結果，靠裁切／系統 OCR 共識；**排除**主管、傳真、直線（當同時有 Mobile Phone）、「Walk」誤判 WhatsApp；永不採用主管票；無共識則不寫入
 4. 仍無號碼且無已配對名片：公開 **`property.ricacorp.com/hk/agent/{s-牌照}`**（例 `s-543155`）讀取 `AGENT.mobile`／`whatsapp`，須與顯示聯絡人牌照一致（**不用**取代名片已讀到的號碼，例 Jackie S-504895）
@@ -54,3 +55,5 @@ Fixtures：Cherrie（4144305）、Ivy（4144242）、多聯絡人 4144222（黃�
 | 黃華標 Billy（4144222，末位顯示聯絡人） | 自己的名片 OCR → **85290839592**（非首位 翁嘉慧 91363448） |
 | 胡勇 Vincent（4144247，末位顯示聯絡人） | 自己的名片 OCR → **85298373482**（非 68884855／錯讀 3432） |
 | 刁佩儀 Chloe（4144559，無名片） | Ricacorp `s-543155` 或名錄 **85252869896** |
+| 吳家希 Benny（4144540 等，枱面名片相） | OCR 中央裁切 → **85260872576**（非分行熱線 68216615） |
+| 陳曉生 Paul（4142969） | 名片 Mobile 或名錄（牌照 `S-129646` 可含空格）→ **85294240580** |
