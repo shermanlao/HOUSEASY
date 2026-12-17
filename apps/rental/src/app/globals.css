@@ -22,8 +22,13 @@
   }
 }
 
-* {
+*,
+*::before,
+*::after {
   box-sizing: border-box;
+}
+
+:where(*) {
   padding: 0;
   margin: 0;
 }
@@ -59,10 +64,35 @@ textarea {
   font-family: inherit;
 }
 
-main h1 {
+.rental-main {
+  margin-left: auto;
+  margin-right: auto;
+  width: 100%;
+  max-width: 72rem;
+  flex: 1;
+  padding: 2rem 1rem;
+}
+
+.rental-main--login {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+}
+
+.login-panel {
+  width: 100%;
+  max-width: 28rem;
+}
+
+main h1,
+.rental-main h1 {
   font-size: 1.875rem;
   font-weight: 700;
   line-height: 1.25;
+}
+
+.text-muted {
+  color: var(--muted);
 }
 
 .page-header {

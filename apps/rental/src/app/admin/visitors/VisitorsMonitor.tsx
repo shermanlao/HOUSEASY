@@ -87,7 +87,7 @@ function TrendChart({
               display: 'inline-block',
               width: '0.75rem',
               height: '0.75rem',
-              background: 'var(--primary, #2563eb)',
+              background: 'var(--primary, #0f172a)',
               marginRight: '0.35rem',
               verticalAlign: 'middle',
             }}
@@ -122,7 +122,7 @@ function TrendChart({
                 y={chartH - viewH}
                 width={barW}
                 height={viewH}
-                fill="var(--primary, #2563eb)"
+                fill="var(--primary, #0f172a)"
                 rx={2}
               />
               <rect
@@ -176,8 +176,8 @@ function filterBtnStyle(active: boolean): CSSProperties {
   return {
     padding: '0.35rem 0.75rem',
     borderRadius: '6px',
-    border: active ? '1px solid var(--primary, #2563eb)' : '1px solid var(--border, #ddd)',
-    background: active ? 'rgba(37, 99, 235, 0.08)' : 'transparent',
+    border: active ? '1px solid var(--primary, #0f172a)' : '1px solid var(--border, #ddd)',
+    background: active ? 'rgba(15, 23, 42, 0.08)' : 'transparent',
     cursor: 'pointer',
     fontSize: '0.875rem',
   };

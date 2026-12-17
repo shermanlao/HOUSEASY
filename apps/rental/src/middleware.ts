@@ -37,18 +37,24 @@ function queueRentalVisitLog(request: NextRequest, sitePath: string) {
   }).catch(() => {});
 }
 
+function forwardWithPathname(request: NextRequest) {
+  const requestHeaders = new Headers(request.headers);
+  requestHeaders.set('x-rental-pathname', request.nextUrl.pathname);
+  return NextResponse.next({ request: { headers: requestHeaders } });
+}
+
 export function middleware(request: NextRequest) {
   if (request.method !== 'GET') {
-    return NextResponse.next();
+    return forwardWithPathname(request);
   }
 
   const sitePath = sanitizePublicPath(rentalPublicSitePath(request.nextUrl.pathname));
   if (!sitePath || shouldSkipVisitorLog(sitePath)) {
-    return NextResponse.next();
+    return forwardWithPathname(request);
   }
 
   queueRentalVisitLog(request, sitePath);
-  return NextResponse.next();
+  return forwardWithPathname(request);
 }
 
 export const config = {
