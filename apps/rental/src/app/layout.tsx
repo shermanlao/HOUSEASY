@@ -1,5 +1,8 @@
 import type { Metadata } from 'next';
+import { RentalChrome } from '@/components/RentalChrome';
 import './globals.css';
+
+export const dynamic = 'force-dynamic';
 
 export const metadata: Metadata = {
   title: 'RentalEasy 租務易',
@@ -13,7 +16,9 @@ export default function RootLayout({
 }) {
   return (
     <html lang="zh-Hant">
-      <body>{children}</body>
+      <body className="flex min-h-screen flex-col">
+        <RentalChrome>{children}</RentalChrome>
+      </body>
     </html>
   );
 }

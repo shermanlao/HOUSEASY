@@ -27,9 +27,9 @@ export default async function LoginPage({ searchParams }: PageProps) {
   }
 
   return (
-    <div className="container" style={{ paddingTop: '4rem', maxWidth: '400px' }}>
+    <div className="mx-auto w-full max-w-md">
       <div className="card">
-        <h1 style={{ marginBottom: '1.5rem' }}>登入</h1>
+        <h1 className="mb-6">登入</h1>
         <LoginForm next={safeNext} />
       </div>
     </div>

@@ -1,5 +1,3 @@
-import { AppNav } from '@/components/AppNav';
-
 export interface PageLayoutProps {
   session: { role: string; name?: string } | null;
   breadcrumb?: React.ReactNode;
@@ -7,11 +5,10 @@ export interface PageLayoutProps {
   style?: React.CSSProperties;
 }
 
-export function PageLayout({ session, breadcrumb, children, style }: PageLayoutProps) {
+export function PageLayout({ breadcrumb, children, style }: PageLayoutProps) {
   return (
-    <div className="container" style={{ paddingTop: '2rem', ...style }}>
-      <AppNav role={session?.role} name={session?.name} />
-      {breadcrumb && <div style={{ marginTop: '1rem' }}>{breadcrumb}</div>}
+    <div style={style}>
+      {breadcrumb && <div className="mb-6">{breadcrumb}</div>}
       {children}
     </div>
   );

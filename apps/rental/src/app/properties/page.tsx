@@ -56,14 +56,14 @@ export default async function PropertiesPage() {
 
   return (
     <PageShell role={session.role}>
-      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginTop: '1.5rem', flexWrap: 'wrap', gap: '0.5rem' }}>
-        <h1 style={{ margin: 0 }}>我的物業</h1>
+      <div className="page-header">
+        <h1>我的物業</h1>
         <Link href="/properties/new" className="btn btn-primary">
           新增物業
         </Link>
       </div>
 
-      <div className="card" style={{ marginTop: '1.5rem' }}>
+      <div className="card">
         {properties.length === 0 ? (
           <p style={{ color: 'var(--muted)' }}>尚無物業，請先新增。</p>
         ) : (
