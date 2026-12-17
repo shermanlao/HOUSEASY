@@ -169,11 +169,12 @@ describe("h28 agent whatsapp integration", () => {
     const fromOcr = await pickWhatsAppFromNameCardImageBuffer(
       await readFile(FIXTURE_VINCENT_CARD)
     );
-    assert.ok(fromOcr);
+    assert.equal(fromOcr, "85298373482");
+    assert.notEqual(fromOcr, "85298373432");
     assert.notEqual(fromOcr, "85268884855");
 
     const enriched = await enrichH28AgentWhatsApp(html, contact);
-    assert.equal(enriched.whatsappPhone, fromOcr);
+    assert.equal(enriched.whatsappPhone, "85298373482");
     assert.notEqual(enriched.whatsappPhone, "85268884855");
   });
 

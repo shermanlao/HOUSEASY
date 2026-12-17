@@ -1,6 +1,20 @@
 import assert from "node:assert/strict";
+import { readFile } from "node:fs/promises";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
 import { describe, it } from "node:test";
-import { pickWhatsAppFromNameCardOcr } from "./name-card-ocr";
+import {
+  nameCardOcrNeedsConsensus,
+  pickWhatsAppFromNameCardImageBuffer,
+  pickWhatsAppFromNameCardOcr,
+  resolveWhatsAppFromOcrVariants,
+} from "./name-card-ocr";
+
+const __dirname = path.dirname(fileURLToPath(import.meta.url));
+const FIXTURE_VINCENT_CARD = path.join(
+  __dirname,
+  "fixtures/agent-namecard-vincent.jpg"
+);
 
 describe("pickWhatsAppFromNameCardOcr", () => {
   it("prefers duplicate WhatsApp line (Ivy-style OCR)", () => {
@@ -35,5 +49,21 @@ Supervisor: Kenny Mak 9222 2585`;
   it("accepts single Jackie-style mobile before licence", () => {
     const text = `Jackie Senior Account Manager 9344 7680 jackieman@centanet.com`;
     assert.equal(pickWhatsAppFromNameCardOcr(text), "85293447680");
+  });
+
+  it("flags Tel/Fax lines as needing multi-pass consensus", () => {
+    const misread = `Tel: 2882 6782 Fax: 2565 6665 | @h 9837 3432`;
+    assert.equal(nameCardOcrNeedsConsensus(misread), true);
+    assert.equal(
+      resolveWhatsAppFromOcrVariants([{ id: "js-full", text: misread }]),
+      null
+    );
+  });
+
+  it("Vincent card resolves to 85298373482 not misread 3432", async () => {
+    const buffer = await readFile(FIXTURE_VINCENT_CARD);
+    const pick = await pickWhatsAppFromNameCardImageBuffer(buffer);
+    assert.equal(pick, "85298373482");
+    assert.notEqual(pick, "85298373432");
   });
 });
