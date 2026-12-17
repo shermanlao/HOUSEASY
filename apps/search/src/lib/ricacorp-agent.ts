@@ -18,7 +18,8 @@ export function normalizeAgentLicense(
   value: string | null | undefined
 ): string | null {
   if (!value?.trim()) return null;
-  const m = value.trim().match(/([SE]-\d+)/i);
+  const compact = value.replace(/\s+/g, "");
+  const m = compact.match(/([SE]-\d+)/i);
   return m ? m[1].toUpperCase() : null;
 }
 

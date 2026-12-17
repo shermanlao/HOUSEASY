@@ -1,9 +1,6 @@
-import { enrichH28AgentWhatsApp } from "../src/lib/h28-agent-whatsapp";
+import { enrichAgentWhatsAppForStoredListing } from "../src/lib/h28-agent-sibling-whatsapp";
+import { listingDetailHtmlLooksLikeProperty } from "../src/lib/h28-listing-detail-validity";
 import { parseListingMetadata } from "../src/lib/listing-metadata";
-import {
-  agentContactForEnrich,
-  preferStoredWhatsAppPhone,
-} from "../src/lib/whatsapp-contact";
 import { prisma } from "../src/lib/db";
 import { fetchWithCompliance } from "../src/sync/base";
 import {
@@ -26,19 +23,22 @@ async function main() {
   const response = await fetchWithCompliance(listing.detailUrl);
   const html = await response.text();
   const detail = parseH28DetailHtml(html, listing.type as "sale" | "rent");
-  if (detail.metadata?.agentContact) {
-    const storedContact = parseListingMetadata(listing.metadata).agentContact;
-    const contactForEnrich = agentContactForEnrich(
-      detail.metadata.agentContact,
-      storedContact
-    );
-    let agentContact = await enrichH28AgentWhatsApp(html, contactForEnrich);
-    agentContact = preferStoredWhatsAppPhone(storedContact, agentContact);
-    detail.metadata = {
-      ...detail.metadata,
-      agentContact,
-    };
-  }
+  const storedMeta = parseListingMetadata(listing.metadata);
+  const storedContact = storedMeta.agentContact;
+  const agentContact = await enrichAgentWhatsAppForStoredListing({
+    html,
+    externalId: listing.externalId,
+    type: listing.type as "sale" | "rent",
+    storedContact,
+    parsedContact: detail.metadata?.agentContact,
+    listingId: listing.id,
+  });
+  detail.metadata = {
+    ...(listingDetailHtmlLooksLikeProperty(html, listing.externalId)
+      ? detail.metadata
+      : storedMeta),
+    agentContact,
+  };
 
   const baseListing = {
     externalId: listing.externalId,

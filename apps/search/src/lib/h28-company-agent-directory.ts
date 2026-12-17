@@ -45,7 +45,7 @@ export function parseH28CompanyAgentDirectoryHtml(
     const blockText = `${rawName}\n${blockNodes.text()}`.replace(/\s+/g, " ");
 
     const license = normalizeAgentLicense(
-      blockText.match(/([SE]-\d+)/i)?.[1]
+      blockText.match(/[SE]\s*-\s*\d+/i)?.[0]
     );
     if (!license) return;
 

@@ -35,9 +35,12 @@ async function tesseractBinPath(): Promise<string | null> {
   }
 }
 
-async function tesseractJsOcr(imageBuffer: Buffer): Promise<string> {
+async function tesseractJsOcr(
+  imageBuffer: Buffer,
+  languages = "eng"
+): Promise<string> {
   try {
-    const result = await Tesseract.recognize(imageBuffer, "eng", {
+    const result = await Tesseract.recognize(imageBuffer, languages, {
       logger: () => {},
     });
     return result.data.text ?? "";
@@ -72,6 +75,18 @@ export interface NameCardOcrVariant {
   text: string;
 }
 
+/** Desk photos (keyboard/watermark) need center crops; flat card scans do not. */
+function shouldTryDeskPhotoCrops(
+  fullJsText: string,
+  width: number,
+  height: number
+): boolean {
+  if (pickWhatsAppFromNameCardOcr(fullJsText)) return false;
+  if (width > height * 1.05) return true;
+  if (/28hse|28hs8|F1\s*F\d|F10/i.test(fullJsText)) return true;
+  return false;
+}
+
 /** Multiple crops + native tesseract reduce single-pass digit swaps (e.g. 3482 → 3432). */
 export async function buildNameCardOcrVariants(
   imageBuffer: Buffer
@@ -94,6 +109,34 @@ export async function buildNameCardOcrVariants(
       const cropBuffer = await cropped.getBuffer("image/jpeg");
       const text = await tesseractJsOcr(cropBuffer);
       variants.push({ id: `js-crop-${frac}`, text });
+    }
+
+    const needsDeskPhotoCrops = shouldTryDeskPhotoCrops(fullJs, width, height);
+    if (!needsDeskPhotoCrops) {
+      // skip center crops for flat scans (avoids extra OCR noise on tight card scans)
+    } else {
+    const centerRects = [
+      { id: "center-80", x: 0.1, y: 0.15, w: 0.8, h: 0.65, scale: 1 },
+      { id: "center-80-2x", x: 0.1, y: 0.15, w: 0.8, h: 0.65, scale: 2 },
+    ] as const;
+    for (const rect of centerRects) {
+      const x = Math.floor(width * rect.x);
+      const y = Math.floor(height * rect.y);
+      const w = Math.floor(width * rect.w);
+      const h = Math.floor(height * rect.h);
+      if (w < 80 || h < 80) continue;
+      let cropped = img.clone().crop({ x, y, w, h });
+      if (rect.scale > 1) cropped = cropped.scale(rect.scale);
+      cropped.greyscale().normalize().contrast(0.15);
+      const cropBuffer = await cropped.getBuffer("image/jpeg");
+      const jsLangs = rect.scale >= 2 ? "eng+chi_tra" : "eng";
+      const jsText = await tesseractJsOcr(cropBuffer, jsLangs);
+      variants.push({ id: `js-${rect.id}`, text: jsText });
+      const sysText = await systemTesseractOcr(cropBuffer);
+      if (sysText.trim()) {
+        variants.push({ id: `system-${rect.id}`, text: sysText });
+      }
+    }
     }
   } catch {
     // ignore crop failures
@@ -136,6 +179,23 @@ function collectSupervisorPhones(ocrText: string): Set<string> {
   return phones;
 }
 
+function collectServiceHotlinePhones(ocrText: string): Set<string> {
+  const phones = new Set<string>();
+  for (const line of ocrText.split(/\n/)) {
+    if (
+      !/服務熱線|服务热线|服\s*務\s*熱\s*線|service\s*hotline|SPHMAAR|BEAR|服務.*熱線|服務.*热线/i.test(
+        line
+      ) &&
+      !/\bHS\s*[:：]/i.test(line) &&
+      !/6821\s*6615/.test(line.replace(/\s/g, ""))
+    ) {
+      continue;
+    }
+    for (const phone of extractHkMobilesFromChunk(line)) phones.add(phone);
+  }
+  return phones;
+}
+
 function collectFaxPhones(ocrText: string): Set<string> {
   const phones = new Set<string>();
   for (const line of ocrText.split(/\n/)) {
@@ -164,6 +224,7 @@ function collectExcludedPhones(ocrText: string): Set<string> {
   const excluded = new Set<string>();
   const section = agentSectionBeforeSupervisor(ocrText);
   for (const phone of collectSupervisorPhones(ocrText)) excluded.add(phone);
+  for (const phone of collectServiceHotlinePhones(ocrText)) excluded.add(phone);
   for (const phone of collectFaxPhones(ocrText)) excluded.add(phone);
   if (/mobile\s*phone|手提/i.test(section)) {
     for (const phone of collectDirectLinePhones(ocrText)) excluded.add(phone);
@@ -172,7 +233,63 @@ function collectExcludedPhones(ocrText: string): Set<string> {
 }
 
 function isCropVariant(id: string): boolean {
-  return id.startsWith("js-crop-");
+  return (
+    id.startsWith("js-crop-") ||
+    id.startsWith("js-center-") ||
+    id.startsWith("system-center-")
+  );
+}
+
+function centerCropScaleFromVariantId(id: string): number {
+  if (id.includes("center-80-3x")) return 3;
+  if (id.includes("center-80-2x")) return 2;
+  if (id.includes("center-80")) return 1;
+  return 0;
+}
+
+function labeledPicksFromVariants(
+  variants: NameCardOcrVariant[],
+  excluded: Set<string>
+): string[] {
+  const picks = new Set<string>();
+  for (const variant of variants) {
+    const labeled = pickLabeledAgentMobile(variant.text, excluded);
+    if (labeled && !excluded.has(labeled)) picks.add(labeled);
+  }
+  return [...picks];
+}
+
+/** When labeled OCR disagrees by one prefix digit but shares suffix, trust higher-scale crop. */
+function pickLabeledFromBestCenterCrop(
+  variants: NameCardOcrVariant[],
+  excluded: Set<string>
+): string | null {
+  const labeledRows = variants
+    .filter((v) => v.id.startsWith("js-center-"))
+    .map((variant) => ({
+      scale: centerCropScaleFromVariantId(variant.id),
+      labeled: pickLabeledAgentMobile(variant.text, excluded),
+    }))
+    .filter((row) => row.labeled && !excluded.has(row.labeled!))
+    .sort((a, b) => b.scale - a.scale);
+
+  if (labeledRows.length === 0) return null;
+
+  const bySuffix = new Map<string, { phone: string; scale: number }>();
+  for (const row of labeledRows) {
+    const phone = row.labeled!;
+    const suffix = phone.slice(-4);
+    const existing = bySuffix.get(suffix);
+    if (!existing || row.scale > existing.scale) {
+      bySuffix.set(suffix, { phone, scale: row.scale });
+    }
+  }
+
+  if (bySuffix.size === 1) {
+    return [...bySuffix.values()][0].phone;
+  }
+
+  return labeledRows[0].labeled ?? null;
 }
 
 export function resolveWhatsAppFromOcrVariants(
@@ -187,7 +304,21 @@ export function resolveWhatsAppFromOcrVariants(
   const fullJsPick = fullJsText
     ? pickWhatsAppFromNameCardOcr(fullJsText, excluded)
     : null;
+  const systemFullText =
+    variants.find((v) => v.id === "system-full")?.text ?? "";
+  const systemFullPick = systemFullText
+    ? pickWhatsAppFromNameCardOcr(systemFullText, excluded)
+    : null;
   const telFaxConsensus = nameCardOcrNeedsConsensus(fullJsText);
+
+  if (
+    telFaxConsensus &&
+    systemFullPick &&
+    !excluded.has(systemFullPick) &&
+    (!fullJsPick || systemFullPick !== fullJsPick)
+  ) {
+    return systemFullPick;
+  }
 
   const votes = new Map<string, number>();
 
@@ -205,7 +336,15 @@ export function resolveWhatsAppFromOcrVariants(
     votes.set(pick, (votes.get(pick) ?? 0) + 1);
   }
 
-  if (votes.size === 0) return null;
+  const bestCenterLabeled = pickLabeledFromBestCenterCrop(variants, excluded);
+  if (bestCenterLabeled) return bestCenterLabeled;
+
+  const unanimousLabeled = labeledPicksFromVariants(variants, excluded);
+  if (unanimousLabeled.length === 1) return unanimousLabeled[0];
+
+  if (votes.size === 0) {
+    return unanimousLabeled.length === 1 ? unanimousLabeled[0] : null;
+  }
 
   const ranked = [...votes.entries()].sort((a, b) => b[1] - a[1]);
   const [winner, winnerVotes] = ranked[0];
@@ -256,7 +395,7 @@ export async function ocrNameCardImageBuffer(
 function extractHkMobilesFromChunk(chunk: string): string[] {
   const found = new Set<string>();
   for (const match of chunk.matchAll(
-    /(?:\(852\)\s*)?(\d{4})\s*(\d{4})/g
+    /(?:\([86]52\)\s*)?(\d{4})\s*(\d{4})/g
   )) {
     const digits = `${match[1] ?? ""}${match[2] ?? ""}`;
     const normalized = normalizeHongKongWhatsAppDigits(digits);
@@ -305,9 +444,12 @@ function pickLabeledAgentMobile(
   excluded: Set<string>
 ): string | null {
   const patterns = [
-    /(?:mobile\s*phone|mobile|手提電話|手提电话)\s*[:：]\s*(?:\(852\)\s*)?(\d{4})\s*(\d{4})/i,
-    /whatsapp\s*[\s:：]*(?:\(852\)\s*)?(\d{4})\s*(\d{4})/i,
-    /(?:\(852\)\s*)?(\d{4})\s*(\d{4})\s*whatsapp/i,
+    /(?:mobile\s*phone|mobile|手提電話|手提电话|提\s*電\s*話|提\s*電\s*话)\s*[:：]\s*(?:\([86]52\)\s*)?(\d{4})\s*(\d{4})/i,
+    /whatsapp\s*[\s:：]*(?:\([86]52\)\s*)?(\d{4})\s*(\d{4})/i,
+    /(?:\([86]52\)\s*)?(\d{4})\s*(\d{4})\s*whatsapp/i,
+    /#2RiG\s*[:：]\s*(?:\([86]52\)\s*)?(\d{4})\s*(\d{4})/i,
+    /HRMIE\s*[:：]\s*(?:\([86]52\)\s*)?(\d{4})\s*(\d{4})/i,
+    /\{S\d+[^:]*[:：]\s*(?:\([86]52\)\s*)?(\d{4})\s*(\d{4})/i,
   ];
   for (const pattern of patterns) {
     const match = section.match(pattern);
@@ -317,6 +459,29 @@ function pickLabeledAgentMobile(
     );
     if (labeled && !excluded.has(labeled)) return labeled;
   }
+
+  for (const line of section.split(/\n/)) {
+    if (
+      /服務熱線|服务热线|服\s*務\s*熱\s*線|service\s*hotline|SPHMAAR|BEAR/i.test(
+        line
+      ) ||
+      /\bHS\s*[:：]/i.test(line) ||
+      /6821\s*6615/.test(line.replace(/\s/g, ""))
+    ) {
+      continue;
+    }
+    if (
+      !/手提|提\s*電\s*話|#2RiG|HRMIE|\{S\d+|mobile\s*phone|\bmobile\b/i.test(
+        line
+      )
+    ) {
+      continue;
+    }
+    for (const phone of extractHkMobilesFromChunk(line)) {
+      if (!excluded.has(phone)) return phone;
+    }
+  }
+
   return null;
 }
 

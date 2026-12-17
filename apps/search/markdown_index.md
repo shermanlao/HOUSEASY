@@ -10,7 +10,7 @@
 - [docs/terms-page.md](./docs/terms-page.md) — 公開使用條款及免責聲明頁（`/terms`）
 - [docs/listing-posts.md](./docs/listing-posts.md) — 用戶免費放盤、審核與舉報（`/post`、`/admin/listing-posts`）
 - [docs/contact-messages.md](./docs/contact-messages.md) — 訪客「聯絡我們」留言（`/api/contact-messages`、`/admin/contact-messages`）
-- [docs/listing-agent-whatsapp.md](./docs/listing-agent-whatsapp.md) — 詳情頁代理 WhatsApp（`wa.me`、Ricacorp 牌照頁、28Hse 公司名錄、名片 QR/OCR、`npm run backfill:agent-whatsapp`）
+- [docs/listing-agent-whatsapp.md](./docs/listing-agent-whatsapp.md) — 詳情頁代理 WhatsApp（`wa.me`、枱面名片相中央裁切 OCR、Ricacorp 牌照頁、28Hse 公司名錄、`npm run backfill:agent-whatsapp`）
 - Monorepo 總覽：[../../README.md](../../README.md)
 - 生產部署：與 RentalEasy 共用 Hostinger VPS；本站為 `/`，租務為 `/rental`（見 [../../docs/DEPLOY-VPS-HOSTINGER.md](../../docs/DEPLOY-VPS-HOSTINGER.md)）
 - 管理員搜尋控制台在租務 `/rental/admin/search`（見 [../rental/docs/SEARCH-ADMIN.md](../rental/docs/SEARCH-ADMIN.md)）；同步 API 需 `SEARCH_ADMIN_TOKEN`
@@ -58,6 +58,7 @@
 | 詳情摘要 | `src/components/ListingSummary.tsx` | 標題、價格、標籤、圖片 |
 | 詳情規格 | `src/components/ListingSpecsPanel.tsx` | 面積、房數、按揭估算 |
 | 代理聯絡 | `src/components/ListingContactPanel.tsx`, `src/lib/whatsapp-contact.ts` | 致電 / WhatsApp（`wa.me`）；見 [docs/listing-agent-whatsapp.md](./docs/listing-agent-whatsapp.md) |
+| 過期放盤 WhatsApp | `src/lib/h28-agent-sibling-whatsapp.ts`, `src/lib/h28-listing-detail-validity.ts` | redirect 詳情保留 DB 代理；向同牌同姓有效放盤借名片 |
 | 位置配套 | `src/components/LocationContextPanel.tsx` | Google 地圖及附近設施（可摺疊） |
 | 附近 POI 分類 | `src/lib/nearby-poi.ts` | 28Hse 配套區塊解析；依名稱校正六大類；未能分類的錯存 `醫療` →「其他配套」 |
 | Google 地圖 | `src/lib/google-maps.ts` | 地址/座標轉 Google Maps 連結 |

@@ -44,11 +44,7 @@ import {
 import { isIncrementalSyncMode, type SyncFetchMode } from "@/lib/sync-mode";
 import { primaryAgentContactFromHtml } from "@/lib/h28-agent-blocks";
 import { normalizeAgentLicense } from "@/lib/ricacorp-agent";
-import { enrichH28AgentWhatsApp } from "@/lib/h28-agent-whatsapp";
-import {
-  agentContactForEnrich,
-  preferStoredWhatsAppPhone,
-} from "@/lib/whatsapp-contact";
+import { enrichAgentWhatsAppForStoredListing } from "@/lib/h28-agent-sibling-whatsapp";
 import { fetchWithCompliance } from "./base";
 
 export interface ScrapedTransaction {
@@ -977,18 +973,17 @@ export async function syncH28Listings(
           );
           const detailHtml = await detailResponse.text();
           const detailData = parseH28DetailHtml(detailHtml, listing.type);
-          if (detailData.metadata?.agentContact) {
+          if (detailData.metadata?.agentContact || existing?.metadata) {
             const storedContact = parseListingMetadata(existing?.metadata)
               .agentContact;
-            const contactForEnrich = agentContactForEnrich(
-              detailData.metadata.agentContact,
-              storedContact
-            );
-            let agentContact = await enrichH28AgentWhatsApp(
-              detailHtml,
-              contactForEnrich
-            );
-            agentContact = preferStoredWhatsAppPhone(storedContact, agentContact);
+            const agentContact = await enrichAgentWhatsAppForStoredListing({
+              html: detailHtml,
+              externalId: listing.externalId,
+              type: listing.type,
+              storedContact,
+              parsedContact: detailData.metadata?.agentContact,
+              listingId: existing?.id ?? "",
+            });
             detailData.metadata = {
               ...detailData.metadata,
               agentContact,

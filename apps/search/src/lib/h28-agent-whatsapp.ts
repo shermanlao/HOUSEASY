@@ -83,8 +83,10 @@ export async function fetchNameCardImageBuffer(
   const response = await fetch(imageUrl, {
     headers: {
       "User-Agent": COMPLIANCE_USER_AGENT,
+      // Prefer JPEG: some 28Hse cards negotiate WebP when offered, which breaks tesseract.js OCR.
       Accept: "image/jpeg,image/png,image/*;q=0.8",
       "Accept-Language": "zh-HK,zh;q=0.9,en-US;q=0.8,en;q=0.7",
+      Referer: "https://www.28hse.com/",
     },
     signal: AbortSignal.timeout(30000),
   });
@@ -191,14 +193,24 @@ export async function resolveWhatsAppFromNameCardImage(
   return agentProfileUrl ? { agentProfileUrl } : {};
 }
 
+export interface EnrichH28AgentWhatsAppOptions {
+  /**
+   * Ricacorp licence slug + 28Hse company directory (no listing name card).
+   * Disable on expired detail redirects — use sibling name cards instead.
+   */
+  allowRemoteLicenceSources?: boolean;
+}
+
 /**
  * Resolve agent WhatsApp from public 28Hse markup and linked agency pages.
  * Does not call 28Hse contact/Turnstile endpoints.
  */
 export async function enrichH28AgentWhatsApp(
   html: string,
-  contact: AgentContact
+  contact: AgentContact,
+  options: EnrichH28AgentWhatsAppOptions = {}
 ): Promise<AgentContact> {
+  const allowRemoteLicenceSources = options.allowRemoteLicenceSources !== false;
   const nameCardImageUrl = extractAgentNameCardForContact(html, contact);
   const profileUrls = extractRicacorpAgentProfileUrls(html);
   let agentProfileUrl: string | undefined;
@@ -235,7 +247,7 @@ export async function enrichH28AgentWhatsApp(
     }
   }
 
-  if (!whatsappPhone && contact.license) {
+  if (allowRemoteLicenceSources && !whatsappPhone && contact.license) {
     const byLicenseUrl = ricacorpAgentUrlForLicense(contact.license);
     const matched = await tryMatchedRicacorpProfile(byLicenseUrl, contact);
     if (matched.whatsappPhone) {
@@ -246,7 +258,7 @@ export async function enrichH28AgentWhatsApp(
     }
   }
 
-  if (!whatsappPhone) {
+  if (allowRemoteLicenceSources && !whatsappPhone) {
     const directoryUrl = extractH28CompanyAgentDirectoryUrl(html);
     if (directoryUrl) {
       try {
