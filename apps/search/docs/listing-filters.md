@@ -119,9 +119,14 @@ npm run backfill:listings -- --apply   # 寫入 SQLite
 
 ## 套用與捲動
 
-篩選晶片、下拉、範圍輸入等**不會**在每次點擊時導航；須按 **「套用」** 才將草稿寫入 URL 並重新載入列表（頁碼重設為 `1`）。進階篩選展開時，手機版「套用」固定在畫面底部，方便選完多個標籤後送出。
+篩選晶片、下拉、範圍輸入等**不會**在每次點擊時導航；須按 **「套用」** 才將草稿寫入 URL 並重新載入列表（頁碼重設為 `1`）。桌面版左側篩選欄與手機版底部篩選工作表底部皆固定 **重設**／**套用**。
 
-已套用與草稿相同時，「套用」按鈕會停用。
+已套用與草稿相同時，桌面版「套用」按鈕會停用。**排序**改為獨立下拉，變更後即時寫入 URL（無須按套用）。關鍵字旁的 **搜尋** 會套用目前草稿（含其他篩選）。
+
+## 版面（搵樓 `/listings`）
+
+- **桌面（`lg` 以上）**：約 300px 左欄放全部篩選；右欄上方為結果數與排序，列表以兩欄卡片顯示。
+- **手機**：頂部關鍵字搜尋；其下為「篩選」（顯示已套用條件數）與排序；已選條件晶片；底部工作表開啟後與左欄相同控件。
 
 篩選條件透過 Next.js App Router 更新 `/listings` 的 query string（`router.push`）。預設會捲動至頁首；`ListingFilters` 使用 `{ scroll: false }`，讓使用者在進階篩選區操作時維持目前捲動位置。
 
@@ -134,9 +139,11 @@ npm run backfill:listings -- --apply   # 寫入 SQLite
 | 篩選引擎 | `src/lib/listing-filters.ts` |
 | 篩選 URL 共用 | `src/lib/listing-filters-shared.ts`（含 `buildListingFilterHref`） |
 | 地區對應 | `src/lib/hk-regions.ts` |
-| 篩選 UI | `src/components/ListingFilters.tsx` |
+| 篩選 UI（版面與狀態） | `src/components/ListingFilters.tsx` |
+| 篩選欄位內容 | `src/components/ListingFilterFields.tsx` |
+| 左欄摺疊區塊 | `src/components/FilterSidebarSection.tsx` |
+| 排序下拉 | `src/components/ListingSortSelect.tsx` |
 | 範圍輸入 | `src/components/FilterRangeInput.tsx`（售價 `unit="wan"`） |
-| 進階篩選 | `src/components/ListingAdvancedFilters.tsx` |
 | 三態標籤 | `src/components/TriStateFilterChip.tsx` |
 | 已選條件標籤 | `src/components/ActiveFilterPills.tsx` |
 | 樓盤卡 | `src/components/PropertyCard.tsx` |

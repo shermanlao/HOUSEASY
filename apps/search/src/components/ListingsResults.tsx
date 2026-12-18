@@ -3,6 +3,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { PropertyCard } from "@/components/PropertyCard";
 import { ListingsPagination } from "@/components/ListingsPagination";
+import { ListingSortSelect } from "@/components/ListingSortSelect";
 import type { ListingFilters } from "@/lib/listing-filters-shared";
 
 type ListingsQueryResult = Awaited<ReturnType<typeof getListings>>;
@@ -87,7 +88,7 @@ export function ListingsResults({
     return (
       <div className="space-y-4">
         <p className="text-sm text-slate-500">載入結果…</p>
-        <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+        <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-2">
           {Array.from({ length: 6 }).map((_, i) => (
             <div
               key={i}
@@ -109,17 +110,24 @@ export function ListingsResults({
 
   const paginationFilters = { ...filters, page: result.page };
 
+  const countLine = (
+    <>
+      共 {result.total} 個結果（第 {result.page} / {result.totalPages || 1} 頁）
+      {hideViewed && result.hideViewedHiddenCount ? (
+        <span className="text-slate-400">
+          {" "}
+          · 已隱藏 {result.hideViewedHiddenCount} 個已睇樓盤
+        </span>
+      ) : null}
+    </>
+  );
+
   return (
   <>
-      <p className="text-sm text-slate-500">
-        共 {result.total} 個結果（第 {result.page} / {result.totalPages || 1} 頁）
-        {hideViewed && result.hideViewedHiddenCount ? (
-          <span className="text-slate-400">
-            {" "}
-            · 已隱藏 {result.hideViewedHiddenCount} 個已睇樓盤
-          </span>
-        ) : null}
-      </p>
+      <div className="mb-4 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+        <p className="text-sm text-slate-500">{countLine}</p>
+        <ListingSortSelect className="hidden lg:flex" />
+      </div>
 
       {result.items.length === 0 ? (
         <div className="rounded-xl border border-dashed border-slate-300 bg-white p-10 text-center text-slate-500">
@@ -128,7 +136,7 @@ export function ListingsResults({
             : "沒有符合條件的樓盤，請嘗試放寬篩選條件或改用其他關鍵字搜尋。"}
         </div>
       ) : (
-        <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+        <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-2">
           {result.items.map((listing) => (
             <PropertyCard
               key={listing.id}

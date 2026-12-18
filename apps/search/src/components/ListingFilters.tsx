@@ -6,24 +6,25 @@ import {
   ActiveFilterPills,
   buildActiveFilterItems,
 } from "./ActiveFilterPills";
-import { FilterRangeInput } from "./FilterRangeInput";
-import { ListingAdvancedFilters } from "./ListingAdvancedFilters";
-import { H28_REGIONS, type H28Region } from "@/lib/h28-filter-vocabulary";
-import { filterDistrictOptionsByRegion, isDistrictInRegion } from "@/lib/hk-regions";
+import { ListingFilterFields } from "./ListingFilterFields";
+import { ListingSortSelect } from "./ListingSortSelect";
+import { filterDistrictOptionsByRegion } from "@/lib/hk-regions";
 import {
   areListingFiltersEqual,
   emptyListingFilters,
   filterDistrictOptionsForUi,
-  hasAdvancedListingFilters,
   parseListingSearchParams,
   serializeListingSearchParams,
   toggleTagInFilters,
-  getSortOptions,
   type ListingFilters,
 } from "@/lib/listing-filters-shared";
 
 interface ListingFiltersProps {
   districtOptions: string[];
+}
+
+function countActiveFilters(filters: ListingFilters): number {
+  return buildActiveFilterItems(filters, () => {}).length;
 }
 
 export function ListingFilters({ districtOptions }: ListingFiltersProps) {
@@ -39,17 +40,11 @@ export function ListingFilters({ districtOptions }: ListingFiltersProps) {
     [searchParams]
   );
 
-  const [advancedOpen, setAdvancedOpen] = useState(false);
   const [draft, setDraft] = useState<ListingFilters>(appliedFilters);
+  const [mobileSheetOpen, setMobileSheetOpen] = useState(false);
 
   useEffect(() => {
     setDraft(appliedFilters);
-  }, [appliedFilters]);
-
-  useEffect(() => {
-    if (hasAdvancedListingFilters(appliedFilters)) {
-      setAdvancedOpen(true);
-    }
   }, [appliedFilters]);
 
   const commitFilters = useCallback(
@@ -71,7 +66,12 @@ export function ListingFilters({ districtOptions }: ListingFiltersProps) {
 
   function resetAll() {
     setDraft(emptyListingFilters());
+    setMobileSheetOpen(false);
     router.push("/listings", { scroll: false });
+  }
+
+  function resetDraft() {
+    setDraft(emptyListingFilters());
   }
 
   const isDirty = !areListingFiltersEqual(draft, appliedFilters);
@@ -81,238 +81,215 @@ export function ListingFilters({ districtOptions }: ListingFiltersProps) {
     [appliedFilters, commitFilters]
   );
 
-  const sortOptions = getSortOptions();
+  const activeFilterCount = useMemo(
+    () => countActiveFilters(appliedFilters),
+    [appliedFilters]
+  );
 
   const draftDistrictOptions = useMemo(
-    () =>
-      filterDistrictOptionsByRegion(uiDistrictOptions, draft.region),
+    () => filterDistrictOptionsByRegion(uiDistrictOptions, draft.region),
     [uiDistrictOptions, draft.region]
   );
 
-  const isRent = draft.type === "rent";
+  const toggleTag = useCallback((tag: string) => {
+    setDraft((prev) => toggleTagInFilters(prev, tag));
+  }, []);
+
+  useEffect(() => {
+    if (!mobileSheetOpen) return;
+    const prev = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    return () => {
+      document.body.style.overflow = prev;
+    };
+  }, [mobileSheetOpen]);
+
+  const submitForm = (e?: React.FormEvent) => {
+    e?.preventDefault();
+    commitFilters(draft);
+    setMobileSheetOpen(false);
+  };
+
+  const filterFieldsProps = {
+    draft,
+    districtOptions: draftDistrictOptions,
+    onPatch: patchDraft,
+    onToggleTag: toggleTag,
+  };
 
   return (
-    <div className="space-y-4">
-      <ActiveFilterPills items={activeItems} onClearAll={resetAll} />
+    <>
+      {/* Mobile layout */}
+      <div className="space-y-3 lg:hidden">
+        <form
+          onSubmit={submitForm}
+          className="flex gap-2"
+          aria-label="關鍵字搜尋"
+        >
+          <input
+            type="search"
+            className="min-w-0 flex-1 rounded-lg border-2 border-slate-400 px-3 py-2.5 text-sm"
+            placeholder="屋苑、地區、標題"
+            value={draft.q ?? ""}
+            onChange={(e) => {
+              const v = e.target.value;
+              patchDraft({ q: v ? v : undefined });
+            }}
+          />
+          <button
+            type="submit"
+            className="shrink-0 rounded-lg bg-slate-900 px-4 py-2.5 text-sm font-semibold text-white hover:bg-slate-800"
+          >
+            搜尋
+          </button>
+        </form>
 
-      <form
-        className="relative rounded-xl border border-slate-200 bg-white p-4 pb-20 sm:pb-4"
-        onSubmit={(e) => {
-          e.preventDefault();
-          commitFilters(draft);
-        }}
-      >
-        <div className="grid gap-3 md:grid-cols-2 lg:grid-cols-4 xl:grid-cols-6">
-          <label className="flex flex-col gap-1 text-sm">
-            <span className="font-medium text-slate-700">類型</span>
-            <select
-              className="rounded-lg border border-slate-300 px-3 py-2"
-              value={draft.type ?? ""}
-              onChange={(e) => patchDraft({ type: e.target.value || undefined })}
+        <div className="flex items-center gap-3">
+          <button
+            type="button"
+            onClick={() => {
+              setDraft(appliedFilters);
+              setMobileSheetOpen(true);
+            }}
+            className="inline-flex min-h-[44px] flex-1 items-center justify-center gap-2 rounded-lg border border-slate-300 bg-white px-4 py-2 text-sm font-medium text-slate-800 shadow-sm"
+          >
+            <span aria-hidden>☰</span>
+            篩選
+            {activeFilterCount > 0 ? (
+              <span className="inline-flex size-5 items-center justify-center rounded-full bg-slate-900 text-xs font-semibold text-white">
+                {activeFilterCount}
+              </span>
+            ) : null}
+          </button>
+          <ListingSortSelect className="flex-shrink-0" />
+        </div>
+
+        <ActiveFilterPills
+          items={activeItems}
+          onClearAll={resetAll}
+          variant="compact"
+        />
+      </div>
+
+      {/* Mobile filter sheet */}
+      {mobileSheetOpen ? (
+        <div
+          className="fixed inset-0 z-50 flex flex-col bg-black/40 lg:hidden"
+          role="dialog"
+          aria-modal
+          aria-label="篩選"
+        >
+          <button
+            type="button"
+            className="min-h-[20vh] flex-1"
+            aria-label="關閉篩選"
+            onClick={() => {
+              setDraft(appliedFilters);
+              setMobileSheetOpen(false);
+            }}
+          />
+          <div className="flex max-h-[85vh] flex-col rounded-t-2xl bg-white shadow-xl">
+            <div className="flex items-center justify-between border-b border-slate-200 px-4 py-3">
+              <span className="text-base font-semibold text-slate-900">
+                篩選
+              </span>
+              <div className="flex items-center gap-3">
+                <button
+                  type="button"
+                  onClick={resetAll}
+                  className="text-sm text-slate-500 hover:text-slate-800"
+                >
+                  ↺ 重設全部
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setDraft(appliedFilters);
+                    setMobileSheetOpen(false);
+                  }}
+                  className="rounded-lg p-2 text-slate-500 hover:bg-slate-100"
+                  aria-label="關閉"
+                >
+                  ✕
+                </button>
+              </div>
+            </div>
+
+            <form
+              onSubmit={submitForm}
+              className="flex min-h-0 flex-1 flex-col"
             >
-              <option value="">全部</option>
-              <option value="sale">售盤</option>
-              <option value="rent">租盤</option>
-            </select>
-          </label>
+              <div className="flex-1 overflow-y-auto px-4 py-4">
+                <ListingFilterFields {...filterFieldsProps} />
+              </div>
 
-          <label className="flex flex-col gap-1 text-sm">
-            <span className="font-medium text-slate-700">大區</span>
-            <select
-              className="rounded-lg border border-slate-300 px-3 py-2"
-              value={draft.region ?? ""}
-              onChange={(e) => {
-                const region = (e.target.value || undefined) as H28Region | undefined;
-                const patch: Partial<ListingFilters> = { region };
-                if (
-                  region &&
-                  draft.district &&
-                  !isDistrictInRegion(draft.district, region)
-                ) {
-                  patch.district = undefined;
-                }
-                patchDraft(patch);
-              }}
-            >
-              <option value="">不限</option>
-              {H28_REGIONS.map((r) => (
-                <option key={r} value={r}>
-                  {r}
-                </option>
-              ))}
-            </select>
-          </label>
+              <div className="flex gap-3 border-t border-slate-200 bg-white px-4 py-3 pb-[max(0.75rem,env(safe-area-inset-bottom))]">
+                <button
+                  type="button"
+                  onClick={resetDraft}
+                  className="min-h-[44px] flex-1 rounded-lg border border-slate-300 px-4 py-2 text-sm font-medium text-slate-700"
+                >
+                  重設
+                </button>
+                <button
+                  type="submit"
+                  className="min-h-[44px] flex-[2] rounded-lg bg-emerald-600 px-4 py-2 text-sm font-semibold text-white hover:bg-emerald-700"
+                >
+                  套用
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      ) : null}
 
-          <label className="flex flex-col gap-1 text-sm">
-            <span className="font-medium text-slate-700">地區</span>
-            <select
-              className="rounded-lg border border-slate-300 px-3 py-2"
-              value={draft.district ?? ""}
-              onChange={(e) =>
-                patchDraft({ district: e.target.value || undefined })
-              }
-            >
-              <option value="">不限</option>
-              {draftDistrictOptions.map((d) => (
-                <option key={d} value={d}>
-                  {d}
-                </option>
-              ))}
-            </select>
-          </label>
-
-          <label className="flex flex-col gap-1 text-sm md:col-span-2 lg:col-span-1">
-            <span className="font-medium text-slate-700">搜尋關鍵字</span>
-            <input
-              type="text"
-              className="rounded-lg border border-slate-300 px-3 py-2"
-              placeholder="屋苑、地區、標題"
-              value={draft.q ?? ""}
-              onChange={(e) => {
-                const v = e.target.value;
-                patchDraft({ q: v ? v : undefined });
-              }}
-            />
-          </label>
-
-          <label className="hidden flex-col gap-1 text-sm sm:flex">
-            <span className="font-medium text-slate-700">資料來源</span>
-            <select
-              className="rounded-lg border border-slate-300 px-3 py-2"
-              value={draft.source ?? ""}
-              onChange={(e) =>
-                patchDraft({ source: e.target.value || undefined })
-              }
-            >
-              <option value="">全部</option>
-              <option value="28hse">28Hse</option>
-              <option value="squarefoot">Squarefoot</option>
-              <option value="houseasy_user">Houseasy 用戶刊登</option>
-            </select>
-          </label>
-
-          <label className="flex flex-col gap-1 text-sm">
-            <span className="font-medium text-slate-700">排序</span>
-            <select
-              className="rounded-lg border border-slate-300 px-3 py-2"
-              value={draft.sort ?? "latest"}
-              onChange={(e) =>
-                patchDraft({ sort: e.target.value as ListingFilters["sort"] })
-              }
-            >
-              {sortOptions.map((opt) => (
-                <option key={opt.value} value={opt.value}>
-                  {opt.label}
-                </option>
-              ))}
-            </select>
-          </label>
-
-          <div className="flex items-end gap-2 md:col-span-2">
-            <button
-              type="button"
-              onClick={() => setAdvancedOpen((v) => !v)}
-              className="flex-1 rounded-lg border border-slate-300 px-3 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50"
-            >
-              {advancedOpen ? "收起篩選" : "進階篩選"}
-            </button>
+      {/* Desktop left panel */}
+      <aside className="hidden lg:flex lg:w-[300px] lg:shrink-0 lg:flex-col">
+        <form
+          onSubmit={submitForm}
+          className="flex max-h-[calc(100vh-7rem)] flex-col overflow-hidden rounded-xl border border-slate-200 bg-white shadow-sm"
+        >
+          <div className="flex items-center justify-between border-b border-slate-200 px-4 py-3">
+            <span className="flex items-center gap-2 text-sm font-semibold text-slate-900">
+              <span className="text-slate-500" aria-hidden>
+                ☰
+              </span>
+              篩選
+            </span>
             <button
               type="button"
               onClick={resetAll}
-              className="rounded-lg border border-slate-300 px-3 py-2 text-sm text-slate-500 hover:bg-slate-50"
-              title="重設全部條件"
+              className="text-xs text-slate-500 hover:text-slate-800"
             >
-              ↺
+              ↺ 重設全部
             </button>
           </div>
-        </div>
 
-        <div className="mt-3 flex flex-col gap-3 border-t border-slate-100 pt-3 sm:flex-row sm:items-center sm:justify-between">
-          <label className="flex min-h-[44px] cursor-pointer items-center gap-2 text-sm text-slate-700">
-            <input
-              type="checkbox"
-              className="size-4 rounded border-slate-300"
-              checked={Boolean(draft.hideViewed)}
-              onChange={(e) =>
-                patchDraft({ hideViewed: e.target.checked ? true : undefined })
-              }
-              data-help-key="filter-hide-viewed"
-            />
-            <span className="font-medium">隱藏已睇樓盤</span>
-            <span className="text-xs font-normal text-slate-500">
-              （此裝置記錄）
-            </span>
-          </label>
-        </div>
-
-        <div className="mt-3 border-t border-slate-100 pt-3">
-          {isRent ? (
-            <FilterRangeInput
-              label="租金（元）"
-              minLabel="最低租金"
-              maxLabel="最高租金"
-              minPlaceholder="例如 12000"
-              maxPlaceholder="例如 35000"
-              unit="raw"
-              minValue={draft.minPrice}
-              maxValue={draft.maxPrice}
-              onMinChange={(minPrice) => patchDraft({ minPrice })}
-              onMaxChange={(maxPrice) => patchDraft({ maxPrice })}
-            />
-          ) : (
-            <FilterRangeInput
-              label="售價（萬元）"
-              minLabel="最低價"
-              maxLabel="最高價"
-              minPlaceholder="例如 200"
-              maxPlaceholder="例如 800"
-              unit="wan"
-              minValue={draft.minPrice}
-              maxValue={draft.maxPrice}
-              onMinChange={(minPrice) => patchDraft({ minPrice })}
-              onMaxChange={(maxPrice) => patchDraft({ maxPrice })}
-            />
-          )}
-        </div>
-
-        {advancedOpen && (
-          <div className="mt-4 border-t border-slate-100 pt-4">
-            <ListingAdvancedFilters
-              filters={draft}
-              districtOptions={draftDistrictOptions}
-              hideRegionDistrict
-              showSourceOnMobile
-              onToggleTag={(tag) =>
-                setDraft((prev) => toggleTagInFilters(prev, tag))
-              }
-              onUpdate={patchDraft}
-            />
+          <div className="flex-1 overflow-y-auto px-4 py-4">
+            <ListingFilterFields {...filterFieldsProps} />
           </div>
-        )}
 
-        <div
-          className={`${
-            advancedOpen
-              ? "fixed inset-x-0 bottom-0 z-30 border-t border-slate-200 bg-white/95 px-4 py-3 shadow-[0_-4px_12px_rgba(0,0,0,0.08)] backdrop-blur sm:static sm:mt-4 sm:border-t sm:border-slate-100 sm:bg-transparent sm:p-0 sm:pt-4 sm:shadow-none"
-              : "mt-4 border-t border-slate-100 pt-4"
-          }`}
-        >
-          <div className="mx-auto flex max-w-7xl items-center gap-3 sm:max-w-none">
-            {isDirty && (
-              <span className="hidden text-xs text-amber-700 sm:inline">
-                有未套用的變更
-              </span>
-            )}
+          <div className="flex gap-3 border-t border-slate-200 bg-white px-4 py-3">
+            <button
+              type="button"
+              onClick={resetDraft}
+              className="min-h-[44px] flex-1 rounded-lg border border-slate-300 px-3 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50"
+            >
+              重設
+            </button>
             <button
               type="submit"
               disabled={!isDirty}
-              className="min-h-[44px] flex-1 rounded-lg bg-emerald-600 px-4 py-2.5 text-sm font-semibold text-white hover:bg-emerald-700 disabled:cursor-not-allowed disabled:bg-slate-300 disabled:text-slate-500 sm:flex-none sm:min-w-[8rem]"
+              className="min-h-[44px] flex-[2] rounded-lg bg-emerald-600 px-3 py-2 text-sm font-semibold text-white hover:bg-emerald-700 disabled:cursor-not-allowed disabled:bg-slate-300 disabled:text-slate-500"
             >
               套用
             </button>
           </div>
-        </div>
-      </form>
-    </div>
+          {isDirty ? (
+            <p className="sr-only">有未套用的變更</p>
+          ) : null}
+        </form>
+      </aside>
+    </>
   );
 }
