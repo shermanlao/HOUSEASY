@@ -45,7 +45,7 @@
 | 28Hse 標籤擷取 | `src/lib/h28-tag-extraction.ts` | 同步時標籤正規化 |
 | 相片連結 | `src/lib/image-urls.ts` | 同步只存 URL，不下載圖片 |
 | 香港地區對應 | `src/lib/hk-regions.ts` | 大區 ↔ 地區映射；篩選 UI 以 `filterDistrictOptionsByRegion` 收窄地區下拉 |
-| 篩選 UI | `src/components/ListingFilters.tsx` | 搵樓篩選（含三態包含/排除） |
+| 篩選 UI | `src/components/ListingFilters.tsx`, `ListingFilterFields.tsx`, `FilterSidebarSection.tsx`, `ListingSortSelect.tsx` | 搵樓篩選：桌面左欄／手機工作表；三態包含/排除 |
 | 範圍輸入 | `src/components/FilterRangeInput.tsx` | 售價以萬元輸入；URL 仍為港元 |
 | 已選條件標籤 | `src/components/ActiveFilterPills.tsx` | 篩選區上方顯示可移除條件標籤 |
 | 樓盤標題顯示 | `src/lib/listing-display.ts` | 標題修正、欄位解析、區塊顯示判斷 |

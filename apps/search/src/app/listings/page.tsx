@@ -41,15 +41,23 @@ export default async function ListingsPage({ searchParams }: PageProps) {
 
       <CoverageNotice />
 
-      <Suspense fallback={<div className="h-24 animate-pulse rounded-xl bg-slate-100" />}>
-        <ListingFilters districtOptions={districtOptions} />
-      </Suspense>
+      <div className="flex flex-col gap-6 lg:flex-row lg:items-start">
+        <Suspense
+          fallback={
+            <div className="h-24 w-full animate-pulse rounded-xl bg-slate-100 lg:h-[480px] lg:w-[300px]" />
+          }
+        >
+          <ListingFilters districtOptions={districtOptions} />
+        </Suspense>
 
-      <ListingsResults
-        filters={filters}
-        initialResult={initialResult}
-        listingsReturnQuery={listingsReturnQuery}
-      />
+        <div className="min-w-0 flex-1">
+          <ListingsResults
+            filters={filters}
+            initialResult={initialResult}
+            listingsReturnQuery={listingsReturnQuery}
+          />
+        </div>
+      </div>
     </div>
   );
 }

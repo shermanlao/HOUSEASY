@@ -12,6 +12,8 @@ export interface ActiveFilterItem {
 interface ActiveFilterPillsProps {
   items: ActiveFilterItem[];
   onClearAll: () => void;
+  /** `compact` = mobile chips without outer card (mockup style) */
+  variant?: "default" | "compact";
 }
 
 const VARIANT_CLASS: Record<NonNullable<ActiveFilterItem["variant"]>, string> = {
@@ -21,12 +23,23 @@ const VARIANT_CLASS: Record<NonNullable<ActiveFilterItem["variant"]>, string> = 
   default: "border-slate-300 bg-slate-50 text-slate-700",
 };
 
-export function ActiveFilterPills({ items, onClearAll }: ActiveFilterPillsProps) {
+export function ActiveFilterPills({
+  items,
+  onClearAll,
+  variant = "default",
+}: ActiveFilterPillsProps) {
   if (!items.length) return null;
 
+  const wrapperClass =
+    variant === "compact"
+      ? "flex flex-wrap items-center gap-2"
+      : "flex flex-wrap items-center gap-2 rounded-xl border border-slate-200 bg-white px-4 py-3";
+
   return (
-    <div className="flex flex-wrap items-center gap-2 rounded-xl border border-slate-200 bg-white px-4 py-3">
-      <span className="text-xs text-slate-500">已選條件：</span>
+    <div className={wrapperClass}>
+      {variant === "default" ? (
+        <span className="text-xs text-slate-500">已選條件：</span>
+      ) : null}
       {items.map((item) => (
         <button
           key={item.key}
@@ -77,13 +90,13 @@ export function buildActiveFilterItems(
   if (filters.type === "sale") {
     items.push({
       key: "type",
-      label: "售盤",
+      label: "類型：售盤",
       onRemove: () => clear({ type: undefined }),
     });
   } else if (filters.type === "rent") {
     items.push({
       key: "type",
-      label: "租盤",
+      label: "類型：租盤",
       onRemove: () => clear({ type: undefined }),
     });
   }
