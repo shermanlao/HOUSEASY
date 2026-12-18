@@ -1,6 +1,7 @@
 import * as cheerio from "cheerio";
 import type { Element } from "domhandler";
 import { prisma } from "@/lib/db";
+import { extractH28CompanyName } from "@/lib/agent-company-name";
 import {
   type AgentContact,
   type ListingMetadata,
@@ -534,11 +535,7 @@ function parseAgentMetadata(
   const propertyRefNo =
     bodyText.match(/物業編號:\s*([A-Z0-9]+)/)?.[1] ?? undefined;
 
-  const companyName = $("h4")
-    .filter((_, el) => $(el).text().includes("地產") || $(el).text().length > 2)
-    .first()
-    .text()
-    .trim();
+  const companyName = extractH28CompanyName($, bodyText);
 
   const companyAddress = bodyText.match(/公司地址:\s*([^公司牌照]+)/)?.[1]?.trim();
   const companyLicense = bodyText.match(/公司牌照號碼[：:]\s*([SE]-\d+)/i)?.[1];

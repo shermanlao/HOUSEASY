@@ -1,3 +1,4 @@
+import { sanitizeAgentCompanyName } from "@/lib/agent-company-name";
 import type { ListingMetadata } from "@/lib/listing-metadata";
 import { buildListingWhatsAppLink } from "@/lib/whatsapp-contact";
 
@@ -20,6 +21,7 @@ export function ListingContactPanel({
 
   const whatsapp = buildListingWhatsAppLink(contact);
   const callPhone = contact.phone?.trim();
+  const companyName = sanitizeAgentCompanyName(company?.name);
 
   return (
     <section className="rounded-2xl border border-slate-200 bg-white p-5">
@@ -27,7 +29,7 @@ export function ListingContactPanel({
         <div>
           <p className="font-medium text-slate-900">
             {contact.name ?? "放盤聯絡人"}
-            {company?.name ? ` · ${company.name}` : ""}
+            {companyName ? ` · ${companyName}` : ""}
           </p>
           {company?.license && (
             <p className="mt-1 text-sm text-slate-500">

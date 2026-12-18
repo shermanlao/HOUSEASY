@@ -57,7 +57,7 @@
 | 樓盤圖片廊 | `src/components/ListingImageGallery.tsx` | 詳情頁相片瀏覽 |
 | 詳情摘要 | `src/components/ListingSummary.tsx` | 標題、價格、標籤、圖片 |
 | 詳情規格 | `src/components/ListingSpecsPanel.tsx` | 面積、房數、按揭估算 |
-| 代理聯絡 | `src/components/ListingContactPanel.tsx`, `src/lib/whatsapp-contact.ts` | 致電 / WhatsApp（`wa.me`）；見 [docs/listing-agent-whatsapp.md](./docs/listing-agent-whatsapp.md) |
+| 代理聯絡 | `src/components/ListingContactPanel.tsx`, `src/lib/whatsapp-contact.ts`, `src/lib/agent-company-name.ts` | 致電 / WhatsApp（`wa.me`）；公司名稱清理；見 [docs/listing-agent-whatsapp.md](./docs/listing-agent-whatsapp.md) |
 | 過期放盤 WhatsApp | `src/lib/h28-agent-sibling-whatsapp.ts`, `src/lib/h28-listing-detail-validity.ts` | redirect 詳情保留 DB 代理；向同牌同姓有效放盤借名片 |
 | 位置配套 | `src/components/LocationContextPanel.tsx` | Google 地圖及附近設施（可摺疊） |
 | 附近 POI 分類 | `src/lib/nearby-poi.ts` | 28Hse 配套區塊解析；依名稱校正六大類；未能分類的錯存 `醫療` →「其他配套」 |
