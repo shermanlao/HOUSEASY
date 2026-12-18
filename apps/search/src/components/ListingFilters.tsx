@@ -174,22 +174,22 @@ export function ListingFilters({ districtOptions }: ListingFiltersProps) {
       {/* Mobile filter sheet */}
       {mobileSheetOpen ? (
         <div
-          className="fixed inset-0 z-50 flex flex-col bg-black/40 lg:hidden"
+          className="fixed inset-0 z-50 lg:hidden"
           role="dialog"
           aria-modal
           aria-label="篩選"
         >
           <button
             type="button"
-            className="min-h-[20vh] flex-1"
+            className="absolute inset-0 bg-black/40"
             aria-label="關閉篩選"
             onClick={() => {
               setDraft(appliedFilters);
               setMobileSheetOpen(false);
             }}
           />
-          <div className="flex max-h-[85vh] flex-col rounded-t-2xl bg-white shadow-xl">
-            <div className="flex items-center justify-between border-b border-slate-200 px-4 py-3">
+          <div className="absolute inset-x-0 bottom-0 flex max-h-[min(92dvh,100%)] flex-col rounded-t-2xl bg-white shadow-xl">
+            <div className="flex shrink-0 items-center justify-between border-b border-slate-200 px-4 py-3">
               <span className="text-base font-semibold text-slate-900">
                 篩選
               </span>
@@ -219,11 +219,11 @@ export function ListingFilters({ districtOptions }: ListingFiltersProps) {
               onSubmit={submitForm}
               className="flex min-h-0 flex-1 flex-col"
             >
-              <div className="flex-1 overflow-y-auto px-4 py-4">
+              <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-4 py-4">
                 <ListingFilterFields {...filterFieldsProps} />
               </div>
 
-              <div className="flex gap-3 border-t border-slate-200 bg-white px-4 py-3 pb-[max(0.75rem,env(safe-area-inset-bottom))]">
+              <div className="flex shrink-0 gap-3 border-t border-slate-200 bg-white px-4 py-3 pb-[max(0.75rem,env(safe-area-inset-bottom))]">
                 <button
                   type="button"
                   onClick={resetDraft}
@@ -243,13 +243,13 @@ export function ListingFilters({ districtOptions }: ListingFiltersProps) {
         </div>
       ) : null}
 
-      {/* Desktop left panel */}
-      <aside className="hidden lg:flex lg:w-[300px] lg:shrink-0 lg:flex-col">
+      {/* Desktop left panel — sticky so actions stay in view while results scroll */}
+      <aside className="hidden lg:sticky lg:top-4 lg:z-10 lg:flex lg:w-[300px] lg:shrink-0 lg:self-start lg:flex-col">
         <form
           onSubmit={submitForm}
-          className="flex max-h-[calc(100vh-7rem)] flex-col overflow-hidden rounded-xl border border-slate-200 bg-white shadow-sm"
+          className="flex max-h-[calc(100dvh-19.5rem)] flex-col overflow-hidden rounded-xl border border-slate-200 bg-white shadow-sm"
         >
-          <div className="flex items-center justify-between border-b border-slate-200 px-4 py-3">
+          <div className="flex shrink-0 items-center justify-between border-b border-slate-200 px-4 py-3">
             <span className="flex items-center gap-2 text-sm font-semibold text-slate-900">
               <span className="text-slate-500" aria-hidden>
                 ☰
@@ -265,11 +265,11 @@ export function ListingFilters({ districtOptions }: ListingFiltersProps) {
             </button>
           </div>
 
-          <div className="flex-1 overflow-y-auto px-4 py-4">
+          <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-4 py-4">
             <ListingFilterFields {...filterFieldsProps} />
           </div>
 
-          <div className="flex gap-3 border-t border-slate-200 bg-white px-4 py-3">
+          <div className="flex shrink-0 gap-3 border-t border-slate-200 bg-white px-4 py-3">
             <button
               type="button"
               onClick={resetDraft}
@@ -280,7 +280,7 @@ export function ListingFilters({ districtOptions }: ListingFiltersProps) {
             <button
               type="submit"
               disabled={!isDirty}
-              className="min-h-[44px] flex-[2] rounded-lg bg-emerald-600 px-3 py-2 text-sm font-semibold text-white hover:bg-emerald-700 disabled:cursor-not-allowed disabled:bg-slate-300 disabled:text-slate-500"
+              className="min-h-[44px] flex-[2] rounded-lg bg-emerald-600 px-3 py-2 text-sm font-semibold text-white hover:bg-emerald-700 disabled:cursor-not-allowed disabled:opacity-45"
             >
               套用
             </button>
