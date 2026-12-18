@@ -121,7 +121,7 @@ function dedupeNameFragments(text: string): string | undefined {
   const resolved = resolveLeadAndLicensed(lead, licensed);
   if (resolved) return resolved;
 
-  const tail = stripLicensedLabels(stripEmbeddedCss(raw));
+  const tail = stripLicensedLabels(stripEmbeddedCss(text));
   const fragments = tail
     .split(/\s+/)
     .map((f) => f.trim())
