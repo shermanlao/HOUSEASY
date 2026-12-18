@@ -34,7 +34,7 @@
 
 ## 聯絡面板公司名稱
 
-28Hse 詳情頁的公司 `h4` 有時含 `<style>` 節點，舊版同步會把 CSS 與「營業名稱（營業詳情說明書上所載）」一併寫入 `metadata.agentCompany.name`。**詳情頁顯示**會用 `sanitizeAgentCompanyName` 清理；**新同步**改由 `extractH28CompanyName` 讀取牌照上的正式公司名。既有 SQLite 紀錄可不必即時 backfill，下次 `sync:h28` 重抓詳情時會寫入乾淨名稱。
+28Hse 詳情頁的公司 `h4` 有時含 `<style>` 節點，舊版同步會把 CSS 與牌照標籤（「營業名稱（營業詳情說明書上所載）」或省略「上」的變體）一併寫入 `metadata.agentCompany.name`；部份盤的牌照行不帶「有限公司」，會與連結上的分行括號重複。**詳情頁顯示**會用 `sanitizeAgentCompanyName` 清理；**新同步**改由 `extractH28CompanyName` 讀取牌照／連結並去重。既有 SQLite 可不必即時 backfill，下次 `sync:h28` 重抓詳情時會寫入乾淨名稱。
 
 - `src/lib/agent-company-name.ts` — 擷取與清理
 - `src/components/ListingContactPanel.tsx` — 顯示層清理
