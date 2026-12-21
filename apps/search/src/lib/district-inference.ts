@@ -90,6 +90,9 @@ export function isDistrictInMarketingContext(
     return true;
   }
   if (/\d{2,4}[A-Z]?\s*$/.test(before)) return true;
+  if (/^校網/.test(after)) return true;
+  if (/主區/.test(after)) return true;
+  if (/[-－]\s*$/.test(before) && /[-－]/.test(after)) return true;
   if (/>|生活圈|生活圈/.test(joined)) return true;
   return false;
 }
@@ -99,7 +102,7 @@ export function descriptionLooksLikeAgentBoilerplate(
   description: string | null | undefined
 ): boolean {
   if (!description?.trim()) return false;
-  return /專營|主營|分行位置|分行地址|分行：|團隊|尊營|服務範圍|服務區域|一手樓|二手樓|代理公司|地產經驗|巴士路線|路線：|\d{2,4}[A-Z]?\s*[-－]/.test(
+  return /專營|主營|分行位置|分行地址|分行[：:]|分行$|團隊|尊營|服務範圍|服務區域|一手樓|二手樓|代理公司|地產經驗|巴士路線|路線：|校網服務|奧運主區|主區租|主區售|\d{2,4}[A-Z]?(?:\s*[-－]|\s+[\u4e00-\u9fa5]{2,8}\s*[-－])/.test(
     description
   );
 }
@@ -152,9 +155,11 @@ const ADDRESS_STREET_DISTRICT_HINTS: ReadonlyArray<{
   { pattern: /馬寶道/, district: "北角" },
   { pattern: /清華街/, district: "北角" },
   { pattern: /西洋菜南街/, district: "旺角" },
-  { pattern: /堡壘街/, district: "大角咀" },
+  { pattern: /堡壘街/, district: "炮台山" },
   { pattern: /軒尼詩道/, district: "灣仔" },
   { pattern: /銅鑼灣道/, district: "銅鑼灣" },
+  { pattern: /譚臣道/, district: "灣仔" },
+  { pattern: /珀麗路/, district: "馬灣" },
 ];
 
 function districtFromAddressStreetHints(address: string): string | undefined {
@@ -307,7 +312,10 @@ function inferDistrictFromPropertyDescription(
   const desc = input.description?.trim();
   if (!desc || descriptionLooksLikeAgentBoilerplate(desc)) return undefined;
 
-  const trusted = collectTrustedDistrictMentions(desc);
+  const trusted = collectTrustedDistrictMentions(desc, {
+    misleadingStreetGuard: false,
+    descriptionContext: true,
+  });
   const unique = [...new Set(trusted)];
   if (unique.length !== 1) return undefined;
 
@@ -360,6 +368,29 @@ function inferDistrictFromPropertyDescription(
   return undefined;
 }
 
+/** Bus-route chains, 校網 tags and agent branch lines in listing description. */
+function isDistrictInDescriptionAgentContext(
+  text: string,
+  district: string,
+  startIndex: number
+): boolean {
+  const before = text.slice(Math.max(0, startIndex - 28), startIndex);
+  const afterStart = startIndex + district.length;
+  const after = text.slice(afterStart, afterStart + 20);
+  if (/巴士路線|路線：|挪亞方舟/.test(before + text.slice(afterStart, afterStart + 40))) {
+    return true;
+  }
+  if (/\d{2,4}[A-Z]?\s*$/.test(before)) return true;
+  if (/[-－]\s*$/.test(before) && /[-－]/.test(after)) return true;
+  if (/^站\s*[-－]/.test(after) || /^[-－]/.test(after)) return true;
+  if (/^校網/.test(after)) return true;
+  if (/主區/.test(after)) return true;
+  if (/分行|分行地址|分行位置/.test(text) && /分行/.test(before + district + after)) {
+    return true;
+  }
+  return false;
+}
+
 function indexOfDistrictToken(text: string, district: string): number {
   const pattern = new RegExp(
     `(?:^|[\\s,，|｜/／]|【|\\[)${district.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}(?:$|[\\s,，|｜/／]|】|\\])`
@@ -372,7 +403,11 @@ function indexOfDistrictToken(text: string, district: string): number {
   return -1;
 }
 
-type MentionGuardOptions = { misleadingStreetGuard?: boolean };
+type MentionGuardOptions = {
+  misleadingStreetGuard?: boolean;
+  /** Description/agent copy — reject bus routes, 校網 phrases, etc. */
+  descriptionContext?: boolean;
+};
 
 function collectTrustedDistrictMentions(
   text: string,
@@ -380,6 +415,7 @@ function collectTrustedDistrictMentions(
 ): string[] {
   if (!text.trim()) return [];
   const streetGuard = options?.misleadingStreetGuard !== false;
+  const descriptionContext = options?.descriptionContext === true;
   const found = new Map<string, number>();
   for (const name of DISTRICT_NAMES_LONGEST_FIRST) {
     if (!text.includes(name)) continue;
@@ -387,6 +423,9 @@ function collectTrustedDistrictMentions(
     if (idx < 0) continue;
     if (streetGuard && isDistrictEmbeddedInStreetName(text, name, idx)) continue;
     if (isDistrictInMarketingContext(text, name, idx)) continue;
+    if (descriptionContext && isDistrictInDescriptionAgentContext(text, name, idx)) {
+      continue;
+    }
     if (!found.has(name)) found.set(name, idx);
   }
   for (const match of text.matchAll(/[【\[（(]([^】\]）)]+)[】\]）)]/g)) {
@@ -398,6 +437,9 @@ function collectTrustedDistrictMentions(
       const idx = base + rel + 1;
       if (streetGuard && isDistrictEmbeddedInStreetName(text, name, idx)) continue;
       if (isDistrictInMarketingContext(text, name, idx)) continue;
+      if (descriptionContext && isDistrictInDescriptionAgentContext(text, name, idx)) {
+        continue;
+      }
       if (!found.has(name)) found.set(name, idx);
     }
   }
@@ -605,11 +647,6 @@ function inferSingleDistrictFromCombinedText(
   const estate =
     input.estate && !isUnknownEstate(input.estate) ? input.estate.trim() : "";
   const address = input.address?.trim() ?? "";
-  const desc =
-    input.description && !descriptionLooksLikeAgentBoilerplate(input.description)
-      ? input.description.trim()
-      : "";
-
   const mentions: string[] = [];
   const pushMentions = (text: string, streetGuard: boolean) => {
     if (!text) return;
@@ -620,7 +657,6 @@ function inferSingleDistrictFromCombinedText(
   pushMentions(titleHead, false);
   pushMentions(estate, false);
   pushMentions(address, true);
-  pushMentions(desc, false);
 
   const unique = [...new Set(mentions)];
   if (unique.length !== 1) return undefined;

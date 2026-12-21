@@ -1,3 +1,5 @@
+import fs from "node:fs/promises";
+import path from "node:path";
 import { UNKNOWN_DISTRICT, isUnknownDistrict } from "@/lib/district-inference";
 import type { EstateDistrictIndex } from "@/lib/estate-district-index";
 import { resolveEffectiveLocation } from "@/lib/listing-effective-location";
@@ -8,10 +10,21 @@ import { prisma } from "@/lib/db";
 
 const TTL_MS = 90_000;
 const REFRESH_LEAD_MS = 15_000;
+const DISK_MAX_AGE_MS = 7 * 24 * 60 * 60 * 1000;
+
+const DISK_CACHE_PATH = path.join(
+  process.cwd(),
+  ".next/cache/houseasy-unknown-district-resolution.json"
+);
 
 type CacheEntry = {
   resolvedById: Map<string, string>;
   expiresAt: number;
+};
+
+type DiskCachePayload = {
+  builtAt: number;
+  entries: [string, string][];
 };
 
 let cache: CacheEntry | null = null;
@@ -36,11 +49,44 @@ function scheduleBackgroundRefresh(): void {
   }, delay);
 }
 
+async function tryLoadDiskCache(): Promise<Map<string, string> | null> {
+  try {
+    const raw = await fs.readFile(DISK_CACHE_PATH, "utf8");
+    const data = JSON.parse(raw) as DiskCachePayload;
+    if (!data.builtAt || !Array.isArray(data.entries)) return null;
+    if (Date.now() - data.builtAt > DISK_MAX_AGE_MS) return null;
+    return new Map(data.entries);
+  } catch {
+    return null;
+  }
+}
+
+async function saveDiskCache(resolvedById: Map<string, string>): Promise<void> {
+  try {
+    await fs.mkdir(path.dirname(DISK_CACHE_PATH), { recursive: true });
+    const payload: DiskCachePayload = {
+      builtAt: Date.now(),
+      entries: [...resolvedById.entries()],
+    };
+    await fs.writeFile(DISK_CACHE_PATH, JSON.stringify(payload));
+  } catch {
+    // Non-fatal — memory cache still works.
+  }
+}
+
 async function ensureUnknownDistrictResolutionCache(
   forceRefresh = false
 ): Promise<Map<string, string>> {
   if (cache && !forceRefresh && cache.expiresAt > Date.now()) {
     return cache.resolvedById;
+  }
+  if (!forceRefresh && !cache) {
+    const fromDisk = await tryLoadDiskCache();
+    if (fromDisk && fromDisk.size > 0) {
+      cache = { resolvedById: fromDisk, expiresAt: Date.now() + TTL_MS };
+      scheduleBackgroundRefresh();
+      return fromDisk;
+    }
   }
   if (!buildPromise) {
     buildPromise = (async () => {
@@ -49,6 +95,7 @@ async function ensureUnknownDistrictResolutionCache(
       cache = { resolvedById, expiresAt: Date.now() + TTL_MS };
       buildPromise = null;
       scheduleBackgroundRefresh();
+      void saveDiskCache(resolvedById);
       return resolvedById;
     })();
   }
@@ -124,4 +171,8 @@ export async function getUnknownDistrictResolutionCache(): Promise<{
       return resolved == null || isUnknownDistrict(resolved);
     },
   };
+}
+
+if (process.env.NEXT_RUNTIME === "nodejs") {
+  void ensureUnknownDistrictResolutionCache(false);
 }

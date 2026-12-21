@@ -667,6 +667,85 @@ describe("district inference from agent-style title", () => {
     assert.equal(r.district, "青衣");
   });
 
+  it("does not infer 南昌 from bus-route chain in description at 珀麗路 馬灣", () => {
+    const r = inferDistrictAndEstate({
+      district: "未知地區",
+      estate: "珀麗灣",
+      title: "珀麗灣兩房",
+      address: "珀麗路8號 馬灣",
+      description: "巴士路線：230R 九龍站 - 尖東 - 南昌 - (馬灣挪亞方舟)",
+      metadata: {},
+      tags: [],
+    });
+    assert.notEqual(r.district, "南昌");
+    assert.equal(r.district, "馬灣");
+  });
+
+  it("does not infer 奧運 from agent 奧運主區 copy", () => {
+    const r = inferDistrictAndEstate({
+      district: "未知地區",
+      estate: "未知屋苑",
+      title: "2房",
+      address: "深旺道28號 南昌",
+      description: "本公司專營奧運主區租賃，歡迎查詢",
+      metadata: {},
+      tags: [],
+    });
+    assert.notEqual(r.district, "奧運");
+    assert.equal(r.district, "南昌");
+  });
+
+  it("does not infer 太子 from agent branch line in description", () => {
+    const r = inferDistrictAndEstate({
+      district: "未知地區",
+      estate: "未知屋苑",
+      title: "3房",
+      address: "順寧道501號 長沙灣",
+      description: "分行地址：太子道西108號旺利商業大廈地下",
+      metadata: {},
+      tags: [],
+    });
+    assert.notEqual(r.district, "太子");
+  });
+
+  it("does not infer 尖沙咀 from 尖沙咀校網 phrase in description", () => {
+    const r = inferDistrictAndEstate({
+      district: "未知地區",
+      estate: "君柏",
+      title: "3房",
+      address: "亞皆老街204號 旺角",
+      description: "本校網為尖沙咀校網，交通便利",
+      metadata: {},
+      tags: [],
+    });
+    assert.notEqual(r.district, "尖沙咀");
+  });
+
+  it("maps 堡壘街 to 炮台山 not 大角咀", () => {
+    const r = inferDistrictAndEstate({
+      district: "未知地區",
+      estate: "未知屋苑",
+      title: "灣仔筍價靚裝修一房單位",
+      address: "堡壘街3號",
+      metadata: {},
+      tags: [],
+    });
+    assert.equal(r.district, "炮台山");
+  });
+
+  it("keeps 何文田 on 太子道西 when address names the area", () => {
+    const r = inferDistrictAndEstate({
+      district: "未知地區",
+      estate: "未知屋苑",
+      title: "3房",
+      address: "太子道西377號 何文田",
+      metadata: {},
+      tags: [],
+    });
+    assert.notEqual(r.district, "太子");
+    assert.equal(r.district, "何文田");
+  });
+
   it("uses estate histogram when estate is stored", () => {
     const hints = new Map([["新峰花園", "大埔"]]);
     const r = inferDistrictAndEstate({
