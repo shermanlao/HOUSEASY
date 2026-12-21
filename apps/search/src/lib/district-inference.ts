@@ -82,7 +82,13 @@ export function isDistrictInMarketingContext(
   if (/^開揚(?:$|[\s,，])/.test(after)) return true;
   if (/海景|山景|園景|河景|全海|臨海/.test(joined) && !/景觀開揚/.test(after)) return true;
   if (/\d+\s*分鐘/.test(before)) return true;
-  if (/直達|到站|專員|邨巴|巴士|港鐵|地鐵|交通/.test(joined)) return true;
+  if (/直達|到站|專員|邨巴|巴士|港鐵|地鐵/.test(joined)) return true;
+  if (
+    /交通/.test(joined) &&
+    (/\d+\s*分鐘/.test(joined) || /(?:出|到|往).{0,8}交通/.test(joined))
+  ) {
+    return true;
+  }
   if (/近(?:機場|海|碼頭|口岸)/.test(before)) return true;
   if (/(?:出|到|往)/.test(before) && /站/.test(after)) return true;
   if (/(?:出|往)/.test(before)) return true;
@@ -631,6 +637,14 @@ function parseDistrictEstatePairFromTitleHead(title: string): {
   return { district: districtToken, estate };
 }
 
+function collectFieldDistrictMentions(
+  text: string,
+  opts: { misleadingStreetGuard: boolean; descriptionContext: boolean }
+): string[] {
+  if (!text.trim()) return [];
+  return collectTrustedDistrictMentions(text, opts);
+}
+
 function inferSingleDistrictFromCombinedText(
   input: {
     title: string;
@@ -647,20 +661,49 @@ function inferSingleDistrictFromCombinedText(
   const estate =
     input.estate && !isUnknownEstate(input.estate) ? input.estate.trim() : "";
   const address = input.address?.trim() ?? "";
-  const mentions: string[] = [];
-  const pushMentions = (text: string, streetGuard: boolean) => {
-    if (!text) return;
-    mentions.push(
-      ...collectTrustedDistrictMentions(text, { misleadingStreetGuard: streetGuard })
-    );
-  };
-  pushMentions(titleHead, false);
-  pushMentions(estate, false);
-  pushMentions(address, true);
+  const desc =
+    input.description && !descriptionLooksLikeAgentBoilerplate(input.description)
+      ? input.description.trim()
+      : "";
 
-  const unique = [...new Set(mentions)];
-  if (unique.length !== 1) return undefined;
-  const candidate = unique[0];
+  const titleM = collectFieldDistrictMentions(titleHead, {
+    misleadingStreetGuard: false,
+    descriptionContext: false,
+  });
+  const estateM = collectFieldDistrictMentions(estate, {
+    misleadingStreetGuard: false,
+    descriptionContext: false,
+  });
+  const addressM = collectFieldDistrictMentions(address, {
+    misleadingStreetGuard: true,
+    descriptionContext: false,
+  });
+  const descM = desc
+    ? collectFieldDistrictMentions(desc, {
+        misleadingStreetGuard: false,
+        descriptionContext: true,
+      })
+    : [];
+
+  const propertyMentions = [...titleM, ...estateM, ...addressM];
+  const propertyUnique = [...new Set(propertyMentions)];
+  const descUnique = [...new Set(descM)];
+
+  let candidate: string | undefined;
+  if (propertyUnique.length === 1 && descUnique.length === 0) {
+    candidate = propertyUnique[0];
+  } else if (propertyUnique.length === 0 && descUnique.length === 1) {
+    candidate = descUnique[0];
+  } else if (
+    propertyUnique.length === 1 &&
+    descUnique.length === 1 &&
+    propertyUnique[0] === descUnique[0]
+  ) {
+    candidate = propertyUnique[0];
+  } else {
+    return undefined;
+  }
+
   if (
     conflictsWithSchoolNet(
       candidate,

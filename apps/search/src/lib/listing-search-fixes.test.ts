@@ -667,6 +667,46 @@ describe("district inference from agent-style title", () => {
     assert.equal(r.district, "青衣");
   });
 
+  it("resolves 東涌 from description when address is street-only", () => {
+    const r = inferDistrictAndEstate({
+      district: "未知地區",
+      estate: "未知屋苑",
+      title: "2房 向海",
+      address: "健東路11號",
+      description: "東涌市中心靚裝，交通方便",
+      metadata: {},
+      tags: [],
+    });
+    assert.equal(r.district, "東涌");
+    assert.equal(r.source, "singleDistrictMention");
+  });
+
+  it("resolves 沙田 from description for 第一城 area street address", () => {
+    const r = inferDistrictAndEstate({
+      district: "未知地區",
+      estate: "未知屋苑",
+      title: "3房",
+      address: "得榮街8號",
+      description: "沙田第一城優質單位，歡迎約睇",
+      metadata: {},
+      tags: [],
+    });
+    assert.equal(r.district, "沙田");
+  });
+
+  it("resolves 荃灣 from description when address is 大河道 without district token", () => {
+    const r = inferDistrictAndEstate({
+      district: "未知地區",
+      estate: "未知屋苑",
+      title: "2房",
+      address: "大河道17號",
+      description: "荃灣海濱花園附近，環境清幽",
+      metadata: {},
+      tags: [],
+    });
+    assert.equal(r.district, "荃灣");
+  });
+
   it("does not infer 南昌 from bus-route chain in description at 珀麗路 馬灣", () => {
     const r = inferDistrictAndEstate({
       district: "未知地區",
