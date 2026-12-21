@@ -403,4 +403,195 @@ describe("district inference from agent-style title", () => {
     });
     assert.equal(r.district, "啟德");
   });
+
+  it("does not treat 太子道東 as district 太子", () => {
+    const r = inferDistrictAndEstate({
+      district: "未知地區",
+      estate: "譽·港灣",
+      title: "譽·港灣 2房",
+      address: "太子道東638號 (新蒲崗)",
+      metadata: {},
+      tags: [],
+    });
+    assert.notEqual(r.district, "太子");
+    assert.equal(r.district, "新蒲崗");
+  });
+
+  it("does not treat 銅鑼灣山路 as district 銅鑼灣", () => {
+    const r = inferDistrictAndEstate({
+      district: "未知地區",
+      estate: "未知屋苑",
+      title: "3房",
+      address: "銅鑼灣山路12號 沙田",
+      metadata: {},
+      tags: [],
+    });
+    assert.notEqual(r.district, "銅鑼灣");
+    assert.equal(r.district, "沙田");
+  });
+
+  it("does not treat 大埔道 as district 大埔", () => {
+    const r = inferDistrictAndEstate({
+      district: "未知地區",
+      estate: "未知屋苑",
+      title: "2房",
+      address: "大埔道99號 深水埗",
+      metadata: {},
+      tags: [],
+    });
+    assert.equal(r.district, "深水埗");
+  });
+
+  it("prefers 洪水橋段 over 元朗 in highway address", () => {
+    const r = inferDistrictAndEstate({
+      district: "未知地區",
+      estate: "未知屋苑",
+      title: "4房",
+      address: "元朗青山公路洪水橋段600號",
+      metadata: {},
+      tags: [],
+    });
+    assert.equal(r.district, "洪水橋");
+  });
+
+  it("uses 大圍段 on 大埔公路 instead of 大埔", () => {
+    const r = inferDistrictAndEstate({
+      district: "未知地區",
+      estate: "未知屋苑",
+      title: "2房",
+      address: "大埔公路－大圍段18號",
+      metadata: {},
+      tags: [],
+    });
+    assert.equal(r.district, "大圍");
+  });
+
+  it("does not treat 天后廟道 as district 天后", () => {
+    const r = inferDistrictAndEstate({
+      district: "未知地區",
+      estate: "未知屋苑",
+      title: "3房",
+      address: "天后廟道8號 北角",
+      metadata: {},
+      tags: [],
+    });
+    assert.notEqual(r.district, "天后");
+    assert.equal(r.district, "北角");
+  });
+
+  it("does not treat 啟德道 as district 啟德", () => {
+    const r = inferDistrictAndEstate({
+      district: "未知地區",
+      estate: "未知屋苑",
+      title: "2房",
+      address: "啟德道55號 九龍城",
+      metadata: {},
+      tags: [],
+    });
+    assert.notEqual(r.district, "啟德");
+    assert.equal(r.district, "九龍城");
+  });
+
+  it("does not treat 太子道西 as district 太子", () => {
+    const r = inferDistrictAndEstate({
+      district: "未知地區",
+      estate: "未知屋苑",
+      title: "3房",
+      address: "太子道西313號 何文田",
+      metadata: {},
+      tags: [],
+    });
+    assert.notEqual(r.district, "太子");
+    assert.equal(r.district, "何文田");
+  });
+
+  it("rejects 灣仔 stock title when address is 北角 英皇道", () => {
+    const r = inferDistrictAndEstate({
+      district: "未知地區",
+      estate: "未知屋苑",
+      title: "灣仔最新特平出租，1睇即中",
+      address: "英皇道450號 北角",
+      metadata: {},
+      tags: [],
+    });
+    assert.notEqual(r.district, "灣仔");
+    assert.equal(r.district, "北角");
+  });
+
+  it("rejects 土瓜灣 marketing title when address is 啟德", () => {
+    const r = inferDistrictAndEstate({
+      district: "未知地區",
+      estate: "未知屋苑",
+      title: "土瓜灣一次過睇",
+      address: "承豐道19號 啟德",
+      metadata: {},
+      tags: [],
+    });
+    assert.equal(r.district, "啟德");
+  });
+
+  it("rejects 青衣 estate name in title when address is 葵芳", () => {
+    const r = inferDistrictAndEstate({
+      district: "未知地區",
+      estate: "薈藍",
+      title: "青衣薈藍兩房",
+      address: "興芳路208號 葵芳",
+      metadata: {},
+      tags: [],
+    });
+    assert.notEqual(r.district, "青衣");
+    assert.equal(r.district, "葵芳");
+  });
+
+  it("rejects 中環 audience phrase when address is 灣仔", () => {
+    const r = inferDistrictAndEstate({
+      district: "未知地區",
+      estate: "未知屋苑",
+      title: "中環金鐘專才首選|優質太古地產灣仔租盤",
+      address: "永豐街18號 灣仔",
+      metadata: {},
+      tags: [],
+    });
+    assert.notEqual(r.district, "中環");
+    assert.equal(r.district, "灣仔");
+  });
+
+  it("resolves 油塘 from title with 景觀開揚", () => {
+    const r = inferDistrictAndEstate({
+      district: "未知地區",
+      estate: "未知屋苑",
+      title: "油塘景觀開揚 2房",
+      address: "高超道29號",
+      metadata: {},
+      tags: [],
+    });
+    assert.equal(r.district, "油塘");
+  });
+
+  it("resolves district from property description naming estate", () => {
+    const r = inferDistrictAndEstate({
+      district: "未知地區",
+      estate: "朗譽",
+      title: "兩房出租",
+      address: "高超道29號",
+      description: "油塘朗譽全新裝修，景觀開揚",
+      metadata: {},
+      tags: [],
+    });
+    assert.equal(r.district, "油塘");
+  });
+
+  it("uses estate histogram when estate is stored", () => {
+    const hints = new Map([["新峰花園", "大埔"]]);
+    const r = inferDistrictAndEstate({
+      district: "未知地區",
+      estate: "新峰花園",
+      title: "3房",
+      address: "馬窩路12號",
+      metadata: {},
+      tags: [],
+      estateDistrictHints: hints,
+    });
+    assert.equal(r.district, "大埔");
+  });
 });

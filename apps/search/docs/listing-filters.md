@@ -84,7 +84,7 @@ npm run backfill:listings -- --apply   # 寫入 SQLite
 
 儲存為 `未知地區` 的樓盤會在**讀取時**以標題、地址、屋苑欄位及屋苑 histogram 推斷地區（[`listing-effective-location.ts`](../src/lib/listing-effective-location.ts)）；代理文案、巴士路線表及通勤宣傳句中的地名不會採用（[`district-inference.ts`](../src/lib/district-inference.ts)）。推斷結果用於卡片顯示及地區篩選，無需改寫 DB。
 
-`district=某區` 時會快取「未知 → 推斷地區」對照（[`listing-unknown-district-cache.ts`](../src/lib/listing-unknown-district-cache.ts)），SQL 只載入該區的已知列與推斷命中的 id，避免每次列表請求摺疊全部未知地區列。`district=未知地區` 會先 SQL 限縮儲存值，再排除已推斷出地區的 id。一般售盤列表不再每請求掃描全表建屋苑 histogram（僅在個別列屋苑亦未知時才載入）。
+`district=某區` 時會快取「未知 → 推斷地區」對照（[`listing-unknown-district-cache.ts`](../src/lib/listing-unknown-district-cache.ts)），SQL 只載入該區的已知列與推斷命中的 id，避免每次列表請求摺疊全部未知地區列。伺服器啟動時會預熱此快取並在到期前背景重建，令冷啟動後的 `district=` API 延遲接近溫快取。路名中的地區字（如太子道東、銅鑼灣山路、大埔公路段）不當地區；地址／校網錨定後，盤源標題宣傳句不得覆寫。物業自有描述在提及屋苑／標題且非代理文案時可補回地區。`district=未知地區` 會先 SQL 限縮儲存值，再排除已推斷出地區的 id。儲存地區未知時會載入屋苑 histogram（含已知名稱屋苑）。
 
 預設不再按 `fetchedAt`（同步批次時間）排序，避免同一輪 sync 的樓盤順序錯亂。同步時會從列表卡「N 分鐘前 刊登」解析更精確的 `postedAt`。
 

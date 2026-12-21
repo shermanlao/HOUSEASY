@@ -113,7 +113,7 @@ function listingRowNeedsEstateHistogram(row: {
   district: string;
   estate: string;
 }): boolean {
-  return isUnknownDistrict(row.district) && isUnknownEstate(row.estate);
+  return isUnknownDistrict(row.district);
 }
 
 function countsFromCollapsed(collapsed: ListingCollapseSlice[]) {

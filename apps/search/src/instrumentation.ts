@@ -3,5 +3,9 @@ export async function register() {
     const { startDevSync, startSyncScheduler } = await import("./lib/sync-scheduler");
     startDevSync();
     startSyncScheduler();
+    const { warmupUnknownDistrictResolutionCache } = await import(
+      "./lib/listing-unknown-district-cache"
+    );
+    warmupUnknownDistrictResolutionCache();
   }
 }

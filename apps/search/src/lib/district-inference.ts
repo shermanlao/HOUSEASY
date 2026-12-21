@@ -78,7 +78,9 @@ export function isDistrictInMarketingContext(
   const after = text.slice(afterStart, afterStart + 16);
   const joined = `${before}§${after}`;
 
-  if (/海景|山景|園景|河景|全海|臨海|開揚/.test(joined)) return true;
+  if (/^(?:海景|山景|園景|河景|全海|臨海)(?:$|[\s,，])/.test(after)) return true;
+  if (/^開揚(?:$|[\s,，])/.test(after)) return true;
+  if (/海景|山景|園景|河景|全海|臨海/.test(joined) && !/景觀開揚/.test(after)) return true;
   if (/\d+\s*分鐘/.test(before)) return true;
   if (/直達|到站|專員|邨巴|巴士|港鐵|地鐵|交通/.test(joined)) return true;
   if (/近(?:機場|海|碼頭|口岸)/.test(before)) return true;
@@ -106,6 +108,156 @@ function splitTitleSegments(title: string): string[] {
   return title.split(/[|｜]/).map((p) => p.trim());
 }
 
+/** District name used as a street / highway prefix, not an area claim. */
+export function isDistrictEmbeddedInStreetName(
+  text: string,
+  district: string,
+  startIndex: number
+): boolean {
+  const after = text.slice(startIndex + district.length, startIndex + district.length + 8);
+  if (/^段[\d\-－／/]|^段$/.test(after) || /^段/.test(after)) return false;
+  if (/^[道街路徑里巷弄橋隧]/.test(after)) return true;
+  if (/^道[東西南北]/.test(after)) return true;
+  if (/^山[道街]/.test(after) || /^山路/.test(after) || /^山道/.test(after)) return true;
+  if (/^廟道/.test(after)) return true;
+  if (/^公路/.test(after)) return true;
+  if (/^青山公路/.test(after)) return true;
+  if (/^山路|^山道/.test(after)) return true;
+  return false;
+}
+
+function districtFromHighwaySegmentMarker(text: string): string | undefined {
+  for (const name of DISTRICT_NAMES_LONGEST_FIRST) {
+    const esc = name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+    if (!new RegExp(`${esc}段`).test(text)) continue;
+    const idx = text.indexOf(name);
+    if (idx < 0) continue;
+    if (isDistrictInMarketingContext(text, name, idx)) continue;
+    return name;
+  }
+  return undefined;
+}
+
+function collectDistrictsInParentheses(text: string): string[] {
+  const found: string[] = [];
+  for (const match of text.matchAll(/[(（]([^)）]+)[)）]/g)) {
+    const inner = match[1].trim();
+    if (!inner) continue;
+    const district = findDistrictInBoundedText(inner);
+    if (district) found.push(district);
+  }
+  return found;
+}
+
+function preferSegmentDistrictInText(
+  text: string,
+  candidates: string[]
+): string | undefined {
+  const withSegment = candidates.filter((name) => {
+    const esc = name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+    return new RegExp(`${esc}段`).test(text);
+  });
+  if (withSegment.length === 1) return withSegment[0];
+  if (withSegment.length > 1) {
+    return withSegment.sort((a, b) => b.length - a.length)[0];
+  }
+  return undefined;
+}
+
+/** Stock / audience phrases — leading district is not the property location. */
+export function isStockOrAudienceMarketingTitle(title: string): boolean {
+  return (
+    /特平出租|睇即中|一次過睇|專才首選|優質.*租盤|太古地產灣仔租盤/.test(title) ||
+    /灣仔.*特平|豪宅兩房單位|土瓜灣一次過/.test(title)
+  );
+}
+
+function propertyAnchorDistrict(
+  input: {
+    address?: string | null;
+    metadata?: ListingMetadata;
+    tags: string[];
+    titleHead: string;
+    estateRaw: string;
+  }
+): string | undefined {
+  const address = input.address?.trim() ?? "";
+  const contextForNet = [input.titleHead, input.estateRaw, address].filter(Boolean).join(" ");
+  if (address) {
+    const fromAddr = findDistrictInBoundedText(address);
+    if (fromAddr && !MACRO_DISTRICT_LABELS.has(fromAddr)) return fromAddr;
+  }
+  return trySchoolNetDistrict(input.metadata, input.tags, contextForNet);
+}
+
+function districtKnownFromTitleHead(
+  title: string,
+  district: string
+): boolean {
+  if (isAgentMarketingTitle(title)) return false;
+  const head = splitTitleSegments(title)[0]?.trim() ?? "";
+  if (!head.includes(district)) return false;
+  const pair = parseDistrictEstatePairFromTitleHead(title);
+  if (pair.district === district) return true;
+  const leadingEstate = extractLeadingEstateFromTitle(title);
+  if (leadingEstate && head.startsWith(`${district} `)) return true;
+  if (head.startsWith(district) && head.length <= district.length + 24) return true;
+  return false;
+}
+
+function inferDistrictFromPropertyDescription(
+  input: DistrictInferenceInput,
+  titleHead: string,
+  estateRaw: string,
+  contextForNet: string
+): string | undefined {
+  const desc = input.description?.trim();
+  if (!desc || descriptionLooksLikeAgentBoilerplate(desc)) return undefined;
+
+  const trusted = collectTrustedDistrictMentions(desc);
+  const unique = [...new Set(trusted)];
+  if (unique.length !== 1) return undefined;
+
+  const candidate = unique[0];
+  if (
+    conflictsWithSchoolNet(
+      candidate,
+      input.metadata ?? undefined,
+      input.tags ?? [],
+      contextForNet
+    )
+  ) {
+    return undefined;
+  }
+
+  const estateForCheck =
+    !isUnknownEstate(estateRaw) ? estateRaw : extractLeadingEstateFromTitle(input.title ?? "") ?? "";
+
+  const firstChunk = desc.split(/[\n。；;]/)[0]?.slice(0, 120) ?? "";
+  if (estateForCheck && desc.includes(estateForCheck)) return candidate;
+  if (districtKnownFromTitleHead(input.title ?? "", candidate)) return candidate;
+  if (
+    firstChunk.includes(candidate) &&
+    (estateForCheck ? firstChunk.includes(estateForCheck) : false)
+  ) {
+    return candidate;
+  }
+  const pair = parseDistrictEstatePairFromTitleHead(input.title ?? "");
+  if (pair.district === candidate && pair.estate && desc.includes(pair.estate)) {
+    return candidate;
+  }
+  const trimmedChunk = firstChunk.trim();
+  if (
+    trimmedChunk.startsWith(candidate) &&
+    new RegExp(`^${candidate.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}[\\s　，,]`).test(
+      trimmedChunk
+    )
+  ) {
+    return candidate;
+  }
+  return undefined;
+}
+
 function indexOfDistrictToken(text: string, district: string): number {
   const pattern = new RegExp(
     `(?:^|[\\s,，|｜/／]|【|\\[)${district.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}(?:$|[\\s,，|｜/／]|】|\\])`
@@ -125,6 +277,7 @@ function collectTrustedDistrictMentions(text: string): string[] {
     if (!text.includes(name)) continue;
     const idx = indexOfDistrictToken(text, name);
     if (idx < 0) continue;
+    if (isDistrictEmbeddedInStreetName(text, name, idx)) continue;
     if (isDistrictInMarketingContext(text, name, idx)) continue;
     if (!found.has(name)) found.set(name, idx);
   }
@@ -135,6 +288,7 @@ function collectTrustedDistrictMentions(text: string): string[] {
       if (!inner.includes(name)) continue;
       const rel = inner.indexOf(name);
       const idx = base + rel + 1;
+      if (isDistrictEmbeddedInStreetName(text, name, idx)) continue;
       if (isDistrictInMarketingContext(text, name, idx)) continue;
       if (!found.has(name)) found.set(name, idx);
     }
@@ -146,11 +300,23 @@ function collectTrustedDistrictMentions(text: string): string[] {
 
 export function findDistrictInBoundedText(text: string): string | undefined {
   if (!text) return undefined;
+  const fromHighwaySegment = districtFromHighwaySegmentMarker(text);
+  if (fromHighwaySegment) return fromHighwaySegment;
+  const parenDistricts = collectDistrictsInParentheses(text);
+  if (parenDistricts.length === 1) return parenDistricts[0];
   const trusted = collectTrustedDistrictMentions(text);
+  const fromSegment = preferSegmentDistrictInText(text, trusted);
+  if (fromSegment) return fromSegment;
   if (trusted.length === 1) return trusted[0];
+  if (trusted.length > 1) {
+    const narrowed = preferSegmentDistrictInText(text, trusted);
+    if (narrowed) return narrowed;
+  }
   for (const name of DISTRICT_NAMES_LONGEST_FIRST) {
     if (containsDistrictToken(text, name)) {
       const idx = indexOfDistrictToken(text, name);
+      if (idx < 0) continue;
+      if (isDistrictEmbeddedInStreetName(text, name, idx)) continue;
       if (idx >= 0 && !isDistrictInMarketingContext(text, name, idx)) return name;
     }
   }
@@ -388,6 +554,13 @@ export function inferDistrictAndEstate(
       ? collectTrustedDistrictMentions(titleHead)
       : [];
   const contextForNet = [titleHead, estateRaw, address].filter(Boolean).join(" ");
+  const anchorDistrict = propertyAnchorDistrict({
+    address,
+    metadata: meta,
+    tags,
+    titleHead,
+    estateRaw,
+  });
 
   if (isUnknownDistrict(input.district)) {
     if (
@@ -432,20 +605,24 @@ export function inferDistrictAndEstate(
     }
 
     if (!result.district && !isAgentMarketingTitle(title)) {
+      const titleMarketing = isStockOrAudienceMarketingTitle(title);
       if (
+        !titleMarketing &&
         titleMentions.length === 1 &&
-        !conflictsWithSchoolNet(titleMentions[0], meta, tags, contextForNet)
+        !conflictsWithSchoolNet(titleMentions[0], meta, tags, contextForNet) &&
+        (!anchorDistrict || titleMentions[0] === anchorDistrict)
       ) {
         result.district = titleMentions[0];
         result.source = "titleMention";
       }
 
-      if (!result.district && titleHead) {
+      if (!result.district && titleHead && !titleMarketing) {
         const fromTitle = titleHeadDistrict(title);
         if (
           fromTitle &&
           !MACRO_DISTRICT_LABELS.has(fromTitle) &&
-          !conflictsWithSchoolNet(fromTitle, meta, tags, contextForNet)
+          !conflictsWithSchoolNet(fromTitle, meta, tags, contextForNet) &&
+          (!anchorDistrict || fromTitle === anchorDistrict)
         ) {
           result.district = fromTitle;
           result.source = "title";
@@ -493,6 +670,22 @@ export function inferDistrictAndEstate(
     }
   }
 
+  if (isUnknownDistrict(input.district) && !result.district && input.description) {
+    const fromDesc = inferDistrictFromPropertyDescription(
+      input,
+      titleHead,
+      estateRaw,
+      contextForNet
+    );
+    if (
+      fromDesc &&
+      (!anchorDistrict || fromDesc === anchorDistrict)
+    ) {
+      result.district = fromDesc;
+      result.source = "propertyDescription";
+    }
+  }
+
   if (
     isUnknownDistrict(input.district) &&
     isUnknownEstate(input.estate) &&
@@ -524,7 +717,9 @@ export function inferDistrictAndEstate(
         if (
           DISTRICT_TO_REGION[maybeDistrict] &&
           !MACRO_DISTRICT_LABELS.has(maybeDistrict) &&
-          maybeDistrict !== leadingEstate
+          maybeDistrict !== leadingEstate &&
+          (!anchorDistrict || maybeDistrict === anchorDistrict) &&
+          !isStockOrAudienceMarketingTitle(title)
         ) {
           result.district = maybeDistrict;
           result.source = "titleDistrictEstate";
@@ -545,7 +740,12 @@ export function inferDistrictAndEstate(
           maybeEstate.length >= 2 &&
           !GENERIC_ESTATE_LABELS.has(maybeEstate)
         ) {
-          if (!result.district && isUnknownDistrict(input.district)) {
+          if (
+            !result.district &&
+            isUnknownDistrict(input.district) &&
+            (!anchorDistrict || maybeDistrict === anchorDistrict) &&
+            !isStockOrAudienceMarketingTitle(title)
+          ) {
             result.district = maybeDistrict;
           }
           result.estate = normalizeEstate(maybeEstate);
@@ -553,6 +753,22 @@ export function inferDistrictAndEstate(
         }
       }
     }
+  }
+
+  if (
+    result.district &&
+    anchorDistrict &&
+    result.district !== anchorDistrict &&
+    result.source &&
+    !["address", "schoolNet", "estateHistogram"].includes(result.source)
+  ) {
+    delete result.district;
+    result.source = undefined;
+  }
+
+  if (!result.district && anchorDistrict) {
+    result.district = anchorDistrict;
+    result.source = "propertyAnchor";
   }
 
   applyMacroDistrictGuard(result);

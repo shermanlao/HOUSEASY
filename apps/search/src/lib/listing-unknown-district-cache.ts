@@ -7,6 +7,7 @@ import { publicListingScopeWhere } from "@/lib/listing-public-scope";
 import { prisma } from "@/lib/db";
 
 const TTL_MS = 90_000;
+const REFRESH_LEAD_MS = 15_000;
 
 type CacheEntry = {
   resolvedById: Map<string, string>;
@@ -14,9 +15,49 @@ type CacheEntry = {
 };
 
 let cache: CacheEntry | null = null;
+let buildPromise: Promise<Map<string, string>> | null = null;
+let refreshTimer: ReturnType<typeof setTimeout> | null = null;
 
 export function invalidateUnknownDistrictResolutionCache(): void {
   cache = null;
+  buildPromise = null;
+  if (refreshTimer) {
+    clearTimeout(refreshTimer);
+    refreshTimer = null;
+  }
+}
+
+function scheduleBackgroundRefresh(): void {
+  if (refreshTimer) return;
+  const delay = Math.max(5_000, TTL_MS - REFRESH_LEAD_MS);
+  refreshTimer = setTimeout(() => {
+    refreshTimer = null;
+    void ensureUnknownDistrictResolutionCache(true);
+  }, delay);
+}
+
+async function ensureUnknownDistrictResolutionCache(
+  forceRefresh = false
+): Promise<Map<string, string>> {
+  if (cache && !forceRefresh && cache.expiresAt > Date.now()) {
+    return cache.resolvedById;
+  }
+  if (!buildPromise) {
+    buildPromise = (async () => {
+      const index = await getEstateDistrictIndex();
+      const resolvedById = await buildCache(index);
+      cache = { resolvedById, expiresAt: Date.now() + TTL_MS };
+      buildPromise = null;
+      scheduleBackgroundRefresh();
+      return resolvedById;
+    })();
+  }
+  return buildPromise;
+}
+
+/** Build the unknown→district map at server startup so district filters stay fast. */
+export function warmupUnknownDistrictResolutionCache(): void {
+  void ensureUnknownDistrictResolutionCache(false);
 }
 
 async function buildCache(
@@ -67,12 +108,7 @@ export async function getUnknownDistrictResolutionCache(): Promise<{
   idsForDistrict: (district: string) => string[];
   isStillUnknown: (id: string) => boolean;
 }> {
-  const index = await getEstateDistrictIndex();
-  if (!cache || cache.expiresAt < Date.now()) {
-    const resolvedById = await buildCache(index);
-    cache = { resolvedById, expiresAt: Date.now() + TTL_MS };
-  }
-  const resolvedById = cache.resolvedById;
+  const resolvedById = await ensureUnknownDistrictResolutionCache();
 
   return {
     resolvedById,
