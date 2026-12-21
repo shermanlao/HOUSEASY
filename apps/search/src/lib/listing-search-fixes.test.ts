@@ -748,17 +748,99 @@ describe("district inference from agent-style title", () => {
     assert.notEqual(r.district, "太子");
   });
 
-  it("does not infer 尖沙咀 from 尖沙咀校網 phrase in description", () => {
+  it("listing 4038388: 順寧道 uses 長沙灣 not 太子 from branch 太子站 copy", () => {
+    const r = inferDistrictAndEstate({
+      district: "未知地區",
+      estate: "未知屋苑",
+      title: "3房",
+      address: "順寧道501-511號",
+      description: "歡迎預約，分行界限街43號，近太子站A出口",
+      metadata: {},
+      tags: [],
+    });
+    assert.notEqual(r.district, "太子");
+    assert.equal(r.district, "長沙灣");
+  });
+
+  it("listing 4102769: 君柏 at 亞皆老街 stays off 尖沙咀 校網 label", () => {
     const r = inferDistrictAndEstate({
       district: "未知地區",
       estate: "君柏",
       title: "3房",
-      address: "亞皆老街204號 旺角",
-      description: "本校網為尖沙咀校網，交通便利",
+      address: "亞皆老街204號",
+      description: "小學31校網（尖沙咀），鄰近旺角",
       metadata: {},
       tags: [],
     });
     assert.notEqual(r.district, "尖沙咀");
+  });
+
+  it("listing 4086190: 月華街 觀塘 not 太子 from 主要代理區域 list", () => {
+    const r = inferDistrictAndEstate({
+      district: "未知地區",
+      estate: "未知屋苑",
+      title: "2房",
+      address: "月華街50號",
+      description: "本公司主要代理區域：九龍塘、何文田、太子、深水埗",
+      metadata: {},
+      tags: [],
+    });
+    assert.notEqual(r.district, "太子");
+    assert.equal(r.district, "觀塘");
+  });
+
+  it("listing 4073011: 海壇街 not 太子 from service-area list", () => {
+    const r = inferDistrictAndEstate({
+      district: "未知地區",
+      estate: "未知屋苑",
+      title: "2房",
+      address: "海壇街201號",
+      description: "主要代理區域 長沙灣、深水埗、太子",
+      metadata: {},
+      tags: [],
+    });
+    assert.notEqual(r.district, "太子");
+    assert.equal(r.district, "深水埗");
+  });
+
+  it("listing 2287151: 德輔道西 not 銅鑼灣 from 銅鑼灣套房 title", () => {
+    const r = inferDistrictAndEstate({
+      district: "未知地區",
+      estate: "未知屋苑",
+      title: "銅鑼灣套房",
+      address: "德輔道西120號",
+      description: "近香港大學，11校網（中西區）",
+      metadata: {},
+      tags: [],
+    });
+    assert.notEqual(r.district, "銅鑼灣");
+    assert.equal(r.district, "堅尼地城");
+  });
+
+  it("listing 4073227: 恆安街 觀塘 not 啟德 from market commentary", () => {
+    const r = inferDistrictAndEstate({
+      district: "未知地區",
+      estate: "未知屋苑",
+      title: "觀塘 2房",
+      address: "恆安街18號",
+      description: "啟德樓市的整體特色與優勢令人留意，歡迎約睇",
+      metadata: {},
+      tags: [],
+    });
+    assert.notEqual(r.district, "啟德");
+    assert.equal(r.district, "觀塘");
+  });
+
+  it("listing 4012824: 創新路 resolves 白石角", () => {
+    const r = inferDistrictAndEstate({
+      district: "未知地區",
+      estate: "未知屋苑",
+      title: "3房",
+      address: "創新路18號",
+      metadata: {},
+      tags: [],
+    });
+    assert.equal(r.district, "白石角");
   });
 
   it("maps 堡壘街 to 炮台山 not 大角咀", () => {

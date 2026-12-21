@@ -108,9 +108,17 @@ export function descriptionLooksLikeAgentBoilerplate(
   description: string | null | undefined
 ): boolean {
   if (!description?.trim()) return false;
-  return /專營|主營|分行位置|分行地址|分行[：:]|分行$|團隊|尊營|服務範圍|服務區域|一手樓|二手樓|代理公司|地產經驗|巴士路線|路線：|校網服務|奧運主區|主區租|主區售|\d{2,4}[A-Z]?(?:\s*[-－]|\s+[\u4e00-\u9fa5]{2,8}\s*[-－])/.test(
+  return /專營|主營|分行位置|分行地址|分行[：:]|分行$|團隊|尊營|服務範圍|服務區域|主要代理區域|代理區域|一手樓|二手樓|代理公司|地產經驗|巴士路線|路線：|校網服務|奧運主區|主區租|主區售|\d{2,4}[A-Z]?(?:\s*[-－]|\s+[\u4e00-\u9fa5]{2,8}\s*[-－])/.test(
     description
   );
+}
+
+/** 校網短句可參與與標題地區矛盾檢查，但不用整段描述做校網配對。 */
+function descriptionSchoolNetSnippet(description: string | null | undefined): string {
+  if (!description?.trim()) return "";
+  return [...description.matchAll(/\d{1,2}校網[^，。；;\n]{0,40}/g)]
+    .map((m) => m[0])
+    .join(" ");
 }
 
 function splitTitleSegments(title: string): string[] {
@@ -166,6 +174,12 @@ const ADDRESS_STREET_DISTRICT_HINTS: ReadonlyArray<{
   { pattern: /銅鑼灣道/, district: "銅鑼灣" },
   { pattern: /譚臣道/, district: "灣仔" },
   { pattern: /珀麗路/, district: "馬灣" },
+  { pattern: /順寧道/, district: "長沙灣" },
+  { pattern: /月華街/, district: "觀塘" },
+  { pattern: /海壇街/, district: "深水埗" },
+  { pattern: /恆安街/, district: "觀塘" },
+  { pattern: /德輔道西/, district: "堅尼地城" },
+  { pattern: /創新路/, district: "白石角" },
 ];
 
 function districtFromAddressStreetHints(address: string): string | undefined {
@@ -374,6 +388,32 @@ function inferDistrictFromPropertyDescription(
   return undefined;
 }
 
+function isDistrictInAgentServiceAreaList(text: string, startIndex: number): boolean {
+  const markers = ["主要代理區域", "代理區域", "服務區域", "服務地區", "專營區域"];
+  for (const marker of markers) {
+    let from = 0;
+    while (from < text.length) {
+      const idx = text.indexOf(marker, from);
+      if (idx < 0 || idx >= startIndex) break;
+      if (startIndex - idx <= 220) return true;
+      from = idx + marker.length;
+    }
+  }
+  return false;
+}
+
+/** Title leading district + 套房/工作室 is a product label, not the listing address. */
+function isDistrictInTitleRoomTypeLabel(
+  text: string,
+  district: string,
+  startIndex: number
+): boolean {
+  if (startIndex > 4) return false;
+  const afterStart = startIndex + district.length;
+  const after = text.slice(afterStart, afterStart + 8);
+  return /^(套房|工作室|開放式|住宿|服務式)/.test(after);
+}
+
 /** Bus-route chains, 校網 tags and agent branch lines in listing description. */
 function isDistrictInDescriptionAgentContext(
   text: string,
@@ -383,17 +423,24 @@ function isDistrictInDescriptionAgentContext(
   const before = text.slice(Math.max(0, startIndex - 28), startIndex);
   const afterStart = startIndex + district.length;
   const after = text.slice(afterStart, afterStart + 20);
+  const localBefore = text.slice(Math.max(0, startIndex - 48), startIndex);
   if (/巴士路線|路線：|挪亞方舟/.test(before + text.slice(afterStart, afterStart + 40))) {
     return true;
   }
+  if (isDistrictInAgentServiceAreaList(text, startIndex)) return true;
   if (/\d{2,4}[A-Z]?\s*$/.test(before)) return true;
   if (/[-－]\s*$/.test(before) && /[-－]/.test(after)) return true;
   if (/^站\s*[-－]/.test(after) || /^[-－]/.test(after)) return true;
+  if (/^站(?:$|[ABCDE\d])/.test(after)) return true;
+  if (/出口\s*$/.test(before) && /^站/.test(after)) return true;
   if (/^校網/.test(after)) return true;
+  if (/校網\s*[（(]?[^）)]*$/.test(localBefore)) return true;
+  if (/^樓市/.test(after) || /整體特色|市場優勢|市場走勢/.test(after)) return true;
   if (/主區/.test(after)) return true;
   if (/分行|分行地址|分行位置/.test(text) && /分行/.test(before + district + after)) {
     return true;
   }
+  if (/界限街|太子道|彌敦道|旺角道/.test(before) && /^站/.test(after)) return true;
   return false;
 }
 
@@ -413,6 +460,8 @@ type MentionGuardOptions = {
   misleadingStreetGuard?: boolean;
   /** Description/agent copy — reject bus routes, 校網 phrases, etc. */
   descriptionContext?: boolean;
+  /** Title head — reject 銅鑼灣套房-style product labels. */
+  titleRoomTypeGuard?: boolean;
 };
 
 function collectTrustedDistrictMentions(
@@ -422,12 +471,14 @@ function collectTrustedDistrictMentions(
   if (!text.trim()) return [];
   const streetGuard = options?.misleadingStreetGuard !== false;
   const descriptionContext = options?.descriptionContext === true;
+  const titleRoomTypeGuard = options?.titleRoomTypeGuard === true;
   const found = new Map<string, number>();
   for (const name of DISTRICT_NAMES_LONGEST_FIRST) {
     if (!text.includes(name)) continue;
     const idx = indexOfDistrictToken(text, name);
     if (idx < 0) continue;
     if (streetGuard && isDistrictEmbeddedInStreetName(text, name, idx)) continue;
+    if (titleRoomTypeGuard && isDistrictInTitleRoomTypeLabel(text, name, idx)) continue;
     if (isDistrictInMarketingContext(text, name, idx)) continue;
     if (descriptionContext && isDistrictInDescriptionAgentContext(text, name, idx)) {
       continue;
@@ -437,11 +488,14 @@ function collectTrustedDistrictMentions(
   for (const match of text.matchAll(/[【\[（(]([^】\]）)]+)[】\]）)]/g)) {
     const inner = match[1];
     const base = match.index ?? 0;
+    const beforeParen = text.slice(Math.max(0, base - 24), base);
+    if (descriptionContext && /校網\s*$/.test(beforeParen)) continue;
     for (const name of DISTRICT_NAMES_LONGEST_FIRST) {
       if (!inner.includes(name)) continue;
       const rel = inner.indexOf(name);
       const idx = base + rel + 1;
       if (streetGuard && isDistrictEmbeddedInStreetName(text, name, idx)) continue;
+      if (titleRoomTypeGuard && isDistrictInTitleRoomTypeLabel(text, name, idx)) continue;
       if (isDistrictInMarketingContext(text, name, idx)) continue;
       if (descriptionContext && isDistrictInDescriptionAgentContext(text, name, idx)) {
         continue;
@@ -472,11 +526,13 @@ export function findDistrictInBoundedText(
     const narrowed = preferSegmentDistrictInText(text, trusted);
     if (narrowed) return narrowed;
   }
+  const titleRoomTypeGuard = options?.titleRoomTypeGuard === true;
   for (const name of DISTRICT_NAMES_LONGEST_FIRST) {
     if (containsDistrictToken(text, name)) {
       const idx = indexOfDistrictToken(text, name);
       if (idx < 0) continue;
       if (streetGuard && isDistrictEmbeddedInStreetName(text, name, idx)) continue;
+      if (titleRoomTypeGuard && isDistrictInTitleRoomTypeLabel(text, name, idx)) continue;
       if (idx >= 0 && !isDistrictInMarketingContext(text, name, idx)) return name;
     }
   }
@@ -723,14 +779,20 @@ function titleHeadDistrict(title: string): string | undefined {
   if (!head) return undefined;
   const trusted = collectTrustedDistrictMentions(head, {
     misleadingStreetGuard: false,
+    titleRoomTypeGuard: true,
   });
   if (trusted.length === 1) return trusted[0];
   const first = head.split(/\s+/)[0]?.trim();
   if (first && DISTRICT_TO_REGION[first] && !MACRO_DISTRICT_LABELS.has(first)) {
     const idx = head.indexOf(first);
-    if (!isDistrictInMarketingContext(head, first, idx)) return first;
+    if (
+      !isDistrictInTitleRoomTypeLabel(head, first, idx) &&
+      !isDistrictInMarketingContext(head, first, idx)
+    ) {
+      return first;
+    }
   }
-  return findDistrictInBoundedText(head);
+  return findDistrictInBoundedText(head, { titleRoomTypeGuard: true });
 }
 
 function applyMacroDistrictGuard(result: DistrictInferenceResult): void {
@@ -760,9 +822,15 @@ export function inferDistrictAndEstate(
   const titleHead = title ? splitTitleSegments(title)[0]?.trim() ?? "" : "";
   const titleMentions =
     titleHead && !titleDistrictMarketingBlocked(title)
-      ? collectTrustedDistrictMentions(titleHead, { misleadingStreetGuard: false })
+      ? collectTrustedDistrictMentions(titleHead, {
+          misleadingStreetGuard: false,
+          titleRoomTypeGuard: true,
+        })
       : [];
   const contextForNet = [titleHead, estateRaw, address].filter(Boolean).join(" ");
+  const netConflictContext = [contextForNet, descriptionSchoolNetSnippet(input.description)]
+    .filter(Boolean)
+    .join(" ");
   const anchorDistrict = propertyAnchorDistrict({
     address,
     metadata: meta,
@@ -798,7 +866,7 @@ export function inferDistrictAndEstate(
           fromAddr,
           meta,
           tags,
-          contextForNet
+          netConflictContext
         );
         if (!netConflict) {
           result.district = fromAddr;
@@ -818,7 +886,7 @@ export function inferDistrictAndEstate(
     if (!result.district && !titleDistrictMarketingBlocked(title)) {
       if (
         titleMentions.length === 1 &&
-        !conflictsWithSchoolNet(titleMentions[0], meta, tags, contextForNet) &&
+        !conflictsWithSchoolNet(titleMentions[0], meta, tags, netConflictContext) &&
         (!anchorDistrict || titleMentions[0] === anchorDistrict)
       ) {
         result.district = titleMentions[0];
@@ -830,7 +898,7 @@ export function inferDistrictAndEstate(
         if (
           fromTitle &&
           !MACRO_DISTRICT_LABELS.has(fromTitle) &&
-          !conflictsWithSchoolNet(fromTitle, meta, tags, contextForNet) &&
+          !conflictsWithSchoolNet(fromTitle, meta, tags, netConflictContext) &&
           (!anchorDistrict || fromTitle === anchorDistrict)
         ) {
           result.district = fromTitle;
