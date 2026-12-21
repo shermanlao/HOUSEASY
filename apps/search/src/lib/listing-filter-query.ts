@@ -14,6 +14,7 @@ import { resolvePsfForAreaType, trustedGrossArea, trustedSaleableArea } from "@/
 import { isWeakOrPlaceholderPrice } from "@/lib/listing-price";
 import type { ListingFilters } from "@/lib/listing-filters-shared";
 import { UNKNOWN_DISTRICT } from "@/lib/district-inference";
+import { getUnknownDistrictResolutionCache } from "@/lib/listing-unknown-district-cache";
 import { publicListingScopeWhere } from "@/lib/listing-public-scope";
 import {
   titleImpliesMultipleRooms,
@@ -78,6 +79,21 @@ function buildStudioWhere(): Prisma.PropertyListingWhereInput {
   };
 }
 
+function districtWhereForRegion(
+  district: string,
+  macroRegion: "香港島" | "九龍" | "新界" | "離島" | undefined,
+  macroValid: boolean
+): Prisma.PropertyListingWhereInput | "empty" | null {
+  if (macroValid && macroRegion) {
+    if (!isDistrictInRegion(district, macroRegion)) return "empty";
+  }
+  if (district === UNKNOWN_DISTRICT) {
+    return { district: UNKNOWN_DISTRICT };
+  }
+  return null;
+}
+
+/** District filters that need read-time inference use {@link buildListingWhereWithInferred}. */
 export function buildListingWhere(
   filters: ListingFilters,
   keywordIds?: string[] | null
@@ -94,25 +110,18 @@ export function buildListingWhere(
   const macroValid =
     macroRegion && ["香港島", "九龍", "新界", "離島"].includes(macroRegion);
 
-  if (filters.district && macroValid) {
-    if (isDistrictInRegion(filters.district, macroRegion)) {
-      if (filters.district === UNKNOWN_DISTRICT) {
-        and.push({ district: UNKNOWN_DISTRICT });
-      } else {
-        and.push({
-          OR: [{ district: filters.district }, { district: UNKNOWN_DISTRICT }],
-        });
-      }
-    } else {
+  if (filters.district) {
+    const clause = districtWhereForRegion(
+      filters.district,
+      macroRegion,
+      Boolean(macroValid)
+    );
+    if (clause === "empty") {
       and.push({ id: { in: [] } });
-    }
-  } else if (filters.district) {
-    if (filters.district === UNKNOWN_DISTRICT) {
-      and.push({ district: UNKNOWN_DISTRICT });
+    } else if (clause) {
+      and.push(clause);
     } else {
-      and.push({
-        OR: [{ district: filters.district }, { district: UNKNOWN_DISTRICT }],
-      });
+      and.push({ district: filters.district });
     }
   } else if (macroValid) {
     const regionDistricts = getDistrictsForRegion(macroRegion);
@@ -214,6 +223,63 @@ export function buildListingWhere(
     }
   }
 
+  return { AND: and };
+}
+
+export async function buildListingWhereWithInferred(
+  filters: ListingFilters,
+  keywordIds?: string[] | null
+): Promise<Prisma.PropertyListingWhereInput> {
+  const district = filters.district;
+  if (!district || district === UNKNOWN_DISTRICT) {
+    return buildListingWhere(filters, keywordIds);
+  }
+
+  const base = buildListingWhere(
+    { ...filters, district: undefined },
+    keywordIds
+  );
+  const and = Array.isArray(base.AND)
+    ? [...base.AND]
+  : base.AND
+      ? [base.AND]
+      : [publicListingScopeWhere()];
+
+  const macroRegion = filters.region as
+    | "香港島"
+    | "九龍"
+    | "新界"
+    | "離島"
+    | undefined;
+  const macroValid =
+    macroRegion && ["香港島", "九龍", "新界", "離島"].includes(macroRegion);
+  const regionCheck = districtWhereForRegion(
+    district,
+    macroRegion,
+    Boolean(macroValid)
+  );
+  if (regionCheck === "empty") {
+    and.push({ id: { in: [] } });
+    return { AND: and };
+  }
+
+  const cache = await getUnknownDistrictResolutionCache();
+  const inferredIds = cache.idsForDistrict(district);
+  const districtClause: Prisma.PropertyListingWhereInput = inferredIds.length
+    ? {
+        OR: [
+          { district },
+          {
+            AND: [
+              { district: UNKNOWN_DISTRICT },
+              { id: { in: inferredIds } },
+            ],
+          },
+        ],
+      }
+    : { district };
+
+  and.push(districtClause);
   return { AND: and };
 }
 

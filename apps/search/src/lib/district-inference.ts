@@ -84,7 +84,26 @@ export function isDistrictInMarketingContext(
   if (/近(?:機場|海|碼頭|口岸)/.test(before)) return true;
   if (/(?:出|到|往)/.test(before) && /站/.test(after)) return true;
   if (/(?:出|往)/.test(before)) return true;
+  if (/專營|主營|分行|團隊|尊營|營業|服務範圍|服務區域|一手樓|二手樓|代理公司|地產經驗/.test(joined)) {
+    return true;
+  }
+  if (/\d{2,4}[A-Z]?\s*$/.test(before)) return true;
+  if (/>|生活圈|生活圈/.test(joined)) return true;
   return false;
+}
+
+/** Agent copy in description — not used for district inference. */
+export function descriptionLooksLikeAgentBoilerplate(
+  description: string | null | undefined
+): boolean {
+  if (!description?.trim()) return false;
+  return /專營|主營|分行位置|分行地址|分行：|團隊|尊營|服務範圍|服務區域|一手樓|二手樓|代理公司|地產經驗|巴士路線|路線：|\d{2,4}[A-Z]?\s*[-－]/.test(
+    description
+  );
+}
+
+function splitTitleSegments(title: string): string[] {
+  return title.split(/[|｜]/).map((p) => p.trim());
 }
 
 function indexOfDistrictToken(text: string, district: string): number {
@@ -92,7 +111,11 @@ function indexOfDistrictToken(text: string, district: string): number {
     `(?:^|[\\s,，|｜/／]|【|\\[)${district.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}(?:$|[\\s,，|｜/／]|】|\\])`
   );
   const m = pattern.exec(text);
-  return m ? m.index + m[0].indexOf(district) : -1;
+  if (m) return m.index + m[0].indexOf(district);
+  if (containsDistrictToken(text, district)) {
+    return text.indexOf(district);
+  }
+  return -1;
 }
 
 function collectTrustedDistrictMentions(text: string): string[] {
@@ -250,7 +273,7 @@ export function isAgentMarketingTitle(title: string): boolean {
 
 function extractLeadingEstateFromTitle(title: string): string | undefined {
   if (isAgentMarketingTitle(title)) return undefined;
-  const head = title.split("|")[0]?.trim() ?? "";
+  const head = splitTitleSegments(title)[0]?.trim() ?? "";
   if (!head) return undefined;
   const match = head.match(LEADING_ESTATE_TITLE);
   if (!match?.[1]) return undefined;
@@ -268,7 +291,7 @@ function parseDistrictEstatePairFromTitleHead(title: string): {
   estate?: string;
 } {
   if (isAgentMarketingTitle(title)) return {};
-  const head = title.split("|")[0]?.trim() ?? "";
+  const head = splitTitleSegments(title)[0]?.trim() ?? "";
   const tokens = head.split(/\s+/).filter(Boolean);
   if (tokens.length < 2) return {};
   const districtToken = tokens[0].replace(/^[【\[]/, "");
@@ -291,7 +314,7 @@ function parseDistrictEstatePairFromTitleHead(title: string): {
 function inferSingleDistrictFromCombinedText(
   input: {
     title: string;
-    description?: string | null;
+    estate?: string | null;
     address?: string | null;
     metadata?: ListingMetadata;
     tags: string[];
@@ -299,10 +322,10 @@ function inferSingleDistrictFromCombinedText(
   contextForNet: string
 ): string | undefined {
   if (isAgentMarketingTitle(input.title)) return undefined;
-  const titleHead = input.title.split("|")[0]?.trim() ?? "";
-  const combined = [titleHead, input.address, input.description]
-    .filter(Boolean)
-    .join(" ");
+  const titleHead = splitTitleSegments(input.title)[0]?.trim() ?? "";
+  const estate =
+    input.estate && !isUnknownEstate(input.estate) ? input.estate.trim() : "";
+  const combined = [titleHead, estate, input.address].filter(Boolean).join(" ");
   if (!combined.trim()) return undefined;
   const trusted = collectTrustedDistrictMentions(combined);
   const unique = [...new Set(trusted)];
@@ -323,7 +346,7 @@ function inferSingleDistrictFromCombinedText(
 
 function titleHeadDistrict(title: string): string | undefined {
   if (isAgentMarketingTitle(title)) return undefined;
-  const head = title.split("|")[0]?.trim() ?? "";
+  const head = splitTitleSegments(title)[0]?.trim() ?? "";
   if (!head) return undefined;
   const trusted = collectTrustedDistrictMentions(head);
   if (trusted.length === 1) return trusted[0];
@@ -359,7 +382,7 @@ export function inferDistrictAndEstate(
   const address = input.address?.trim() ?? "";
   const estateRaw = input.estate?.trim() ?? "";
 
-  const titleHead = title ? title.split("|")[0]?.trim() ?? "" : "";
+  const titleHead = title ? splitTitleSegments(title)[0]?.trim() ?? "" : "";
   const titleMentions =
     titleHead && !isAgentMarketingTitle(title)
       ? collectTrustedDistrictMentions(titleHead)
@@ -448,11 +471,16 @@ export function inferDistrictAndEstate(
     }
   }
 
-  if (isUnknownDistrict(input.district) && !result.district && title) {
+  if (
+    isUnknownDistrict(input.district) &&
+    !result.district &&
+    title &&
+    !descriptionLooksLikeAgentBoilerplate(input.description)
+  ) {
     const fromCombined = inferSingleDistrictFromCombinedText(
       {
         title,
-        description: input.description,
+        estate: estateRaw,
         address: input.address,
         metadata: meta,
         tags,
@@ -504,7 +532,7 @@ export function inferDistrictAndEstate(
       }
     }
 
-    const pipeParts = title.split("|").map((p) => p.trim());
+    const pipeParts = splitTitleSegments(title);
     if (pipeParts.length >= 2) {
       const left = pipeParts[0];
       const segments = left.split(/\s+/).filter(Boolean);

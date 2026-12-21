@@ -82,7 +82,9 @@ npm run backfill:listings -- --apply   # 寫入 SQLite
 
 列表先**摺疊**同單位重複盤（保留最新一則放盤作為卡片資料），再依上表**排序**，因此排序與卡片顯示的價錢／呎價一致（舊流程先排序再摺疊會令群組位置與顯示值脫節）。面積矛盾（實用＞建築）時不會用錯誤呎價排序或篩選。
 
-儲存為 `未知地區` 的樓盤會在**讀取時**以標題／地址／描述及屋苑 histogram 推斷地區（[`listing-effective-location.ts`](../src/lib/listing-effective-location.ts)），用於卡片顯示及地區篩選，無需改寫 DB。地區篩選會一併檢查推斷結果（`district=某區` 時 SQL 亦會載入未知地區候選再做 post-filter）。
+儲存為 `未知地區` 的樓盤會在**讀取時**以標題、地址、屋苑欄位及屋苑 histogram 推斷地區（[`listing-effective-location.ts`](../src/lib/listing-effective-location.ts)）；代理文案、巴士路線表及通勤宣傳句中的地名不會採用（[`district-inference.ts`](../src/lib/district-inference.ts)）。推斷結果用於卡片顯示及地區篩選，無需改寫 DB。
+
+`district=某區` 時會快取「未知 → 推斷地區」對照（[`listing-unknown-district-cache.ts`](../src/lib/listing-unknown-district-cache.ts)），SQL 只載入該區的已知列與推斷命中的 id，避免每次列表請求摺疊全部未知地區列。`district=未知地區` 會先 SQL 限縮儲存值，再排除已推斷出地區的 id。一般售盤列表不再每請求掃描全表建屋苑 histogram（僅在個別列屋苑亦未知時才載入）。
 
 預設不再按 `fetchedAt`（同步批次時間）排序，避免同一輪 sync 的樓盤順序錯亂。同步時會從列表卡「N 分鐘前 刊登」解析更精確的 `postedAt`。
 

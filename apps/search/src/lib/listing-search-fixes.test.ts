@@ -307,4 +307,100 @@ describe("district inference from agent-style title", () => {
     });
     assert.equal(r.estate, "偉華中心");
   });
+
+  it("does not assign district from agent 專營 service-area copy in description", () => {
+    const r = inferDistrictAndEstate({
+      district: "未知地區",
+      estate: "未知屋苑",
+      title: "昇御門 三房",
+      address: "漆咸道北388號",
+      description:
+        "團隊-尊營 東九龍 啟德 / 分行位置：啟德一號15號鋪，專營全港一手樓盤",
+      metadata: {},
+      tags: [],
+    });
+    assert.ok(r.district == null || r.district === "未知地區");
+  });
+
+  it("does not assign 九龍站 from bus-route lists in description", () => {
+    const r = inferDistrictAndEstate({
+      district: "未知地區",
+      estate: "珀麗灣",
+      title: "珀麗灣 兩房",
+      address: "珀麗路8號 馬灣",
+      description:
+        "巴士路線：230R 九龍站 - (馬灣挪亞方舟) 332 荃灣綫",
+      metadata: {},
+      tags: [],
+    });
+    assert.notEqual(r.district, "九龍站");
+    assert.equal(r.district, "馬灣");
+  });
+
+  it("uses address 洪水橋 over agent 屯門/洪水橋 slash copy", () => {
+    const r = inferDistrictAndEstate({
+      district: "未知地區",
+      estate: "未知屋苑",
+      title: "3房 向南",
+      address: "洪水橋洪順路18號",
+      description: "專營全港一手樓盤 及 屯門/洪水橋二手樓盤",
+      metadata: {},
+      tags: [],
+    });
+    assert.equal(r.district, "洪水橋");
+  });
+
+  it("does not assign 荃灣 from 主營 agent copy when address is 沙田", () => {
+    const r = inferDistrictAndEstate({
+      district: "未知地區",
+      estate: "未知屋苑",
+      title: "2房 靚裝",
+      address: "車公廟路18號 沙田",
+      description: "主營荃灣及葵涌區精選樓盤",
+      metadata: {},
+      tags: [],
+    });
+    assert.equal(r.district, "沙田");
+  });
+
+  it("does not assign 觀塘 from commute life-circle marketing copy", () => {
+    const r = inferDistrictAndEstate({
+      district: "未知地區",
+      estate: "雲疊花園",
+      title: "雲疊花園 2房",
+      address: "田心街30號 沙田",
+      description:
+        "香港島/觀塘/羅湖 > 45分鐘內的生活圈，交通四通八達",
+      metadata: {},
+      tags: [],
+    });
+    assert.notEqual(r.district, "觀塘");
+    assert.equal(r.district, "沙田");
+  });
+
+  it("prefers title 九龍站 over commute mention of 中環", () => {
+    const r = inferDistrictAndEstate({
+      district: "未知地區",
+      estate: "擎天半島",
+      title: "九龍站｜擎天半島 4房",
+      address: "柯士甸道西1號",
+      description: "前往中環核心區只需約15分鐘",
+      metadata: {},
+      tags: [],
+    });
+    assert.equal(r.district, "九龍站");
+  });
+
+  it("still resolves 啟德 when title and address support it", () => {
+    const r = inferDistrictAndEstate({
+      district: "未知地區",
+      estate: "未知屋苑",
+      title: "啟德 沐泰街11號 2房",
+      address: "沐泰街11號",
+      description: "專營九龍東，歡迎查詢",
+      metadata: {},
+      tags: [],
+    });
+    assert.equal(r.district, "啟德");
+  });
 });
