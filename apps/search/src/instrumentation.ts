@@ -6,6 +6,6 @@ export async function register() {
     const { warmupUnknownDistrictResolutionCache } = await import(
       "./lib/listing-unknown-district-cache"
     );
-    warmupUnknownDistrictResolutionCache();
+    await warmupUnknownDistrictResolutionCache();
   }
 }

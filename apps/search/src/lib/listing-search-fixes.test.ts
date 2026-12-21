@@ -581,6 +581,92 @@ describe("district inference from agent-style title", () => {
     assert.equal(r.district, "油塘");
   });
 
+  it("keeps district on same-district road names (康城路, 荔枝角道)", () => {
+    assert.equal(
+      inferDistrictAndEstate({
+        district: "未知地區",
+        estate: "未知屋苑",
+        title: "2房",
+        address: "康城路1號",
+        metadata: {},
+        tags: [],
+      }).district,
+      "康城"
+    );
+    assert.equal(
+      inferDistrictAndEstate({
+        district: "未知地區",
+        estate: "未知屋苑",
+        title: "2房",
+        address: "荔枝角道100號",
+        metadata: {},
+        tags: [],
+      }).district,
+      "荔枝角"
+    );
+  });
+
+  it("rejects 筍價 template titles when address names another area", () => {
+    assert.equal(
+      inferDistrictAndEstate({
+        district: "未知地區",
+        estate: "未知屋苑",
+        title: "銅鑼灣筍價兩房單位",
+        address: "馬寶道12號",
+        metadata: {},
+        tags: [],
+      }).district,
+      "北角"
+    );
+    assert.equal(
+      inferDistrictAndEstate({
+        district: "未知地區",
+        estate: "未知屋苑",
+        title: "灣仔筍價靚裝修一房單位",
+        address: "英皇道100號",
+        metadata: {},
+        tags: [],
+      }).district,
+      "北角"
+    );
+    assert.equal(
+      inferDistrictAndEstate({
+        district: "未知地區",
+        estate: "未知屋苑",
+        title: "北角豪裝筍價3房單位",
+        address: "軒尼詩道200號",
+        metadata: {},
+        tags: [],
+      }).district,
+      "灣仔"
+    );
+  });
+
+  it("rejects 上水唐樓 title when address is 銅鑼灣道", () => {
+    const r = inferDistrictAndEstate({
+      district: "未知地區",
+      estate: "未知屋苑",
+      title: "上水唐樓",
+      address: "銅鑼灣道18號",
+      metadata: {},
+      tags: [],
+    });
+    assert.equal(r.district, "銅鑼灣");
+  });
+
+  it("restores district from property description via combined mention (灏景灣)", () => {
+    const r = inferDistrictAndEstate({
+      district: "未知地區",
+      estate: "未知屋苑",
+      title: "全青衣同類最低叫價！灝景灣",
+      address: "青敬路33號",
+      description: "灝景灣大三房，望海，歡迎約睇",
+      metadata: {},
+      tags: [],
+    });
+    assert.equal(r.district, "青衣");
+  });
+
   it("uses estate histogram when estate is stored", () => {
     const hints = new Map([["新峰花園", "大埔"]]);
     const r = inferDistrictAndEstate({

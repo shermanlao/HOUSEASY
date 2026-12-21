@@ -56,8 +56,8 @@ async function ensureUnknownDistrictResolutionCache(
 }
 
 /** Build the unknown→district map at server startup so district filters stay fast. */
-export function warmupUnknownDistrictResolutionCache(): void {
-  void ensureUnknownDistrictResolutionCache(false);
+export async function warmupUnknownDistrictResolutionCache(): Promise<void> {
+  await ensureUnknownDistrictResolutionCache(false);
 }
 
 async function buildCache(
