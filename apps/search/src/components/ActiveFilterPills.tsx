@@ -219,6 +219,30 @@ export function buildActiveFilterItems(
     });
   }
 
+  if (filters.minPsf != null || filters.maxPsf != null) {
+    const psfLabel = filters.psfAreaType === "gross" ? "建築呎價" : "實用呎價";
+    const min = filters.minPsf != null ? `${filters.minPsf}` : "不限";
+    const max = filters.maxPsf != null ? `${filters.maxPsf}` : "不限";
+    items.push({
+      key: "psf",
+      label: `${psfLabel}：${min} – ${max}`,
+      onRemove: () =>
+        clear({
+          minPsf: undefined,
+          maxPsf: undefined,
+          psfAreaType: undefined,
+        }),
+    });
+  }
+
+  if (filters.maxMtrWalk != null) {
+    items.push({
+      key: "mtr",
+      label: `港鐵步行：≤ ${filters.maxMtrWalk} 分鐘`,
+      onRemove: () => clear({ maxMtrWalk: undefined }),
+    });
+  }
+
   if (filters.minAge != null || filters.maxAge != null) {
     const min = filters.minAge != null ? `${filters.minAge}` : "不限";
     const max = filters.maxAge != null ? `${filters.maxAge}` : "不限";

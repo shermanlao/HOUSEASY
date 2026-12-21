@@ -22,6 +22,10 @@ import {
   filterCollapsedSlicesForViewed,
   type ViewedExclusionInput,
 } from "@/lib/listing-viewed-filter";
+import {
+  countUnknownAgeIncluded,
+  filterCollapsedListingSlices,
+} from "@/lib/listing-post-collapse-filters";
 
 export type { ListingFilters } from "@/lib/listing-filters-shared";
 
@@ -146,6 +150,22 @@ export async function getListings(
   let collapsed = await getCollapsedListingSlices(where, sortKey, {
     usePublicCache,
   });
+
+  const needsPostCollapse =
+    filters.minPsf != null ||
+    filters.maxPsf != null ||
+    filters.maxMtrWalk != null ||
+    filters.minAge != null ||
+    filters.maxAge != null;
+
+  let ageFilterUnknownIncluded: number | undefined;
+  if (needsPostCollapse) {
+    collapsed = filterCollapsedListingSlices(collapsed, filters);
+  }
+  if (filters.minAge != null || filters.maxAge != null) {
+    ageFilterUnknownIncluded = countUnknownAgeIncluded(collapsed, filters);
+  }
+
   let hideViewedHiddenCount: number | undefined;
   let totalBeforeHideViewed: number | undefined;
   if (filters.hideViewed && viewedExclusion) {
@@ -175,6 +195,7 @@ export async function getListings(
     totalPages,
     hideViewedHiddenCount,
     totalBeforeHideViewed,
+    ageFilterUnknownIncluded,
   };
 }
 

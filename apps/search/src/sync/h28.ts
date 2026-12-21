@@ -21,6 +21,9 @@ import {
   buildEstateDistrictIndex,
   type EstateDistrictIndex,
 } from "@/lib/estate-district-index";
+import { resolveEstateAge } from "@/lib/listing-estate-age";
+import { nearestMtrWalkMinutesFromPois } from "@/lib/listing-mtr-walk";
+import { reconcileStoredPsfFields } from "@/lib/listing-psf";
 import { repairPriceFromDisplay } from "@/lib/listing-price";
 import { parseNearbyPoisFromText } from "@/lib/nearby-poi";
 import { refineListingTags } from "@/lib/listing-tag-refine";
@@ -463,7 +466,25 @@ function finalizeScrapedListing(listing: ScrapedListing): ScrapedListing {
     orientation: enriched.orientation,
     floorLevel: enriched.floorLevel,
   });
-  return { ...enriched, type, price, tags };
+  const metadata = { ...(enriched.metadata ?? {}) } as ListingMetadata;
+  const mtrWalk = nearestMtrWalkMinutesFromPois(metadata.nearbyPois);
+  if (mtrWalk != null) metadata.nearestMtrWalkMinutes = mtrWalk;
+
+  const withCore = {
+    ...enriched,
+    type,
+    price,
+    tags,
+    metadata,
+    estateAge: resolveEstateAge({
+      estateAge: enriched.estateAge,
+      title: enriched.title,
+      description: enriched.description,
+    }),
+  };
+
+  const reconciled = reconcileStoredPsfFields(withCore);
+  return { ...reconciled, metadata };
 }
 
 function extractListingsFromHtml(

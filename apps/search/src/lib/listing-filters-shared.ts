@@ -21,6 +21,10 @@ export interface ListingFilters {
   q?: string;
   minPrice?: number;
   maxPrice?: number;
+  minPsf?: number;
+  maxPsf?: number;
+  psfAreaType?: AreaType;
+  maxMtrWalk?: number;
   areaType?: AreaType;
   minArea?: number;
   maxArea?: number;
@@ -81,6 +85,10 @@ export function parseListingSearchParams(
     q: get("q")?.trim() || undefined,
     minPrice: parseNumber(get("minPrice")),
     maxPrice: parseNumber(get("maxPrice")),
+    minPsf: parseNumber(get("minPsf")),
+    maxPsf: parseNumber(get("maxPsf")),
+    psfAreaType: (get("psfAreaType") as AreaType) || "saleable",
+    maxMtrWalk: parseNumber(get("maxMtrWalk")),
     areaType: (get("areaType") as AreaType) || "saleable",
     minArea: parseNumber(get("minArea")),
     maxArea: parseNumber(get("maxArea")),
@@ -125,6 +133,12 @@ export function serializeListingSearchParams(
   set("q", filters.q);
   set("minPrice", filters.minPrice);
   set("maxPrice", filters.maxPrice);
+  set("minPsf", filters.minPsf);
+  set("maxPsf", filters.maxPsf);
+  if (filters.psfAreaType && filters.psfAreaType !== "saleable") {
+    set("psfAreaType", filters.psfAreaType);
+  }
+  set("maxMtrWalk", filters.maxMtrWalk);
   if (filters.areaType && filters.areaType !== "saleable") {
     set("areaType", filters.areaType);
   }
@@ -186,7 +200,10 @@ export function hasAdvancedListingFilters(filters: ListingFilters): boolean {
       filters.includeTags?.length ||
       filters.excludeTags?.length ||
       filters.minRooms != null ||
-      filters.maxRooms != null
+      filters.maxRooms != null ||
+      filters.minPsf != null ||
+      filters.maxPsf != null ||
+      filters.maxMtrWalk != null
   );
 }
 
@@ -232,6 +249,10 @@ export function areListingFiltersEqual(
     q: f.q ?? "",
     minPrice: f.minPrice,
     maxPrice: f.maxPrice,
+    minPsf: f.minPsf,
+    maxPsf: f.maxPsf,
+    psfAreaType: f.psfAreaType ?? "saleable",
+    maxMtrWalk: f.maxMtrWalk,
     areaType: f.areaType ?? "saleable",
     minArea: f.minArea,
     maxArea: f.maxArea,

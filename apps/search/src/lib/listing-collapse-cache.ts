@@ -7,7 +7,10 @@ import {
   toCollapseSlice,
   type ListingCollapseSlice,
 } from "@/lib/listing-collapse";
-import { buildListingOrderBy } from "@/lib/listing-filter-query";
+import {
+  buildListingOrderBy,
+  CLIENT_SORTED_LISTING_SORTS,
+} from "@/lib/listing-filter-query";
 import { prisma } from "@/lib/db";
 import type { Prisma } from "@prisma/client";
 
@@ -30,10 +33,9 @@ async function loadCollapsedSlices(
   const slices = await prisma.propertyListing.findMany({
     where,
     select: LISTING_COLLAPSE_SELECT,
-    orderBy:
-      sortKey === "price_asc" || sortKey === "price_desc"
-        ? undefined
-        : buildListingOrderBy(sortKey),
+    orderBy: CLIENT_SORTED_LISTING_SORTS.has(sortKey)
+      ? undefined
+      : buildListingOrderBy(sortKey),
   });
   const parsed = slices.map(toCollapseSlice);
   const sorted = sortCollapseSlices(parsed, sortKey);

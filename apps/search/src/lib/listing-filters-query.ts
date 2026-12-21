@@ -26,6 +26,9 @@ export function listingFiltersUsePublicCollapseCache(
 
   if (sort && sort !== "latest") return false;
   if (areaType && areaType !== "saleable") return false;
+  if (rest.minPsf != null || rest.maxPsf != null || rest.maxMtrWalk != null) {
+    return false;
+  }
 
   return Object.values(rest).every(isEmptyFilterValue);
 }

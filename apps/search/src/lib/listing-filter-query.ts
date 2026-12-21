@@ -10,6 +10,7 @@ import {
   isDistrictInRegion,
   regionMetadataContains,
 } from "@/lib/hk-regions";
+import { resolvePsfForAreaType, trustedGrossArea, trustedSaleableArea } from "@/lib/listing-psf";
 import { isWeakOrPlaceholderPrice } from "@/lib/listing-price";
 import type { ListingFilters } from "@/lib/listing-filters-shared";
 import { publicListingScopeWhere } from "@/lib/listing-public-scope";
@@ -175,11 +176,12 @@ export function buildListingWhere(
   }
 
   if (filters.minAge != null || filters.maxAge != null) {
+    const ageRange = {
+      ...(filters.minAge != null ? { gte: filters.minAge } : {}),
+      ...(filters.maxAge != null ? { lte: filters.maxAge } : {}),
+    };
     and.push({
-      estateAge: {
-        ...(filters.minAge != null ? { gte: filters.minAge } : {}),
-        ...(filters.maxAge != null ? { lte: filters.maxAge } : {}),
-      },
+      OR: [{ estateAge: ageRange }, { estateAge: null }],
     });
   }
 
@@ -245,31 +247,122 @@ export function buildListingOrderBy(
   }
 }
 
-/** Client-side tie-break for weak placeholder prices when DB nulls ordering is insufficient. */
+export type ListingSortComparable = {
+  price: number | null;
+  priceDisplay: string;
+  type: string;
+  postedAt: Date | null;
+  sourceUpdatedAt?: Date | null;
+  fetchedAt?: Date;
+  id: string;
+  saleableArea?: number | null;
+  grossArea?: number | null;
+  pricePerSaleableSqft?: number | null;
+  pricePerGrossSqft?: number | null;
+};
+
+function listingSortTimestamp(row: ListingSortComparable): number {
+  return (
+    row.postedAt?.getTime() ??
+    row.sourceUpdatedAt?.getTime() ??
+    row.fetchedAt?.getTime() ??
+    0
+  );
+}
+
+function compareNumericField(
+  a: number | null | undefined,
+  b: number | null | undefined,
+  direction: "asc" | "desc"
+): number {
+  const aMissing = a == null;
+  const bMissing = b == null;
+  if (aMissing && bMissing) return 0;
+  if (aMissing) return 1;
+  if (bMissing) return -1;
+  const diff = a - b;
+  if (diff === 0) return 0;
+  return direction === "asc" ? diff : -diff;
+}
+
+/** Sort compare used after collapse (price weak-values, psf, area, latest). */
 export function compareListingsForSort(
-  a: {
-    price: number | null;
-    priceDisplay: string;
-    type: string;
-    postedAt: Date | null;
-    id: string;
-  },
-  b: {
-    price: number | null;
-    priceDisplay: string;
-    type: string;
-    postedAt: Date | null;
-    id: string;
-  },
+  a: ListingSortComparable,
+  b: ListingSortComparable,
   sort: H28Sort
 ): number {
-  if (sort !== "price_asc" && sort !== "price_desc") return 0;
-  const weakA = isWeakOrPlaceholderPrice(a.type, a.price, a.priceDisplay);
-  const weakB = isWeakOrPlaceholderPrice(b.type, b.price, b.priceDisplay);
-  if (weakA !== weakB) return weakA ? 1 : -1;
-  if (a.price == null && b.price == null) return 0;
-  if (a.price == null) return 1;
-  if (b.price == null) return -1;
-  if (sort === "price_asc") return a.price - b.price;
-  return b.price - a.price;
+  const tieBreak = () => listingSortTimestamp(b) - listingSortTimestamp(a) || b.id.localeCompare(a.id);
+
+  if (sort === "price_asc" || sort === "price_desc") {
+    const weakA = isWeakOrPlaceholderPrice(a.type, a.price, a.priceDisplay);
+    const weakB = isWeakOrPlaceholderPrice(b.type, b.price, b.priceDisplay);
+    if (weakA !== weakB) return weakA ? 1 : -1;
+    const byPrice = compareNumericField(
+      a.price,
+      b.price,
+      sort === "price_asc" ? "asc" : "desc"
+    );
+    if (byPrice !== 0) return byPrice;
+    return tieBreak();
+  }
+
+  if (sort === "area_saleable_asc" || sort === "area_saleable_desc") {
+    const dir = sort === "area_saleable_asc" ? "asc" : "desc";
+    const byArea = compareNumericField(
+      trustedSaleableArea(a),
+      trustedSaleableArea(b),
+      dir
+    );
+    if (byArea !== 0) return byArea;
+    return tieBreak();
+  }
+
+  if (sort === "area_gross_asc" || sort === "area_gross_desc") {
+    const dir = sort === "area_gross_asc" ? "asc" : "desc";
+    const byArea = compareNumericField(
+      trustedGrossArea(a),
+      trustedGrossArea(b),
+      dir
+    );
+    if (byArea !== 0) return byArea;
+    return tieBreak();
+  }
+
+  if (sort === "psf_saleable_asc" || sort === "psf_saleable_desc") {
+    const dir = sort === "psf_saleable_asc" ? "asc" : "desc";
+    const byPsf = compareNumericField(
+      resolvePsfForAreaType(a, "saleable"),
+      resolvePsfForAreaType(b, "saleable"),
+      dir
+    );
+    if (byPsf !== 0) return byPsf;
+    return tieBreak();
+  }
+
+  if (sort === "psf_gross_asc" || sort === "psf_gross_desc") {
+    const dir = sort === "psf_gross_asc" ? "asc" : "desc";
+    const byPsf = compareNumericField(
+      resolvePsfForAreaType(a, "gross"),
+      resolvePsfForAreaType(b, "gross"),
+      dir
+    );
+    if (byPsf !== 0) return byPsf;
+    return tieBreak();
+  }
+
+  return tieBreak();
 }
+
+export const CLIENT_SORTED_LISTING_SORTS: ReadonlySet<H28Sort> = new Set([
+  "latest",
+  "price_asc",
+  "price_desc",
+  "area_saleable_asc",
+  "area_saleable_desc",
+  "area_gross_asc",
+  "area_gross_desc",
+  "psf_saleable_asc",
+  "psf_saleable_desc",
+  "psf_gross_asc",
+  "psf_gross_desc",
+]);

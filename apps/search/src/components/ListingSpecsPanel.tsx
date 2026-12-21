@@ -2,6 +2,7 @@
 
 import { useMemo, useState } from "react";
 import { formatSqft } from "@/lib/constants";
+import { resolveListingEstateAge, resolveListingFields } from "@/lib/listing-display";
 
 interface ListingSpecsPanelProps {
   listing: {
@@ -15,6 +16,8 @@ interface ListingSpecsPanelProps {
     floorLevel?: string | null;
     estateAge?: number | null;
     address?: string | null;
+    title?: string;
+    description?: string | null;
   };
 }
 
@@ -30,24 +33,39 @@ function calculateMortgage(priceWan: number, ratio = 60, rate = 3, years = 25) {
 
 export function ListingSpecsPanel({ listing }: ListingSpecsPanelProps) {
   const [showMortgage, setShowMortgage] = useState(false);
+  const fields = resolveListingFields({
+    title: listing.title ?? "",
+    description: listing.description,
+    saleableArea: listing.saleableArea,
+    grossArea: listing.grossArea,
+    rooms: listing.rooms,
+  });
+  const displayAge = resolveListingEstateAge({
+    estateAge: listing.estateAge,
+    title: listing.title ?? "",
+    description: listing.description,
+  });
 
   const specs = [
-    listing.saleableArea
-      ? { label: "實用面積", value: formatSqft(listing.saleableArea) }
+    fields.saleableArea
+      ? {
+          label: "實用面積",
+          value: `${formatSqft(fields.saleableArea)}${fields.areasContradictory ? "（與建築面積矛盾）" : ""}`,
+        }
       : null,
-    listing.grossArea
-      ? { label: "建築面積", value: formatSqft(listing.grossArea) }
+    fields.grossArea
+      ? { label: "建築面積", value: formatSqft(fields.grossArea) }
       : null,
     listing.rooms ? { label: "房間", value: `${listing.rooms} 房` } : null,
     listing.bathrooms ? { label: "浴室", value: `${listing.bathrooms} 浴室` } : null,
     listing.orientation ? { label: "座向", value: listing.orientation } : null,
     listing.floorLevel ? { label: "樓層", value: listing.floorLevel } : null,
-    listing.estateAge ? { label: "樓齡", value: `${listing.estateAge} 年` } : null,
+    displayAge ? { label: "樓齡", value: `${displayAge} 年` } : null,
     listing.address ? { label: "地址", value: listing.address } : null,
   ].filter(Boolean) as { label: string; value: string }[];
 
   const monthlyPayment = useMemo(() => {
-    if (!listing.price || listing.type !== "sale") return null;
+    if (!listing.price || listing.price <= 0 || listing.type !== "sale") return null;
     const priceWan = listing.price / 10000;
     return calculateMortgage(priceWan);
   }, [listing.price, listing.type]);

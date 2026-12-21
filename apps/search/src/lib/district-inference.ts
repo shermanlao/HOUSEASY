@@ -36,6 +36,9 @@ const MACRO_DISTRICT_LABELS = new Set([
   "離島",
 ]);
 
+const LEADING_ESTATE_TITLE =
+  /^([\u4e00-\u9fa5]{2,16}(?:苑|園|邨|閣|中心|豪園|山莊|城|廣場|居|臺|台|軒|邸|花園|新邨|峰|灣|庭))(?:\s|,|，|·|$)/;
+
 const ENGLISH_DISTRICT_ALIASES: Record<string, string> = {
   "yuen long": "元朗",
   "tuen mun": "屯門",
@@ -245,6 +248,20 @@ export function isAgentMarketingTitle(title: string): boolean {
   );
 }
 
+function extractLeadingEstateFromTitle(title: string): string | undefined {
+  if (isAgentMarketingTitle(title)) return undefined;
+  const head = title.split("|")[0]?.trim() ?? "";
+  if (!head) return undefined;
+  const match = head.match(LEADING_ESTATE_TITLE);
+  if (!match?.[1]) return undefined;
+  const name = normalizeEstate(match[1]);
+  if (GENERIC_ESTATE_LABELS.has(name) || name.length < 2) return undefined;
+  if (DISTRICT_TO_REGION[name] && !MACRO_DISTRICT_LABELS.has(name)) {
+    return undefined;
+  }
+  return name;
+}
+
 function titleHeadDistrict(title: string): string | undefined {
   if (isAgentMarketingTitle(title)) return undefined;
   const head = title.split("|")[0]?.trim() ?? "";
@@ -373,6 +390,28 @@ export function inferDistrictAndEstate(
   }
 
   if (isUnknownEstate(input.estate) && title) {
+    const leadingEstate = extractLeadingEstateFromTitle(title);
+    if (leadingEstate) {
+      result.estate = leadingEstate;
+      result.source = result.source ?? "titleLeadingEstate";
+      const segments = title.split("|")[0]?.trim().split(/\s+/) ?? [];
+      if (
+        segments.length >= 2 &&
+        isUnknownDistrict(input.district) &&
+        !result.district
+      ) {
+        const maybeDistrict = segments[0];
+        if (
+          DISTRICT_TO_REGION[maybeDistrict] &&
+          !MACRO_DISTRICT_LABELS.has(maybeDistrict) &&
+          maybeDistrict !== leadingEstate
+        ) {
+          result.district = maybeDistrict;
+          result.source = "titleDistrictEstate";
+        }
+      }
+    }
+
     const pipeParts = title.split("|").map((p) => p.trim());
     if (pipeParts.length >= 2) {
       const left = pipeParts[0];

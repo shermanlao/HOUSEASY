@@ -30,6 +30,11 @@
 | 樓盤查詢 | `src/lib/queries.ts`, `src/lib/listing-collapse.ts`, `src/lib/listing-collapse-cache.ts` | `property_ref_no` 輕量摺疊、程序內 90s 公開 catalogue 快取（用戶刊登通過/下架會 `invalidate`）、首頁單次掃描 |
 | 已睇樓盤篩選 | `src/lib/listing-viewed-storage.ts`, `src/lib/listing-viewed-filter.ts`, `src/components/ListingsResults.tsx`, `src/components/ListingViewedMarker.tsx` | `localStorage` + `hideViewed=1` URL；詳情頁標記已睇 |
 | 樓盤篩選 | `src/lib/listing-filters.ts` | URL 解析、Prisma where、排序 |
+| 呎價／面積可信度 | `src/lib/listing-psf.ts` | 售價÷面積、矛盾面積、排序與呎價篩選 |
+| 港鐵步行 | `src/lib/listing-mtr-walk.ts` | 從 28Hse 配套 POI 取最短港鐵步行分鐘 |
+| 樓齡提示 | `src/lib/listing-estate-age.ts` | 標題「N年屋苑」與儲存樓齡修正 |
+| 價錢顯示 | `src/lib/listing-price-display.ts` | 價格未提供、零價處理 |
+| 摺疊後篩選 | `src/lib/listing-post-collapse-filters.ts` | 呎價、港鐵步行、樓齡（含未明） |
 | 地區推斷／回填 | `src/lib/district-inference.ts`, `src/lib/estate-district-index.ts`, `src/lib/listing-backfill.ts`, `scripts/backfill-listing-fields.ts` | 屋苑 histogram（避開多區／通用名）、校網、標題 vs 地址；dry-run 報 `subDistrictFillsAmongUnknown`／`regionOnlyFillsAmongUnknown` |
 | 重複盤分組 | `src/lib/listing-duplicate-key.ts`, `src/lib/queries.ts` | 全結果集摺疊同編號＋屋苑＋面積；`total` 為摺疊後筆數 |
 | 關鍵字搜尋 | `src/lib/keyword-search.ts` | 多詞 AND、LIKE 轉義、英文地名 |

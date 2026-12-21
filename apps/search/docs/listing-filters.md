@@ -35,13 +35,16 @@ npm run backfill:listings -- --apply   # 寫入 SQLite
 | `type` | `sale` / `rent` | `sale` |
 | `source` | 資料來源 | `28hse` |
 | `minPrice` / `maxPrice` | 售價（**港元**；URL／查詢仍用 HKD） | `maxPrice=4000000` |
+| `minPsf` / `maxPsf` | 呎價範圍（港元／平方呎；售價÷可信面積） | `minPsf=8000&maxPsf=12000` |
+| `psfAreaType` | 呎價篩選用 `saleable`（預設）/ `gross` | `psfAreaType=gross` |
+| `maxMtrWalk` | 港鐵／地鐵站最長步行（分鐘；來自 28Hse 配套文字，無資料則不入結果） | `maxMtrWalk=5` |
 | `areaType` | `saleable`（預設）/ `gross` | `saleable` |
 | `minArea` / `maxArea` | 面積（呎） | `minArea=500` |
 | `rooms` | 房間晶片（`studio`, `1`–`5+`） | `rooms=2,3` |
 | `minRooms` / `maxRooms` | 自訂房間數範圍 | `minRooms=2&maxRooms=3` |
 | `orientation` | 座向 | `東南` |
 | `floor` | 樓層 | `高層` |
-| `minAge` / `maxAge` | 樓齡範圍（年） | `minAge=5&maxAge=20` |
+| `minAge` / `maxAge` | 樓齡範圍（年）；**樓齡未明**的盤仍會顯示，列表會註明筆數 | `minAge=5&maxAge=20` |
 | `q` | 關鍵字 | `愉景灣` |
 | `sort` | 排序（預設 `latest` = 最新放盤，按 `postedAt` 刊登時間） | `price_asc` |
 | `page` | 頁碼（預設 `1`；超出範圍會自動調整到最後一頁） | `2` |
@@ -74,8 +77,10 @@ npm run backfill:listings -- --apply   # 寫入 SQLite
 | `price_asc` / `price_desc` | 價錢 | `price` |
 | `area_gross_*` | 面積建築 | `grossArea` |
 | `area_saleable_*` | 面積實用 | `saleableArea` |
-| `psf_gross_*` | 呎價建築 | `pricePerGrossSqft` |
-| `psf_saleable_*` | 呎價實用 | `pricePerSaleableSqft` |
+| `psf_gross_*` | 呎價建築 | 售價÷可信建築面積（[`listing-psf.ts`](../src/lib/listing-psf.ts)） |
+| `psf_saleable_*` | 呎價實用 | 售價÷可信實用面積 |
+
+列表先以 [`listing-collapse.ts`](../src/lib/listing-collapse.ts) 摺疊重複盤，再在記憶體內依上表排序（呎價／面積／價錢不會再誤用「最新放盤」順序）。面積矛盾（實用＞建築）時不會用錯誤呎價排序或篩選。
 
 預設不再按 `fetchedAt`（同步批次時間）排序，避免同一輪 sync 的樓盤順序錯亂。同步時會從列表卡「N 分鐘前 刊登」解析更精確的 `postedAt`。
 
