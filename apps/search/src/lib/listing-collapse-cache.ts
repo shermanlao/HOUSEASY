@@ -38,8 +38,8 @@ async function loadCollapsedSlices(
       : buildListingOrderBy(sortKey),
   });
   const parsed = slices.map(toCollapseSlice);
-  const sorted = sortCollapseSlices(parsed, sortKey);
-  return collapseDuplicateListingSlices(sorted);
+  const collapsed = collapseDuplicateListingSlices(parsed);
+  return sortCollapseSlices(collapsed, sortKey);
 }
 
 function getMemoryCachedPublic(sortKey: H28Sort): ListingCollapseSlice[] | null {

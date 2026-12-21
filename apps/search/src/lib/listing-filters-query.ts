@@ -29,6 +29,7 @@ export function listingFiltersUsePublicCollapseCache(
   if (rest.minPsf != null || rest.maxPsf != null || rest.maxMtrWalk != null) {
     return false;
   }
+  if (rest.district) return false;
 
   return Object.values(rest).every(isEmptyFilterValue);
 }

@@ -5,6 +5,7 @@ import type { ListingMetadata } from "@/lib/listing-metadata";
 import { normalizeHongKongWhatsAppDigits } from "@/lib/whatsapp-contact";
 import { getRegionForDistrict } from "@/lib/hk-regions";
 import { invalidatePublicListingCollapseCache } from "@/lib/listing-collapse-cache";
+import { invalidateEstateDistrictIndexCache } from "@/lib/listing-estate-index-cache";
 
 function listingDetailPath(listingId: string): string {
   return `/listings/${listingId}`;
@@ -104,6 +105,7 @@ export async function publishListingPost(
   });
 
   invalidatePublicListingCollapseCache();
+  invalidateEstateDistrictIndexCache();
   return publishedId;
 }
 
@@ -116,4 +118,5 @@ export async function unpublishListingPost(postId: string): Promise<void> {
     data: { publishedListingId: null, status: "rejected" },
   });
   invalidatePublicListingCollapseCache();
+  invalidateEstateDistrictIndexCache();
 }

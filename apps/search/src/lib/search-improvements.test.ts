@@ -69,6 +69,11 @@ describe("hide viewed filter", () => {
         sourceUpdatedAt: null,
         fetchedAt: new Date(),
         nearestMtrWalkMinutes: null,
+        district: "某區",
+        description: null,
+        address: null,
+        tags: [],
+        metadata: "{}",
       },
       {
         id: "b",
@@ -88,6 +93,11 @@ describe("hide viewed filter", () => {
         sourceUpdatedAt: null,
         fetchedAt: new Date(),
         nearestMtrWalkMinutes: null,
+        district: "某區",
+        description: null,
+        address: null,
+        tags: [],
+        metadata: "{}",
       },
     ];
     const { filtered, hiddenCount } = filterCollapsedSlicesForViewed(slices, {

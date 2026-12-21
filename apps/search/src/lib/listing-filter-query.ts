@@ -13,6 +13,7 @@ import {
 import { resolvePsfForAreaType, trustedGrossArea, trustedSaleableArea } from "@/lib/listing-psf";
 import { isWeakOrPlaceholderPrice } from "@/lib/listing-price";
 import type { ListingFilters } from "@/lib/listing-filters-shared";
+import { UNKNOWN_DISTRICT } from "@/lib/district-inference";
 import { publicListingScopeWhere } from "@/lib/listing-public-scope";
 import {
   titleImpliesMultipleRooms,
@@ -95,12 +96,24 @@ export function buildListingWhere(
 
   if (filters.district && macroValid) {
     if (isDistrictInRegion(filters.district, macroRegion)) {
-      and.push({ district: filters.district });
+      if (filters.district === UNKNOWN_DISTRICT) {
+        and.push({ district: UNKNOWN_DISTRICT });
+      } else {
+        and.push({
+          OR: [{ district: filters.district }, { district: UNKNOWN_DISTRICT }],
+        });
+      }
     } else {
       and.push({ id: { in: [] } });
     }
   } else if (filters.district) {
-    and.push({ district: filters.district });
+    if (filters.district === UNKNOWN_DISTRICT) {
+      and.push({ district: UNKNOWN_DISTRICT });
+    } else {
+      and.push({
+        OR: [{ district: filters.district }, { district: UNKNOWN_DISTRICT }],
+      });
+    }
   } else if (macroValid) {
     const regionDistricts = getDistrictsForRegion(macroRegion);
     and.push({

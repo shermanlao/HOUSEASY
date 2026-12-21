@@ -1,7 +1,12 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { compareListingsForSort } from "@/lib/listing-filter-query";
-import { compareListingsForCollapseSort, toCollapseSlice } from "@/lib/listing-collapse";
+import {
+  collapseDuplicateListingSlices,
+  compareListingsForCollapseSort,
+  sortCollapseSlices,
+  toCollapseSlice,
+} from "@/lib/listing-collapse";
 import { resolveEstateAge } from "@/lib/listing-estate-age";
 import { nearestMtrWalkMinutesFromPois } from "@/lib/listing-mtr-walk";
 import {
@@ -11,6 +16,7 @@ import {
 import {
   hasContradictoryAreas,
   resolvePricePerSaleableSqft,
+  resolvePsfForAreaType,
 } from "@/lib/listing-psf";
 import { formatListingPrice } from "@/lib/listing-price-display";
 import { isWeakOrPlaceholderPrice } from "@/lib/listing-price";
@@ -27,7 +33,7 @@ function slice(
     estate: partial.estate ?? "偉華中心",
     saleableArea: partial.saleableArea ?? 740,
     grossArea: partial.grossArea ?? 980,
-    propertyRefNo: null,
+    propertyRefNo: partial.propertyRefNo ?? null,
     price: partial.price,
     priceDisplay:
       partial.priceDisplay ??
@@ -42,7 +48,23 @@ function slice(
     sourceUpdatedAt: null,
     fetchedAt: partial.fetchedAt ?? new Date("2026-12-01"),
     metadata: partial.metadata ?? "{}",
+    district: partial.district ?? "未知地區",
+    description: partial.description ?? null,
+    address: partial.address ?? null,
+    tags: JSON.stringify(partial.tags ?? []),
   });
+}
+
+function duplicateGroupSlices(
+  cheaper: ReturnType<typeof slice>,
+  newerDisplayed: ReturnType<typeof slice>
+) {
+  const key = "sale|同苑|HS1234|500";
+  assert.equal(
+    `${cheaper.type}|${cheaper.estate}|${cheaper.propertyRefNo}|${cheaper.saleableArea}`,
+    key
+  );
+  return [cheaper, newerDisplayed];
 }
 
 describe("psf correctness", () => {
@@ -69,6 +91,96 @@ describe("psf correctness", () => {
       }),
       null
     );
+  });
+});
+
+describe("collapse then sort", () => {
+  it("places group by displayed newest member, not best-sort sibling", () => {
+    const cheapOld = slice({
+      id: "cheap",
+      estate: "同苑",
+      propertyRefNo: "HS1234",
+      saleableArea: 500,
+      grossArea: 600,
+      price: 5_000_000,
+      postedAt: new Date("2026-01-01"),
+    });
+    const priceyNew = slice({
+      id: "new",
+      estate: "同苑",
+      propertyRefNo: "HS1234",
+      saleableArea: 500,
+      grossArea: 600,
+      price: 8_000_000,
+      priceDisplay: "售 $800萬",
+      postedAt: new Date("2026-12-01"),
+    });
+    const fixedSingle = sortCollapseSlices(
+      collapseDuplicateListingSlices(duplicateGroupSlices(cheapOld, priceyNew)),
+      "psf_saleable_asc"
+    );
+    assert.equal(fixedSingle.length, 1);
+    assert.equal(fixedSingle[0].id, "new");
+
+    const neighbor = slice({
+      id: "neighbor",
+      price: 6_000_000,
+      saleableArea: 500,
+      grossArea: 600,
+      postedAt: new Date("2026-06-01"),
+    });
+    const inputs = [cheapOld, neighbor, priceyNew];
+    const buggyList = collapseDuplicateListingSlices(
+      sortCollapseSlices(inputs, "psf_saleable_asc")
+    );
+    const fixedList = sortCollapseSlices(
+      collapseDuplicateListingSlices(inputs),
+      "psf_saleable_asc"
+    );
+    const psfSeq = (rows: typeof fixedList) =>
+      rows.map((r) => resolvePsfForAreaType(r, "saleable")!);
+    const buggyPsfs = psfSeq(buggyList);
+    const fixedPsfs = psfSeq(fixedList);
+    assert.ok(buggyPsfs[0] > buggyPsfs[1], "old sort-then-collapse inverts neighbors");
+    for (let i = 0; i < fixedPsfs.length - 1; i++) {
+      assert.ok(fixedPsfs[i] <= fixedPsfs[i + 1]);
+    }
+  });
+
+  it("weak price on displayed card sorts after priced neighbors", () => {
+    const priced = slice({
+      id: "priced",
+      estate: "同苑",
+      propertyRefNo: "HS9999",
+      saleableArea: 400,
+      grossArea: 500,
+      price: 10_500_000,
+      postedAt: new Date("2026-06-01"),
+    });
+    const face議New = slice({
+      id: "face",
+      estate: "同苑",
+      propertyRefNo: "HS9999",
+      saleableArea: 400,
+      grossArea: 500,
+      price: null,
+      priceDisplay: "價格面議",
+      postedAt: new Date("2026-12-01"),
+    });
+    const mid = sortCollapseSlices(
+      collapseDuplicateListingSlices([
+        priced,
+        face議New,
+        slice({
+          id: "cheap",
+          price: 6_000_000,
+          saleableArea: 800,
+          grossArea: 900,
+        }),
+      ]),
+      "price_asc"
+    );
+    assert.equal(mid[mid.length - 1].id, "face");
   });
 });
 
@@ -160,6 +272,30 @@ describe("mtr walk from poi metadata", () => {
 });
 
 describe("district inference from agent-style title", () => {
+  it("fills district when exactly one trusted mention in address", () => {
+    const r = inferDistrictAndEstate({
+      district: "未知地區",
+      estate: "未知屋苑",
+      title: "最新三房 連車位",
+      address: "將軍澳 康城路1號",
+      metadata: {},
+      tags: [],
+    });
+    assert.equal(r.district, "將軍澳");
+  });
+
+  it("fills district and estate from title head pair", () => {
+    const r = inferDistrictAndEstate({
+      district: "未知地區",
+      estate: "未知屋苑",
+      title: "大圍 海福花園 2房",
+      metadata: {},
+      tags: [],
+    });
+    assert.equal(r.district, "大圍");
+    assert.equal(r.estate, "海福花園");
+  });
+
   it("fills estate from leading name in title", () => {
     const r = inferDistrictAndEstate({
       district: "未知地區",

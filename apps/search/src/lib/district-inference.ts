@@ -262,6 +262,65 @@ function extractLeadingEstateFromTitle(title: string): string | undefined {
   return name;
 }
 
+/** First two title tokens when the first is a known sub-district. */
+function parseDistrictEstatePairFromTitleHead(title: string): {
+  district?: string;
+  estate?: string;
+} {
+  if (isAgentMarketingTitle(title)) return {};
+  const head = title.split("|")[0]?.trim() ?? "";
+  const tokens = head.split(/\s+/).filter(Boolean);
+  if (tokens.length < 2) return {};
+  const districtToken = tokens[0].replace(/^[【\[]/, "");
+  const estateToken = tokens[1].replace(/[】\]]/g, "");
+  if (
+    !DISTRICT_TO_REGION[districtToken] ||
+    MACRO_DISTRICT_LABELS.has(districtToken)
+  ) {
+    return {};
+  }
+  if (estateToken.length < 2 || /^\d/.test(estateToken)) return {};
+  const estate = normalizeEstate(estateToken);
+  if (GENERIC_ESTATE_LABELS.has(estate)) return {};
+  if (DISTRICT_TO_REGION[estate] && !MACRO_DISTRICT_LABELS.has(estate)) {
+    return {};
+  }
+  return { district: districtToken, estate };
+}
+
+function inferSingleDistrictFromCombinedText(
+  input: {
+    title: string;
+    description?: string | null;
+    address?: string | null;
+    metadata?: ListingMetadata;
+    tags: string[];
+  },
+  contextForNet: string
+): string | undefined {
+  if (isAgentMarketingTitle(input.title)) return undefined;
+  const titleHead = input.title.split("|")[0]?.trim() ?? "";
+  const combined = [titleHead, input.address, input.description]
+    .filter(Boolean)
+    .join(" ");
+  if (!combined.trim()) return undefined;
+  const trusted = collectTrustedDistrictMentions(combined);
+  const unique = [...new Set(trusted)];
+  if (unique.length !== 1) return undefined;
+  const candidate = unique[0];
+  if (
+    conflictsWithSchoolNet(
+      candidate,
+      input.metadata,
+      input.tags,
+      contextForNet
+    )
+  ) {
+    return undefined;
+  }
+  return candidate;
+}
+
 function titleHeadDistrict(title: string): string | undefined {
   if (isAgentMarketingTitle(title)) return undefined;
   const head = title.split("|")[0]?.trim() ?? "";
@@ -386,6 +445,39 @@ export function inferDistrictAndEstate(
           break;
         }
       }
+    }
+  }
+
+  if (isUnknownDistrict(input.district) && !result.district && title) {
+    const fromCombined = inferSingleDistrictFromCombinedText(
+      {
+        title,
+        description: input.description,
+        address: input.address,
+        metadata: meta,
+        tags,
+      },
+      contextForNet
+    );
+    if (fromCombined) {
+      result.district = fromCombined;
+      result.source = "singleDistrictMention";
+    }
+  }
+
+  if (
+    isUnknownDistrict(input.district) &&
+    isUnknownEstate(input.estate) &&
+    title
+  ) {
+    const pair = parseDistrictEstatePairFromTitleHead(title);
+    if (pair.district && !result.district) {
+      result.district = pair.district;
+      result.source = "titleDistrictEstatePair";
+    }
+    if (pair.estate) {
+      result.estate = normalizeEstate(pair.estate);
+      result.source = result.source ?? "titleDistrictEstatePair";
     }
   }
 

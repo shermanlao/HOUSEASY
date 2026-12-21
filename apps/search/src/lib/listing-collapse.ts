@@ -13,7 +13,11 @@ export const LISTING_COLLAPSE_SELECT = {
   id: true,
   type: true,
   sourceId: true,
+  district: true,
   estate: true,
+  description: true,
+  address: true,
+  tags: true,
   saleableArea: true,
   grossArea: true,
   propertyRefNo: true,
@@ -33,7 +37,11 @@ export type ListingCollapseRow = {
   id: string;
   type: string;
   sourceId: string;
+  district: string;
   estate: string;
+  description: string | null;
+  address: string | null;
+  tags: string;
   saleableArea: number | null;
   grossArea: number | null;
   propertyRefNo: string | null;
@@ -49,9 +57,22 @@ export type ListingCollapseRow = {
   metadata: string;
 };
 
+function parseTagsJson(raw: string): string[] {
+  try {
+    const parsed = JSON.parse(raw || "[]");
+    return Array.isArray(parsed) ? parsed.map(String) : [];
+  } catch {
+    return [];
+  }
+}
+
 export type ListingCollapseSlice = DuplicateListingSlice & {
   id: string;
   sourceId: string;
+  district: string;
+  description: string | null;
+  address: string | null;
+  tags: string[];
   price: number | null;
   priceDisplay: string;
   pricePerSaleableSqft: number | null;
@@ -63,6 +84,7 @@ export type ListingCollapseSlice = DuplicateListingSlice & {
   fetchedAt: Date;
   propertyRefNo: string | null;
   nearestMtrWalkMinutes: number | null;
+  metadata: string;
 };
 
 function nearestMtrWalkFromMetadataJson(metadata: string): number | null {
@@ -83,7 +105,11 @@ export function toCollapseSlice(row: ListingCollapseRow): ListingCollapseSlice {
     id: row.id,
     type: row.type,
     sourceId: row.sourceId,
+    district: row.district,
     estate: row.estate,
+    description: row.description,
+    address: row.address,
+    tags: parseTagsJson(row.tags),
     saleableArea: row.saleableArea,
     grossArea: row.grossArea,
     price: row.price,
@@ -97,6 +123,7 @@ export function toCollapseSlice(row: ListingCollapseRow): ListingCollapseSlice {
     fetchedAt: row.fetchedAt,
     propertyRefNo: row.propertyRefNo?.trim() || null,
     nearestMtrWalkMinutes: nearestMtrWalkFromMetadataJson(row.metadata),
+    metadata: row.metadata,
   };
 }
 
