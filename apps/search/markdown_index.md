@@ -37,6 +37,7 @@
 | 摺疊後篩選 | `src/lib/listing-post-collapse-filters.ts` | 呎價、港鐵步行、樓齡（含未明）、地區（讀取時推斷） |
 | 讀取時地區 | `src/lib/listing-effective-location.ts`, `src/lib/listing-estate-index-cache.ts` | 未知地區推斷；屋苑 histogram 90s 快取 |
 | 地區推斷／回填 | `src/lib/district-inference.ts`, `src/lib/estate-district-index.ts`, `src/lib/listing-backfill.ts`, `scripts/backfill-listing-fields.ts` | 屋苑 histogram（避開多區／通用名）、校網、標題 vs 地址；dry-run 報 `subDistrictFillsAmongUnknown`／`regionOnlyFillsAmongUnknown` |
+| 推斷回歸測試 | `src/lib/listing-inference-regression.test.ts` | 預覽已知个案 fixture；`npm test` 一併執行（地區、呎價排序、面積矛盾、樓齡未明計數） |
 | 重複盤分組 | `src/lib/listing-duplicate-key.ts`, `src/lib/queries.ts` | 全結果集摺疊同編號＋屋苑＋面積；`total` 為摺疊後筆數 |
 | 關鍵字搜尋 | `src/lib/keyword-search.ts` | 多詞 AND、LIKE 轉義、英文地名 |
 | 價錢修復 | `src/lib/listing-price.ts`, `src/lib/normalize.ts` | 售萬／租K 解析、排序權重 |

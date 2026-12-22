@@ -187,6 +187,37 @@ const ADDRESS_STREET_DISTRICT_HINTS: ReadonlyArray<{
  * 德輔道西 house numbers run westward; do not map the whole street to one district.
  * ~224 → 西營盤; ~328–366 → 石塘咀; western high numbers → 堅尼地城.
  */
+function isUnnumberedDesVoeuxRoadWest(address: string): boolean {
+  return /德輔道西/.test(address) && !/德輔道西\s*\d{1,4}/.test(address);
+}
+
+const DES_VOEUX_COMPATIBLE_TITLE_DISTRICTS = new Set([
+  "西營盤",
+  "石塘咀",
+  "堅尼地城",
+  "上環",
+]);
+
+function titleDistrictContradictsUnnumberedDesVoeux(
+  titleDistrict: string,
+  address: string
+): boolean {
+  if (!isUnnumberedDesVoeuxRoadWest(address)) return false;
+  return !DES_VOEUX_COMPATIBLE_TITLE_DISTRICTS.has(titleDistrict);
+}
+
+function inferDistrictFromUnnumberedDesVoeuxContext(
+  address: string,
+  description?: string | null
+): string | undefined {
+  if (!isUnnumberedDesVoeuxRoadWest(address)) return undefined;
+  const desc = description?.trim() ?? "";
+  if (/香港大學|西營盤/.test(desc)) return "西營盤";
+  if (/堅尼地城/.test(desc)) return "堅尼地城";
+  if (/石塘咀/.test(desc)) return "石塘咀";
+  return undefined;
+}
+
 function districtFromDesVoeuxRoadWest(address: string): string | undefined {
   if (!/德輔道西/.test(address)) return undefined;
   const match = address.match(/德輔道西\s*(\d{1,4})/);
@@ -493,7 +524,8 @@ function collectTrustedDistrictMentions(
   const found = new Map<string, number>();
   for (const name of DISTRICT_NAMES_LONGEST_FIRST) {
     if (!text.includes(name)) continue;
-    const idx = indexOfDistrictToken(text, name);
+    let idx = indexOfDistrictToken(text, name);
+    if (idx < 0 && text.startsWith(name)) idx = 0;
     if (idx < 0) continue;
     if (streetGuard && isDistrictEmbeddedInStreetName(text, name, idx)) continue;
     if (titleRoomTypeGuard && isDistrictInTitleRoomTypeLabel(text, name, idx)) continue;
@@ -536,7 +568,10 @@ export function findDistrictInBoundedText(
   if (fromHighwaySegment) return fromHighwaySegment;
   const parenDistricts = collectDistrictsInParentheses(text);
   if (parenDistricts.length === 1) return parenDistricts[0];
-  const trusted = collectTrustedDistrictMentions(text, { misleadingStreetGuard: streetGuard });
+  const trusted = collectTrustedDistrictMentions(text, {
+    misleadingStreetGuard: streetGuard,
+    titleRoomTypeGuard: options?.titleRoomTypeGuard === true,
+  });
   const fromSegment = preferSegmentDistrictInText(text, trusted);
   if (fromSegment) return fromSegment;
   if (trusted.length === 1) return trusted[0];
@@ -547,7 +582,8 @@ export function findDistrictInBoundedText(
   const titleRoomTypeGuard = options?.titleRoomTypeGuard === true;
   for (const name of DISTRICT_NAMES_LONGEST_FIRST) {
     if (containsDistrictToken(text, name)) {
-      const idx = indexOfDistrictToken(text, name);
+      let idx = indexOfDistrictToken(text, name);
+      if (idx < 0 && text.startsWith(name)) idx = 0;
       if (idx < 0) continue;
       if (streetGuard && isDistrictEmbeddedInStreetName(text, name, idx)) continue;
       if (titleRoomTypeGuard && isDistrictInTitleRoomTypeLabel(text, name, idx)) continue;
@@ -743,6 +779,7 @@ function inferSingleDistrictFromCombinedText(
   const titleM = collectFieldDistrictMentions(titleHead, {
     misleadingStreetGuard: false,
     descriptionContext: false,
+    titleRoomTypeGuard: true,
   });
   const estateM = collectFieldDistrictMentions(estate, {
     misleadingStreetGuard: false,
@@ -904,6 +941,7 @@ export function inferDistrictAndEstate(
     if (!result.district && !titleDistrictMarketingBlocked(title)) {
       if (
         titleMentions.length === 1 &&
+        !titleDistrictContradictsUnnumberedDesVoeux(titleMentions[0], address) &&
         !conflictsWithSchoolNet(titleMentions[0], meta, tags, netConflictContext) &&
         (!anchorDistrict || titleMentions[0] === anchorDistrict)
       ) {
@@ -916,6 +954,7 @@ export function inferDistrictAndEstate(
         if (
           fromTitle &&
           !MACRO_DISTRICT_LABELS.has(fromTitle) &&
+          !titleDistrictContradictsUnnumberedDesVoeux(fromTitle, address) &&
           !conflictsWithSchoolNet(fromTitle, meta, tags, netConflictContext) &&
           (!anchorDistrict || fromTitle === anchorDistrict)
         ) {
@@ -1085,6 +1124,17 @@ export function inferDistrictAndEstate(
   if (!result.district && anchorDistrict) {
     result.district = anchorDistrict;
     result.source = "propertyAnchor";
+  }
+
+  if (isUnknownDistrict(input.district) && !result.district && address) {
+    const fromDesVoeuxCtx = inferDistrictFromUnnumberedDesVoeuxContext(
+      address,
+      input.description
+    );
+    if (fromDesVoeuxCtx) {
+      result.district = fromDesVoeuxCtx;
+      result.source = "propertyAnchor";
+    }
   }
 
   if (

@@ -817,6 +817,20 @@ describe("district inference from agent-style title", () => {
     assert.equal(r.district, "西營盤");
   });
 
+  it("listing 2287151: 德輔道西 without number must not use 銅鑼灣套房 title", () => {
+    const r = inferDistrictAndEstate({
+      district: "未知地區",
+      estate: "未知屋苑",
+      title: "銅鑼灣套房交通生活便利",
+      address: "德輔道西",
+      description: "近香港大學",
+      metadata: {},
+      tags: [],
+    });
+    assert.notEqual(r.district, "銅鑼灣");
+    assert.equal(r.district, "西營盤");
+  });
+
   it("listing 4065886: 德輔道西224 is 西營盤 not 堅尼地城", () => {
     const r = inferDistrictAndEstate({
       district: "未知地區",

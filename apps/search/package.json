@@ -17,7 +17,7 @@
     "sync:centanet": "tsx scripts/sync-centanet-opendata.ts",
     "sync:all": "tsx scripts/sync-all.ts",
     "backfill:listings": "tsx scripts/backfill-listing-fields.ts",
-    "test": "tsx --test src/lib/listing-search-fixes.test.ts src/lib/search-improvements.test.ts src/lib/contact-message.test.ts src/lib/nearby-poi.test.ts src/lib/whatsapp-contact.test.ts src/lib/name-card-ocr.test.ts src/lib/ricacorp-agent.test.ts src/lib/h28-company-agent-directory.test.ts src/lib/h28-agent-sibling-whatsapp.test.ts src/lib/agent-company-name.test.ts",
+    "test": "tsx --test src/lib/listing-search-fixes.test.ts src/lib/listing-inference-regression.test.ts src/lib/search-improvements.test.ts src/lib/contact-message.test.ts src/lib/nearby-poi.test.ts src/lib/whatsapp-contact.test.ts src/lib/name-card-ocr.test.ts src/lib/ricacorp-agent.test.ts src/lib/h28-company-agent-directory.test.ts src/lib/h28-agent-sibling-whatsapp.test.ts src/lib/agent-company-name.test.ts",
     "backfill:agent-whatsapp": "tsx scripts/backfill-h28-agent-whatsapp.ts"
   },
   "dependencies": {
