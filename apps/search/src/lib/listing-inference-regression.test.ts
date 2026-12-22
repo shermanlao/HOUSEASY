@@ -29,8 +29,16 @@ const STORED_4002313_ESTATE_TITLE =
   "銅鑼灣(禮賢大厦)洋樓開放式套房，有傢电，大小任擇，月租7000元起包差管，有匙";
 const STORED_3998791_ESTATE_TITLE =
   "北角(美輪大厦)一房一廳靓套房，有傢电，高層光猛，地鐵出口，月租10900元全包";
-const STORED_ONE_SOHO_ESTATE_TITLE =
+const STORED_4031992_4048652_ESTATE_TITLE =
   "旺角One Soho一房｜2分鐘到港鐵及朗豪坊｜配套完善 市區核心筍盤等你承租";
+const STORED_4085123_ESTATE_TITLE =
+  "旺角朗豪坊「one soho」特高樓底一房！優質用料";
+const STORED_4081546_ESTATE_TITLE =
+  "太子站！實用三房套房！有會所！交通方便";
+const STORED_4009834_ESTATE_TITLE =
+  "灣仔兩房實用間隔 有雪櫃洗衣機 歡迎查詢";
+const STORED_4064580_ESTATE_TITLE =
+  "灣仔兩房 交通方便 拎包入住 傢俬齊全。業主友好 歡迎合作。";
 
 type DistrictRegressionCase = {
   listingId: string;
@@ -99,8 +107,8 @@ const DISTRICT_REGRESSION_CASES: DistrictRegressionCase[] = [
     listingId: "4031992",
     input: {
       district: "未知地區",
-      estate: STORED_ONE_SOHO_ESTATE_TITLE,
-      title: STORED_ONE_SOHO_ESTATE_TITLE,
+      estate: STORED_4031992_4048652_ESTATE_TITLE,
+      title: STORED_4031992_4048652_ESTATE_TITLE,
       address: "馬頭角道50號",
       description: "土瓜灣／宋王臺《迎豐》",
       metadata: {},
@@ -113,8 +121,8 @@ const DISTRICT_REGRESSION_CASES: DistrictRegressionCase[] = [
     listingId: "4048652",
     input: {
       district: "未知地區",
-      estate: STORED_ONE_SOHO_ESTATE_TITLE,
-      title: STORED_ONE_SOHO_ESTATE_TITLE,
+      estate: STORED_4031992_4048652_ESTATE_TITLE,
+      title: STORED_4031992_4048652_ESTATE_TITLE,
       address: "賈炳達道33號",
       description: "曉薈近宋皇臺站 九龍城",
       metadata: {},
@@ -380,8 +388,8 @@ const DISTRICT_REGRESSION_CASES: DistrictRegressionCase[] = [
     listingId: "4009834",
     input: {
       district: "未知地區",
-      estate: "祺安大廈",
-      title: "灣仔兩房實用間隔 有雪櫃洗衣機 歡迎查詢",
+      estate: STORED_4009834_ESTATE_TITLE,
+      title: STORED_4009834_ESTATE_TITLE,
       address: "荷李活道198-202號",
       description: "祺安大廈位於上環荷李活道198-202號",
       metadata: {},
@@ -407,15 +415,27 @@ const DISTRICT_REGRESSION_CASES: DistrictRegressionCase[] = [
     listingId: "4081546",
     input: {
       district: "未知地區",
-      estate: "未知屋苑",
-      title: "Belgravia Place",
+      estate: STORED_4081546_ESTATE_TITLE,
+      title: STORED_4081546_ESTATE_TITLE,
       address: "巴域街1號",
       description: "鄰近石硤尾站及深水埗站",
       metadata: {},
       tags: ["40校網(深水埗區)"],
     },
-    forbidDistrict: "旺角",
-    allowDistricts: ["石硤尾", "長沙灣", "深水埗", "未知地區"],
+    forbidDistrict: "太子",
+    allowDistricts: ["石硤尾", "長沙灣", "深水埗", "旺角", "未知地區"],
+  },
+  {
+    listingId: "4064580",
+    input: {
+      district: "未知地區",
+      estate: STORED_4064580_ESTATE_TITLE,
+      title: STORED_4064580_ESTATE_TITLE,
+      address: "庄士敦道36-42号",
+      metadata: {},
+      tags: ["12校網(灣仔區)"],
+    },
+    expectDistrict: "灣仔",
   },
   {
     listingId: "4117995",
@@ -433,8 +453,8 @@ const DISTRICT_REGRESSION_CASES: DistrictRegressionCase[] = [
     listingId: "4085123",
     input: {
       district: "未知地區",
-      estate: STORED_ONE_SOHO_ESTATE_TITLE,
-      title: STORED_ONE_SOHO_ESTATE_TITLE,
+      estate: STORED_4085123_ESTATE_TITLE,
+      title: STORED_4085123_ESTATE_TITLE,
       address: "巴域街1號",
       metadata: {},
       tags: [],

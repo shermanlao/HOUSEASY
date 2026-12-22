@@ -138,7 +138,7 @@ export function isDistrictEmbeddedInStreetName(
   if (/^段/.test(after)) return false;
   switch (district) {
     case "太子":
-      return /^道/.test(after);
+      return /^道/.test(after) || /^站/.test(after);
     case "銅鑼灣":
       return /^山[道街]|^山路/.test(after);
     case "大埔":
@@ -170,7 +170,7 @@ const ADDRESS_STREET_DISTRICT_HINTS: ReadonlyArray<{
   { pattern: /清華街/, district: "北角" },
   { pattern: /西洋菜南街/, district: "旺角" },
   { pattern: /堡壘街/, district: "炮台山" },
-  { pattern: /軒尼詩道/, district: "灣仔" },
+  { pattern: /軒尼詩道|庄士敦道/, district: "灣仔" },
   { pattern: /銅鑼灣道/, district: "銅鑼灣" },
   { pattern: /譚臣道/, district: "灣仔" },
   { pattern: /珀麗路/, district: "馬灣" },
@@ -370,7 +370,7 @@ export function isTemplateStockMarketingTitle(title: string): boolean {
   return (
     /^(筍價|豪裝筍價|豪裝|靚裝修|靚裝|特平|豪宅|唐樓)/.test(rest) ||
     (/^[一兩三四1-9]房/.test(rest) &&
-      /實用|歡迎|查詢|間隔|租|售/.test(rest))
+      /實用|歡迎查詢|查詢|間隔|租|售/.test(rest))
   );
 }
 
@@ -883,12 +883,12 @@ function inferSingleDistrictFromCombinedText(
       : "";
 
   const titleM = collectFieldDistrictMentions(titleHead, {
-    misleadingStreetGuard: false,
+    misleadingStreetGuard: true,
     descriptionContext: false,
     titleRoomTypeGuard: true,
   });
   const estateM = collectFieldDistrictMentions(estate, {
-    misleadingStreetGuard: false,
+    misleadingStreetGuard: true,
     descriptionContext: false,
     titleRoomTypeGuard: true,
   });
