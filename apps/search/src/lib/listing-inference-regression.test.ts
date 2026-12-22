@@ -39,6 +39,8 @@ const STORED_4009834_ESTATE_TITLE =
   "灣仔兩房實用間隔 有雪櫃洗衣機 歡迎查詢";
 const STORED_4064580_ESTATE_TITLE =
   "灣仔兩房 交通方便 拎包入住 傢俬齊全。業主友好 歡迎合作。";
+const STORED_4036349_ESTATE_TITLE =
+  "新鴻基 太子道西 233 東南4房樓王 罕有放售";
 
 type DistrictRegressionCase = {
   listingId: string;
@@ -423,7 +425,21 @@ const DISTRICT_REGRESSION_CASES: DistrictRegressionCase[] = [
       tags: ["40校網(深水埗區)"],
     },
     forbidDistrict: "太子",
-    allowDistricts: ["石硤尾", "長沙灣", "深水埗", "旺角", "未知地區"],
+    allowDistricts: ["石硤尾", "長沙灣", "深水埗", "未知地區"],
+  },
+  {
+    listingId: "4036349",
+    input: {
+      district: "未知地區",
+      estate: STORED_4036349_ESTATE_TITLE,
+      title: STORED_4036349_ESTATE_TITLE,
+      address: "太子道西233號",
+      description: "太子道西",
+      metadata: {},
+      tags: ["34校網(九龍城區)"],
+    },
+    forbidDistrict: "太子",
+    allowDistricts: ["未知地區", "九龍城", "何文田", "紅磡", "土瓜灣", "啟德"],
   },
   {
     listingId: "4064580",
@@ -643,8 +659,14 @@ function sliceForSort(
   price: number,
   saleableArea: number,
   pricePerSaleableSqft: number | null,
-  extras?: { estateAge?: number | null; mtrWalkMinutes?: number | null }
+  extras?: {
+    estateAge?: number | null;
+    mtrWalkMinutes?: number | null;
+    grossArea?: number;
+    pricePerGrossSqft?: number | null;
+  }
 ) {
+  const grossArea = extras?.grossArea ?? saleableArea + 200;
   const metadata =
     extras?.mtrWalkMinutes != null
       ? JSON.stringify({ nearestMtrWalkMinutes: extras.mtrWalkMinutes })
@@ -655,12 +677,12 @@ function sliceForSort(
     sourceId: "28hse",
     estate: "測試屋苑",
     saleableArea,
-    grossArea: saleableArea + 200,
+    grossArea,
     propertyRefNo: null,
     price,
     priceDisplay: `售 $${price / 10_000}萬`,
     pricePerSaleableSqft,
-    pricePerGrossSqft: null,
+    pricePerGrossSqft: extras?.pricePerGrossSqft ?? null,
     estateAge: extras?.estateAge ?? null,
     title: "測試",
     postedAt: new Date("2026-12-01"),
@@ -726,6 +748,82 @@ describe("listing inference regression suite", () => {
         pricePerSaleableSqft: 10_326,
       }),
       null
+    );
+  });
+
+  const CONTRADICTORY_PSF_ROWS: Array<{
+    listingId: string;
+    price: number;
+    saleableArea: number;
+    grossArea: number;
+    storedSaleablePsf: number;
+  }> = [
+    { listingId: "3793291", price: 5_119_800, saleableArea: 600, grossArea: 520, storedSaleablePsf: 8_533 },
+    { listingId: "4037666", price: 3_531_600, saleableArea: 450, grossArea: 400, storedSaleablePsf: 7_848 },
+    { listingId: "4056122", price: 4_763_250, saleableArea: 450, grossArea: 410, storedSaleablePsf: 10_585 },
+    { listingId: "4064416", price: 4_464_300, saleableArea: 450, grossArea: 420, storedSaleablePsf: 9_925 },
+    { listingId: "4068082", price: 6_211_200, saleableArea: 450, grossArea: 400, storedSaleablePsf: 13_816 },
+    { listingId: "4073680", price: 6_630_000, saleableArea: 450, grossArea: 430, storedSaleablePsf: 14_740 },
+    { listingId: "4099432", price: 7_140_750, saleableArea: 450, grossArea: 420, storedSaleablePsf: 15_873 },
+  ];
+
+  for (const row of CONTRADICTORY_PSF_ROWS) {
+    it(`contradictory areas show no saleable psf (${row.listingId})`, () => {
+      assert.equal(hasContradictoryAreas(row.saleableArea, row.grossArea), true);
+      assert.equal(
+        resolvePricePerSaleableSqft({
+          type: "sale",
+          price: row.price,
+          saleableArea: row.saleableArea,
+          grossArea: row.grossArea,
+          pricePerSaleableSqft: row.storedSaleablePsf,
+        }),
+        null,
+        `listing ${row.listingId}`
+      );
+    });
+  }
+
+  it("psf range filters exclude contradictory-area listings (4056122, 4037666, 4037918, 4089297)", () => {
+    const row4056122 = sliceForSort(
+      "4056122",
+      4_763_250,
+      450,
+      10_585,
+      { grossArea: 410 }
+    );
+    const row4037666 = sliceForSort(
+      "4037666",
+      3_531_600,
+      450,
+      7_848,
+      { grossArea: 400 }
+    );
+    const row4037918 = sliceForSort("4037918", 3_888_000, 446, null, {
+      grossArea: 432,
+      pricePerGrossSqft: 9_000,
+    });
+    const row4089297 = sliceForSort("4089297", 4_005_000, 474, null, {
+      grossArea: 445,
+      pricePerGrossSqft: 9_000,
+    });
+    const all = [row4056122, row4037666, row4037918, row4089297];
+
+    assert.equal(
+      filterCollapsedListingSlices(all, { minPsf: 10_000, maxPsf: 12_000, psfAreaType: "saleable" }).length,
+      0
+    );
+    assert.equal(
+      filterCollapsedListingSlices(all, { maxPsf: 8_000, psfAreaType: "saleable" }).length,
+      0
+    );
+    assert.equal(
+      filterCollapsedListingSlices(all, {
+        minPsf: 8_000,
+        maxPsf: 10_000,
+        psfAreaType: "gross",
+      }).length,
+      0
     );
   });
 

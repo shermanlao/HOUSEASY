@@ -66,6 +66,7 @@ function storedPsfMatchesPrice(
 export function resolvePricePerSaleableSqft(
   input: ListingPsfInput
 ): number | null {
+  if (hasContradictoryAreas(input.saleableArea, input.grossArea)) return null;
   const area = trustedSaleableArea(input);
   const fromPrice = psfFromPriceAndArea(input.price, area);
   if (fromPrice != null) return fromPrice;
@@ -82,6 +83,7 @@ export function resolvePricePerSaleableSqft(
 }
 
 export function resolvePricePerGrossSqft(input: ListingPsfInput): number | null {
+  if (hasContradictoryAreas(input.saleableArea, input.grossArea)) return null;
   const area = trustedGrossArea(input);
   const fromPrice = psfFromPriceAndArea(input.price, area);
   if (fromPrice != null) return fromPrice;

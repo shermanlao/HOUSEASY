@@ -452,7 +452,7 @@ function inferDistrictFromPropertyDescription(
   if (!desc || descriptionLooksLikeAgentBoilerplate(desc)) return undefined;
 
   const trusted = collectTrustedDistrictMentions(desc, {
-    misleadingStreetGuard: false,
+    misleadingStreetGuard: true,
     descriptionContext: true,
   });
   const unique = [...new Set(trusted)];
@@ -898,7 +898,7 @@ function inferSingleDistrictFromCombinedText(
   });
   const descM = desc
     ? collectFieldDistrictMentions(desc, {
-        misleadingStreetGuard: false,
+        misleadingStreetGuard: true,
         descriptionContext: true,
       })
     : [];
