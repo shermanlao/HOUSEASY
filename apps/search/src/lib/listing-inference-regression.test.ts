@@ -5,9 +5,9 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import {
-  inferDistrictAndEstate,
   type DistrictInferenceInput,
 } from "@/lib/district-inference";
+import { resolveEffectiveLocation } from "@/lib/listing-effective-location";
 import {
   compareListingsForCollapseSort,
   sortCollapseSlices,
@@ -27,13 +27,28 @@ type DistrictRegressionCase = {
   forbidDistrict?: string;
 };
 
+const MARKETING_ESTATE_2287151 =
+  "銅鑼灣套房交通生活便利，地鐡站一分鐘";
+
+function displayedListingDistrict(input: DistrictInferenceInput): string {
+  return resolveEffectiveLocation({
+    district: input.district ?? "未知地區",
+    estate: input.estate ?? "未知屋苑",
+    title: input.title ?? "",
+    description: input.description,
+    address: input.address,
+    metadata: input.metadata ?? undefined,
+    tags: input.tags ?? [],
+  }).district;
+}
+
 const DISTRICT_REGRESSION_CASES: DistrictRegressionCase[] = [
   {
     listingId: "2287151",
     input: {
       district: "未知地區",
-      estate: "未知屋苑",
-      title: "銅鑼灣套房交通生活便利",
+      estate: MARKETING_ESTATE_2287151,
+      title: MARKETING_ESTATE_2287151,
       address: "德輔道西",
       description: "近香港大學",
       metadata: {},
@@ -41,6 +56,62 @@ const DISTRICT_REGRESSION_CASES: DistrictRegressionCase[] = [
     },
     forbidDistrict: "銅鑼灣",
     expectDistrict: "西營盤",
+  },
+  {
+    listingId: "4002313",
+    input: {
+      district: "未知地區",
+      estate: "銅鑼灣(禮賢大厦)洋樓開放式套房",
+      title: "銅鑼灣(禮賢大厦)洋樓開放式套房",
+      address: "近金巴利道",
+      description: "鄰近理工大学",
+      metadata: {},
+      tags: [],
+    },
+    forbidDistrict: "銅鑼灣",
+    expectDistrict: "尖沙咀",
+  },
+  {
+    listingId: "3998791",
+    input: {
+      district: "未知地區",
+      estate: "北角(美輪大厦)一房一廳",
+      title: "北角(美輪大厦)一房一廳",
+      address: "廣東道543-553號",
+      description: "鄰近高铁站，柯士甸站",
+      metadata: {},
+      tags: ["31校網(油尖旺區)"],
+    },
+    forbidDistrict: "北角",
+    expectDistrict: "油麻地",
+  },
+  {
+    listingId: "4031992",
+    input: {
+      district: "未知地區",
+      estate: "旺角One Soho一房",
+      title: "旺角One Soho一房",
+      address: "馬頭角道50號",
+      description: "土瓜灣／宋王臺《迎豐》",
+      metadata: {},
+      tags: [],
+    },
+    forbidDistrict: "旺角",
+    expectDistrict: "土瓜灣",
+  },
+  {
+    listingId: "4048652",
+    input: {
+      district: "未知地區",
+      estate: "旺角One Soho一房",
+      title: "旺角One Soho一房",
+      address: "賈炳達道33號",
+      description: "曉薈近宋皇臺站 九龍城",
+      metadata: {},
+      tags: [],
+    },
+    forbidDistrict: "旺角",
+    expectDistrict: "九龍城",
   },
   {
     listingId: "4065886",
@@ -190,6 +261,19 @@ const DISTRICT_REGRESSION_CASES: DistrictRegressionCase[] = [
     forbidDistrict: "大埔",
   },
   {
+    listingId: "堡壘街-炮台山",
+    input: {
+      district: "未知地區",
+      estate: "未知屋苑",
+      title: "灣仔筍價靚裝修一房單位",
+      address: "堡壘街3號",
+      metadata: {},
+      tags: [],
+    },
+    forbidDistrict: "大角咀",
+    expectDistrict: "炮台山",
+  },
+  {
     listingId: "street-啟德道",
     input: {
       district: "未知地區",
@@ -236,21 +320,17 @@ function sliceForSort(
 
 describe("listing inference regression suite", () => {
   for (const row of DISTRICT_REGRESSION_CASES) {
-    it(`district ${row.listingId}`, () => {
-      const result = inferDistrictAndEstate(row.input);
+    it(`district ${row.listingId} (displayed)`, () => {
+      const district = displayedListingDistrict(row.input);
       if (row.forbidDistrict) {
         assert.notEqual(
-          result.district,
+          district,
           row.forbidDistrict,
-          `listing ${row.listingId} must not be ${row.forbidDistrict}`
+          `listing ${row.listingId} must not display ${row.forbidDistrict}`
         );
       }
       if (row.expectDistrict) {
-        assert.equal(
-          result.district,
-          row.expectDistrict,
-          `listing ${row.listingId}`
-        );
+        assert.equal(district, row.expectDistrict, `listing ${row.listingId}`);
       }
     });
   }

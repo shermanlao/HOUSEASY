@@ -818,10 +818,11 @@ describe("district inference from agent-style title", () => {
   });
 
   it("listing 2287151: 德輔道西 without number must not use 銅鑼灣套房 title", () => {
+    const marketing = "銅鑼灣套房交通生活便利，地鐡站一分鐘";
     const r = inferDistrictAndEstate({
       district: "未知地區",
-      estate: "未知屋苑",
-      title: "銅鑼灣套房交通生活便利",
+      estate: marketing,
+      title: marketing,
       address: "德輔道西",
       description: "近香港大學",
       metadata: {},

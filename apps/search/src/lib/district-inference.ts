@@ -181,6 +181,10 @@ const ADDRESS_STREET_DISTRICT_HINTS: ReadonlyArray<{
   { pattern: /沐泰街/, district: "啟德" },
   { pattern: /沐寧街/, district: "啟德" },
   { pattern: /創新路/, district: "白石角" },
+  { pattern: /金巴利道|近金巴利道/, district: "尖沙咀" },
+  { pattern: /廣東道/, district: "油麻地" },
+  { pattern: /馬頭角道/, district: "土瓜灣" },
+  { pattern: /賈炳達道/, district: "九龍城" },
 ];
 
 /**
@@ -315,7 +319,11 @@ export function isTemplateStockMarketingTitle(title: string): boolean {
 }
 
 function titleDistrictMarketingBlocked(title: string): boolean {
-  return isTemplateStockMarketingTitle(title) || isAgentMarketingTitle(title);
+  return (
+    isTemplateStockMarketingTitle(title) ||
+    isAgentMarketingTitle(title) ||
+    isListingMarketingDistrictEstate(title)
+  );
 }
 
 function propertyAnchorDistrict(
@@ -451,16 +459,52 @@ function isDistrictInAgentServiceAreaList(text: string, startIndex: number): boo
   return false;
 }
 
-/** Title leading district + 套房/工作室 is a product label, not the listing address. */
+/**
+ * Leading district on title/estate is often a marketing label (套房、One Soho、北角(大厦)),
+ * not the listing address.
+ */
+function isDistrictInListingMarketingLabel(
+  text: string,
+  district: string,
+  startIndex: number
+): boolean {
+  if (startIndex !== 0) return false;
+  const afterStart = startIndex + district.length;
+  const after = text.slice(afterStart, afterStart + 24);
+  if (/^(套房|工作室|開放式|住宿|服務式|洋樓)/.test(after)) return true;
+  if (/^\([^)]{1,24}[廈厦]\)/.test(after)) return true;
+  if (/^One\s*Soho/i.test(after)) return true;
+  return false;
+}
+
+/** @deprecated alias */
 function isDistrictInTitleRoomTypeLabel(
   text: string,
   district: string,
   startIndex: number
 ): boolean {
-  if (startIndex > 4) return false;
-  const afterStart = startIndex + district.length;
-  const after = text.slice(afterStart, afterStart + 8);
-  return /^(套房|工作室|開放式|住宿|服務式)/.test(after);
+  return isDistrictInListingMarketingLabel(text, district, startIndex);
+}
+
+function isListingMarketingDistrictEstate(estate: string): boolean {
+  const head = estate.trim();
+  if (!head) return false;
+  for (const name of DISTRICT_NAMES_LONGEST_FIRST) {
+    if (!head.startsWith(name)) continue;
+    if (isDistrictInListingMarketingLabel(head, name, 0)) return true;
+  }
+  return /套房|開放式套房|One\s*Soho/i.test(head);
+}
+
+function estateTextForDistrictInference(
+  estateRaw: string | null | undefined,
+  title: string
+): string {
+  const e = estateRaw?.trim() ?? "";
+  if (isUnknownEstate(e)) return "";
+  if (title && e === title.trim()) return "";
+  if (isListingMarketingDistrictEstate(e)) return "";
+  return e;
 }
 
 /** Bus-route chains, 校網 tags and agent branch lines in listing description. */
@@ -749,7 +793,7 @@ function parseDistrictEstatePairFromTitleHead(title: string): {
 
 function collectFieldDistrictMentions(
   text: string,
-  opts: { misleadingStreetGuard: boolean; descriptionContext: boolean }
+  opts?: MentionGuardOptions
 ): string[] {
   if (!text.trim()) return [];
   return collectTrustedDistrictMentions(text, opts);
@@ -768,8 +812,7 @@ function inferSingleDistrictFromCombinedText(
 ): string | undefined {
   if (titleDistrictMarketingBlocked(input.title)) return undefined;
   const titleHead = splitTitleSegments(input.title)[0]?.trim() ?? "";
-  const estate =
-    input.estate && !isUnknownEstate(input.estate) ? input.estate.trim() : "";
+  const estate = estateTextForDistrictInference(input.estate, input.title);
   const address = input.address?.trim() ?? "";
   const desc =
     input.description && !descriptionLooksLikeAgentBoilerplate(input.description)
@@ -784,6 +827,7 @@ function inferSingleDistrictFromCombinedText(
   const estateM = collectFieldDistrictMentions(estate, {
     misleadingStreetGuard: false,
     descriptionContext: false,
+    titleRoomTypeGuard: true,
   });
   const addressM = collectFieldDistrictMentions(address, {
     misleadingStreetGuard: true,
@@ -823,6 +867,18 @@ function inferSingleDistrictFromCombinedText(
       contextForNet
     )
   ) {
+    return undefined;
+  }
+  if (
+    candidate &&
+    titleDistrictContradictsUnnumberedDesVoeux(candidate, address)
+  ) {
+    return undefined;
+  }
+  const anchor = address
+    ? findDistrictInAddressForAnchor(address)
+    : undefined;
+  if (anchor && candidate !== anchor) {
     return undefined;
   }
   return candidate;
