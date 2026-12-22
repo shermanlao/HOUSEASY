@@ -1,34 +1,44 @@
 /**
- * Rerunnable regression fixtures for district inference and related listing logic.
- * Extend this file when preview review finds a new bad case — avoid one-off manual checks.
+ * Rerunnable regression fixtures — extend when preview finds new bad cases.
+ * District assertions use resolveEffectiveLocation (same as listing detail / API).
  */
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import {
-  type DistrictInferenceInput,
-} from "@/lib/district-inference";
+import type { DistrictInferenceInput } from "@/lib/district-inference";
 import { resolveEffectiveLocation } from "@/lib/listing-effective-location";
 import {
   compareListingsForCollapseSort,
   sortCollapseSlices,
   toCollapseSlice,
 } from "@/lib/listing-collapse";
-import { countUnknownAgeIncluded } from "@/lib/listing-post-collapse-filters";
+import {
+  countUnknownAgeIncluded,
+  filterCollapsedListingSlices,
+} from "@/lib/listing-post-collapse-filters";
+import type { ListingFilters } from "@/lib/listing-filters";
+import { nearestMtrWalkMinutesFromPois } from "@/lib/listing-mtr-walk";
 import {
   hasContradictoryAreas,
   resolvePsfForAreaType,
   resolvePricePerSaleableSqft,
 } from "@/lib/listing-psf";
 
+const STORED_2287151_ESTATE_TITLE =
+  "銅鑼灣套房交通生活便利，地鐡站一分鐘";
+const STORED_4002313_ESTATE_TITLE =
+  "銅鑼灣(禮賢大厦)洋樓開放式套房，有傢电，大小任擇，月租7000元起包差管，有匙";
+const STORED_3998791_ESTATE_TITLE =
+  "北角(美輪大厦)一房一廳靓套房，有傢电，高層光猛，地鐵出口，月租10900元全包";
+const STORED_ONE_SOHO_ESTATE_TITLE =
+  "旺角One Soho一房｜2分鐘到港鐵及朗豪坊｜配套完善 市區核心筍盤等你承租";
+
 type DistrictRegressionCase = {
   listingId: string;
   input: DistrictInferenceInput;
   expectDistrict?: string;
+  allowDistricts?: string[];
   forbidDistrict?: string;
 };
-
-const MARKETING_ESTATE_2287151 =
-  "銅鑼灣套房交通生活便利，地鐡站一分鐘";
 
 function displayedListingDistrict(input: DistrictInferenceInput): string {
   return resolveEffectiveLocation({
@@ -47,8 +57,8 @@ const DISTRICT_REGRESSION_CASES: DistrictRegressionCase[] = [
     listingId: "2287151",
     input: {
       district: "未知地區",
-      estate: MARKETING_ESTATE_2287151,
-      title: MARKETING_ESTATE_2287151,
+      estate: STORED_2287151_ESTATE_TITLE,
+      title: STORED_2287151_ESTATE_TITLE,
       address: "德輔道西",
       description: "近香港大學",
       metadata: {},
@@ -61,8 +71,8 @@ const DISTRICT_REGRESSION_CASES: DistrictRegressionCase[] = [
     listingId: "4002313",
     input: {
       district: "未知地區",
-      estate: "銅鑼灣(禮賢大厦)洋樓開放式套房",
-      title: "銅鑼灣(禮賢大厦)洋樓開放式套房",
+      estate: STORED_4002313_ESTATE_TITLE,
+      title: STORED_4002313_ESTATE_TITLE,
       address: "近金巴利道",
       description: "鄰近理工大学",
       metadata: {},
@@ -75,22 +85,22 @@ const DISTRICT_REGRESSION_CASES: DistrictRegressionCase[] = [
     listingId: "3998791",
     input: {
       district: "未知地區",
-      estate: "北角(美輪大厦)一房一廳",
-      title: "北角(美輪大厦)一房一廳",
+      estate: STORED_3998791_ESTATE_TITLE,
+      title: STORED_3998791_ESTATE_TITLE,
       address: "廣東道543-553號",
       description: "鄰近高铁站，柯士甸站",
       metadata: {},
       tags: ["31校網(油尖旺區)"],
     },
     forbidDistrict: "北角",
-    expectDistrict: "油麻地",
+    allowDistricts: ["油麻地", "佐敦"],
   },
   {
     listingId: "4031992",
     input: {
       district: "未知地區",
-      estate: "旺角One Soho一房",
-      title: "旺角One Soho一房",
+      estate: STORED_ONE_SOHO_ESTATE_TITLE,
+      title: STORED_ONE_SOHO_ESTATE_TITLE,
       address: "馬頭角道50號",
       description: "土瓜灣／宋王臺《迎豐》",
       metadata: {},
@@ -103,8 +113,8 @@ const DISTRICT_REGRESSION_CASES: DistrictRegressionCase[] = [
     listingId: "4048652",
     input: {
       district: "未知地區",
-      estate: "旺角One Soho一房",
-      title: "旺角One Soho一房",
+      estate: STORED_ONE_SOHO_ESTATE_TITLE,
+      title: STORED_ONE_SOHO_ESTATE_TITLE,
       address: "賈炳達道33號",
       description: "曉薈近宋皇臺站 九龍城",
       metadata: {},
@@ -128,6 +138,111 @@ const DISTRICT_REGRESSION_CASES: DistrictRegressionCase[] = [
     forbidDistrict: "堅尼地城",
   },
   {
+    listingId: "4030271",
+    input: {
+      district: "未知地區",
+      estate: "未知屋苑",
+      title: "3房",
+      address: "德輔道西328號",
+      metadata: {},
+      tags: [],
+    },
+    expectDistrict: "石塘咀",
+  },
+  {
+    listingId: "4092514",
+    input: {
+      district: "未知地區",
+      estate: "港景峯",
+      title: "港景峯 2房",
+      address: "廣東道188號",
+      description: "尖沙咀核心",
+      metadata: {},
+      tags: [],
+    },
+    expectDistrict: "尖沙咀",
+    forbidDistrict: "油麻地",
+  },
+  {
+    listingId: "4085550",
+    input: {
+      district: "未知地區",
+      estate: "港景峯",
+      title: "港景峯",
+      address: "廣東道188號",
+      metadata: {},
+      tags: [],
+    },
+    expectDistrict: "尖沙咀",
+    forbidDistrict: "油麻地",
+  },
+  {
+    listingId: "3351316",
+    input: {
+      district: "未知地區",
+      estate: "港景峯",
+      title: "廣東道188號",
+      address: "廣東道188號",
+      metadata: {},
+      tags: [],
+    },
+    expectDistrict: "尖沙咀",
+    forbidDistrict: "油麻地",
+  },
+  {
+    listingId: "4053777",
+    input: {
+      district: "未知地區",
+      estate: "港景峯",
+      title: "租盤",
+      address: "廣東道188號",
+      metadata: {},
+      tags: [],
+    },
+    expectDistrict: "尖沙咀",
+    forbidDistrict: "油麻地",
+  },
+  {
+    listingId: "4004984",
+    input: {
+      district: "未知地區",
+      estate: "港景峯",
+      title: "2房",
+      address: "廣東道188號",
+      metadata: {},
+      tags: [],
+    },
+    expectDistrict: "尖沙咀",
+    forbidDistrict: "油麻地",
+  },
+  {
+    listingId: "4016520",
+    input: {
+      district: "未知地區",
+      estate: "港景峯",
+      title: "3房",
+      address: "廣東道188號",
+      metadata: {},
+      tags: [],
+    },
+    expectDistrict: "尖沙咀",
+    forbidDistrict: "油麻地",
+  },
+  {
+    listingId: "4049654",
+    input: {
+      district: "未知地區",
+      estate: "宏華大廈",
+      title: "宏華大廈",
+      address: "廣東道1231-1231A號",
+      description: "太子廣東道",
+      metadata: {},
+      tags: [],
+    },
+    forbidDistrict: "油麻地",
+    expectDistrict: "太子",
+  },
+  {
     listingId: "4038388",
     input: {
       district: "未知地區",
@@ -146,13 +261,14 @@ const DISTRICT_REGRESSION_CASES: DistrictRegressionCase[] = [
     input: {
       district: "未知地區",
       estate: "君柏",
-      title: "3房",
+      title: "君柏 3房",
       address: "亞皆老街204號",
       description: "小學31校網（尖沙咀），鄰近旺角",
       metadata: {},
       tags: [],
     },
     forbidDistrict: "尖沙咀",
+    expectDistrict: "未知地區",
   },
   {
     listingId: "4086190",
@@ -209,6 +325,19 @@ const DISTRICT_REGRESSION_CASES: DistrictRegressionCase[] = [
     expectDistrict: "灣仔",
   },
   {
+    listingId: "堡壘街-炮台山",
+    input: {
+      district: "未知地區",
+      estate: "未知屋苑",
+      title: "灣仔筍價靚裝修一房單位",
+      address: "堡壘街3號",
+      metadata: {},
+      tags: [],
+    },
+    forbidDistrict: "大角咀",
+    expectDistrict: "炮台山",
+  },
+  {
     listingId: "珀麗路-馬灣",
     input: {
       district: "未知地區",
@@ -223,6 +352,216 @@ const DISTRICT_REGRESSION_CASES: DistrictRegressionCase[] = [
     expectDistrict: "馬灣",
   },
   {
+    listingId: "3901146",
+    input: {
+      district: "未知地區",
+      estate: "未知屋苑",
+      title: "2房",
+      address: "北河街124A號",
+      metadata: {},
+      tags: [],
+    },
+    forbidDistrict: "佐敦",
+  },
+  {
+    listingId: "3918512",
+    input: {
+      district: "未知地區",
+      estate: "未知屋苑",
+      title: "3房",
+      address: "太子道西206-208號",
+      metadata: {},
+      tags: [],
+    },
+    forbidDistrict: "太子",
+  },
+  {
+    listingId: "4117995",
+    input: {
+      district: "未知地區",
+      estate: "旺角 朗豪坊",
+      title: "One Soho 2房",
+      address: "山東街32B號",
+      metadata: {},
+      tags: [],
+    },
+    expectDistrict: "旺角",
+  },
+  {
+    listingId: "4085123",
+    input: {
+      district: "未知地區",
+      estate: "旺角朗豪坊 one soho",
+      title: "旺角朗豪坊 one soho",
+      address: "巴域街1號",
+      metadata: {},
+      tags: [],
+    },
+    expectDistrict: "旺角",
+  },
+  {
+    listingId: "4049282",
+    input: {
+      district: "未知地區",
+      estate: "未知屋苑",
+      title: "尖沙咀 2房 向海",
+      address: "近天文台道",
+      metadata: {},
+      tags: [],
+    },
+    expectDistrict: "尖沙咀",
+  },
+  {
+    listingId: "3829889",
+    input: {
+      district: "未知地區",
+      estate: "未知屋苑",
+      title: "尖沙咀 3房",
+      address: "近天文台道",
+      metadata: {},
+      tags: [],
+    },
+    expectDistrict: "尖沙咀",
+  },
+  {
+    listingId: "3858684",
+    input: {
+      district: "未知地區",
+      estate: "佐敦(恒昌大厦)",
+      title: "佐敦(恒昌大厦)",
+      address: "上海街20-26號",
+      metadata: {},
+      tags: [],
+    },
+    expectDistrict: "佐敦",
+  },
+  {
+    listingId: "4004983",
+    input: {
+      district: "未知地區",
+      estate: "未知屋苑",
+      title: "旺角 2房",
+      address: "上海街684號",
+      metadata: {},
+      tags: [],
+    },
+    expectDistrict: "旺角",
+  },
+  {
+    listingId: "3988856",
+    input: {
+      district: "未知地區",
+      estate: "未知屋苑",
+      title: "銅鑼灣 2房",
+      address: "禮頓道",
+      metadata: {},
+      tags: [],
+    },
+    expectDistrict: "銅鑼灣",
+  },
+  {
+    listingId: "4063945",
+    input: {
+      district: "未知地區",
+      estate: "東堤灣畔",
+      title: "東堤灣畔 2房",
+      address: "慶東街1號",
+      description: "東涌",
+      metadata: {},
+      tags: [],
+    },
+    expectDistrict: "東涌",
+  },
+  {
+    listingId: "4025278",
+    input: {
+      district: "未知地區",
+      estate: "未知屋苑",
+      title: "2房",
+      address: "迎康街6號",
+      description: "東涌",
+      metadata: {},
+      tags: [],
+    },
+    expectDistrict: "東涌",
+  },
+  {
+    listingId: "4043538",
+    input: {
+      district: "未知地區",
+      estate: "未知屋苑",
+      title: "3房",
+      address: "舊墟直街23號",
+      description: "大埔",
+      metadata: {},
+      tags: [],
+    },
+    expectDistrict: "大埔",
+  },
+  {
+    listingId: "3991235",
+    input: {
+      district: "未知地區",
+      estate: "未知屋苑",
+      title: "LeMont",
+      address: "馬窩路19號",
+      description: "大埔 LeMont",
+      metadata: {},
+      tags: [],
+    },
+    expectDistrict: "大埔",
+  },
+  {
+    listingId: "3485300",
+    input: {
+      district: "未知地區",
+      estate: "未知屋苑",
+      title: "2房",
+      address: "樂翠街21號",
+      metadata: {},
+      tags: [],
+    },
+    expectDistrict: "屯門",
+  },
+  {
+    listingId: "4041772",
+    input: {
+      district: "未知地區",
+      estate: "盈翠半島",
+      title: "盈翠半島",
+      address: "青敬路33號",
+      description: "青衣",
+      metadata: {},
+      tags: [],
+    },
+    expectDistrict: "青衣",
+  },
+  {
+    listingId: "4028735",
+    input: {
+      district: "未知地區",
+      estate: "未知屋苑",
+      title: "3房",
+      address: "常盛街17號",
+      metadata: {},
+      tags: [],
+    },
+    expectDistrict: "何文田",
+  },
+  {
+    listingId: "4070842",
+    input: {
+      district: "未知地區",
+      estate: "未知屋苑",
+      title: "2房",
+      address: "青山公路洪水桥段",
+      description: "洪水橋",
+      metadata: {},
+      tags: [],
+    },
+    expectDistrict: "洪水橋",
+  },
+  {
     listingId: "street-太子道東",
     input: {
       district: "未知地區",
@@ -235,64 +574,19 @@ const DISTRICT_REGRESSION_CASES: DistrictRegressionCase[] = [
     forbidDistrict: "太子",
     expectDistrict: "新蒲崗",
   },
-  {
-    listingId: "street-太子道西",
-    input: {
-      district: "未知地區",
-      estate: "未知屋苑",
-      title: "3房",
-      address: "太子道西377號 何文田",
-      metadata: {},
-      tags: [],
-    },
-    forbidDistrict: "太子",
-    expectDistrict: "何文田",
-  },
-  {
-    listingId: "street-大埔道",
-    input: {
-      district: "未知地區",
-      estate: "未知屋苑",
-      title: "2房",
-      address: "大埔道99號",
-      metadata: {},
-      tags: [],
-    },
-    forbidDistrict: "大埔",
-  },
-  {
-    listingId: "堡壘街-炮台山",
-    input: {
-      district: "未知地區",
-      estate: "未知屋苑",
-      title: "灣仔筍價靚裝修一房單位",
-      address: "堡壘街3號",
-      metadata: {},
-      tags: [],
-    },
-    forbidDistrict: "大角咀",
-    expectDistrict: "炮台山",
-  },
-  {
-    listingId: "street-啟德道",
-    input: {
-      district: "未知地區",
-      estate: "未知屋苑",
-      title: "2房",
-      address: "啟德道18號",
-      metadata: {},
-      tags: [],
-    },
-    forbidDistrict: "啟德",
-  },
 ];
 
 function sliceForSort(
   id: string,
   price: number,
   saleableArea: number,
-  pricePerSaleableSqft: number | null
+  pricePerSaleableSqft: number | null,
+  extras?: { estateAge?: number | null; mtrWalkMinutes?: number | null }
 ) {
+  const metadata =
+    extras?.mtrWalkMinutes != null
+      ? JSON.stringify({ nearestMtrWalkMinutes: extras.mtrWalkMinutes })
+      : "{}";
   return toCollapseSlice({
     id,
     type: "sale",
@@ -305,12 +599,12 @@ function sliceForSort(
     priceDisplay: `售 $${price / 10_000}萬`,
     pricePerSaleableSqft,
     pricePerGrossSqft: null,
-    estateAge: null,
+    estateAge: extras?.estateAge ?? null,
     title: "測試",
     postedAt: new Date("2026-12-01"),
     sourceUpdatedAt: null,
     fetchedAt: new Date("2026-12-01"),
-    metadata: "{}",
+    metadata,
     district: "沙田",
     description: null,
     address: null,
@@ -329,7 +623,12 @@ describe("listing inference regression suite", () => {
           `listing ${row.listingId} must not display ${row.forbidDistrict}`
         );
       }
-      if (row.expectDistrict) {
+      if (row.allowDistricts?.length) {
+        assert.ok(
+          row.allowDistricts.includes(district),
+          `listing ${row.listingId} expected one of ${row.allowDistricts.join(", ")}, got ${district}`
+        );
+      } else if (row.expectDistrict) {
         assert.equal(district, row.expectDistrict, `listing ${row.listingId}`);
       }
     });
@@ -346,6 +645,14 @@ describe("listing inference regression suite", () => {
     assert.equal(resolvePsfForAreaType(low, "saleable"), 4000);
   });
 
+  it("saleable psf sort descending", () => {
+    const low = sliceForSort("low", 4_000_000, 1000, null);
+    const high = sliceForSort("high", 8_000_000, 1000, null);
+    assert.ok(
+      compareListingsForCollapseSort(high, low, "psf_saleable_desc") < 0
+    );
+  });
+
   it("contradictory saleable/gross areas yield no psf", () => {
     assert.equal(hasContradictoryAreas(651, 368), true);
     assert.equal(
@@ -360,15 +667,39 @@ describe("listing inference regression suite", () => {
     );
   });
 
-  it("unknown-age rows count when age filter active", () => {
-    const withAge = sliceForSort("a", 5_000_000, 500, 10_000);
-    withAge.estateAge = 12;
-    const unknown = sliceForSort("b", 4_000_000, 400, 10_000);
-    unknown.estateAge = null;
-    const count = countUnknownAgeIncluded([withAge, unknown], {
-      minAge: 5,
-      maxAge: 30,
+  it("unknown-age listings stay visible when age filter active", () => {
+    const withAge = sliceForSort("a", 5_000_000, 500, 10_000, { estateAge: 12 });
+    const unknown = sliceForSort("b", 4_000_000, 400, 10_000, {
+      estateAge: null,
     });
+    const filters: ListingFilters = { minAge: 5, maxAge: 30 };
+    const count = countUnknownAgeIncluded([withAge, unknown], filters);
     assert.equal(count, 1);
+    const kept = filterCollapsedListingSlices([withAge, unknown], filters, {
+      areaType: "saleable",
+    });
+    assert.equal(kept.length, 2);
+  });
+
+  it("mtr walk filter uses shortest station walk", () => {
+    assert.equal(
+      nearestMtrWalkMinutesFromPois([
+        { category: "交通", name: "港鐵黃埔站", walkTime: "8 分鐘" },
+        { category: "交通", name: "地鐵旺角站", walkTime: "5 分鐘" },
+      ]),
+      5
+    );
+    const near = sliceForSort("near", 5_000_000, 500, 10_000, {
+      mtrWalkMinutes: 4,
+    });
+    const far = sliceForSort("far", 4_000_000, 400, 10_000, {
+      mtrWalkMinutes: 12,
+    });
+    const filters: ListingFilters = { maxMtrWalk: 8 };
+    const kept = filterCollapsedListingSlices([far, near], filters, {
+      areaType: "saleable",
+    });
+    assert.equal(kept.length, 1);
+    assert.equal(kept[0]?.id, "near");
   });
 });

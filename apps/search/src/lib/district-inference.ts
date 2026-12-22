@@ -182,9 +182,16 @@ const ADDRESS_STREET_DISTRICT_HINTS: ReadonlyArray<{
   { pattern: /沐寧街/, district: "啟德" },
   { pattern: /創新路/, district: "白石角" },
   { pattern: /金巴利道|近金巴利道/, district: "尖沙咀" },
-  { pattern: /廣東道/, district: "油麻地" },
   { pattern: /馬頭角道/, district: "土瓜灣" },
   { pattern: /賈炳達道/, district: "九龍城" },
+  { pattern: /慶東街|迎康街/, district: "東涌" },
+  { pattern: /舊墟直街|馬窩路/, district: "大埔" },
+  { pattern: /樂翠街/, district: "屯門" },
+  { pattern: /常盛街/, district: "何文田" },
+  { pattern: /天文台道|近天文台道/, district: "尖沙咀" },
+  { pattern: /青敬路/, district: "青衣" },
+  { pattern: /山東街|巴域街/, district: "旺角" },
+  { pattern: /禮頓道/, district: "銅鑼灣" },
 ];
 
 /**
@@ -233,9 +240,26 @@ function districtFromDesVoeuxRoadWest(address: string): string | undefined {
   return "西營盤";
 }
 
+/**
+ * 廣東道 spans TST, Jordan, Yau Ma Tei and Mong Kok — only hint when house number supports it.
+ */
+function districtFromCantonRoad(address: string): string | undefined {
+  if (!/廣東道/.test(address)) return undefined;
+  const match = address.match(/廣東道\s*(\d{1,4})/);
+  if (!match) return undefined;
+  const num = Number.parseInt(match[1], 10);
+  if (Number.isNaN(num)) return undefined;
+  if (num <= 299) return "尖沙咀";
+  if (num >= 400 && num <= 680) return "油麻地";
+  if (num >= 1100) return "太子";
+  return undefined;
+}
+
 function districtFromAddressStreetHints(address: string): string | undefined {
   const desVoeuxWest = districtFromDesVoeuxRoadWest(address);
   if (desVoeuxWest) return desVoeuxWest;
+  const cantonRoad = districtFromCantonRoad(address);
+  if (cantonRoad) return cantonRoad;
   for (const { pattern, district } of ADDRESS_STREET_DISTRICT_HINTS) {
     if (pattern.test(address)) return district;
   }
@@ -312,10 +336,7 @@ export function isTemplateStockMarketingTitle(title: string): boolean {
   if (!lead) return false;
   const rest = head.slice(lead.length).replace(/^[\s　，,、：:|｜]+/, "");
   if (!rest) return false;
-  return (
-    /^(筍價|豪裝筍價|豪裝|靚裝修|靚裝|特平|豪宅|唐樓)/.test(rest) ||
-    /^[一兩三四1-9]房(單位|出租|出售)?/.test(rest)
-  );
+  return /^(筍價|豪裝筍價|豪裝|靚裝修|靚裝|特平|豪宅|唐樓)/.test(rest);
 }
 
 function titleDistrictMarketingBlocked(title: string): boolean {
@@ -471,8 +492,9 @@ function isDistrictInListingMarketingLabel(
   if (startIndex !== 0) return false;
   const afterStart = startIndex + district.length;
   const after = text.slice(afterStart, afterStart + 24);
-  if (/^(套房|工作室|開放式|住宿|服務式|洋樓)/.test(after)) return true;
-  if (/^\([^)]{1,24}[廈厦]\)/.test(after)) return true;
+  if (/^套房/.test(after)) return true;
+  if (/^洋樓/.test(after)) return true;
+  if (/^開放式/.test(after)) return true;
   if (/^One\s*Soho/i.test(after)) return true;
   return false;
 }
@@ -493,16 +515,15 @@ function isListingMarketingDistrictEstate(estate: string): boolean {
     if (!head.startsWith(name)) continue;
     if (isDistrictInListingMarketingLabel(head, name, 0)) return true;
   }
-  return /套房|開放式套房|One\s*Soho/i.test(head);
+  return false;
 }
 
 function estateTextForDistrictInference(
   estateRaw: string | null | undefined,
-  title: string
+  _title: string
 ): string {
   const e = estateRaw?.trim() ?? "";
   if (isUnknownEstate(e)) return "";
-  if (title && e === title.trim()) return "";
   if (isListingMarketingDistrictEstate(e)) return "";
   return e;
 }
