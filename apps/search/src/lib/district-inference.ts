@@ -190,7 +190,8 @@ const ADDRESS_STREET_DISTRICT_HINTS: ReadonlyArray<{
   { pattern: /常盛街/, district: "何文田" },
   { pattern: /天文台道|近天文台道/, district: "尖沙咀" },
   { pattern: /青敬路/, district: "青衣" },
-  { pattern: /山東街|巴域街/, district: "旺角" },
+  { pattern: /山東街/, district: "旺角" },
+  { pattern: /荷李活道/, district: "上環" },
   { pattern: /禮頓道/, district: "銅鑼灣" },
 ];
 
@@ -255,11 +256,37 @@ function districtFromCantonRoad(address: string): string | undefined {
   return undefined;
 }
 
-function districtFromAddressStreetHints(address: string): string | undefined {
+/** Belgravia Place and One Soho share 巴域街1號 — only One Soho / 朗豪坊 → 旺角. */
+function districtFromBakeryStreetIfOneSoho(
+  address: string,
+  title: string,
+  estate: string
+): string | undefined {
+  if (!/巴域街/.test(address)) return undefined;
+  const combined = `${title}\n${estate}`;
+  if (/One\s*Soho|朗豪坊/i.test(combined)) return "旺角";
+  return undefined;
+}
+
+function isStreetNameMarketingTitle(text: string): boolean {
+  const head = text.trim();
+  if (!head) return false;
+  if (/^太子道[东西南北]/.test(head)) return true;
+  if (/^[\u4e00-\u9fa5]{2,10}道[东西南北]?(?:套|房)/.test(head)) return true;
+  return false;
+}
+
+function districtFromAddressStreetHints(
+  address: string,
+  title = "",
+  estate = ""
+): string | undefined {
   const desVoeuxWest = districtFromDesVoeuxRoadWest(address);
   if (desVoeuxWest) return desVoeuxWest;
   const cantonRoad = districtFromCantonRoad(address);
   if (cantonRoad) return cantonRoad;
+  const bakery = districtFromBakeryStreetIfOneSoho(address, title, estate);
+  if (bakery) return bakery;
   for (const { pattern, district } of ADDRESS_STREET_DISTRICT_HINTS) {
     if (pattern.test(address)) return district;
   }
@@ -267,10 +294,14 @@ function districtFromAddressStreetHints(address: string): string | undefined {
 }
 
 /** Non-macro district from address text or known street→area hints (for title anchor). */
-function findDistrictInAddressForAnchor(address: string): string | undefined {
+function findDistrictInAddressForAnchor(
+  address: string,
+  title = "",
+  estate = ""
+): string | undefined {
   const fromText = findDistrictInBoundedText(address, { misleadingStreetGuard: true });
   if (fromText && !MACRO_DISTRICT_LABELS.has(fromText)) return fromText;
-  return districtFromAddressStreetHints(address);
+  return districtFromAddressStreetHints(address, title, estate);
 }
 
 function districtFromHighwaySegmentMarker(text: string): string | undefined {
@@ -336,14 +367,19 @@ export function isTemplateStockMarketingTitle(title: string): boolean {
   if (!lead) return false;
   const rest = head.slice(lead.length).replace(/^[\s　，,、：:|｜]+/, "");
   if (!rest) return false;
-  return /^(筍價|豪裝筍價|豪裝|靚裝修|靚裝|特平|豪宅|唐樓)/.test(rest);
+  return (
+    /^(筍價|豪裝筍價|豪裝|靚裝修|靚裝|特平|豪宅|唐樓)/.test(rest) ||
+    (/^[一兩三四1-9]房/.test(rest) &&
+      /實用|歡迎|查詢|間隔|租|售/.test(rest))
+  );
 }
 
 function titleDistrictMarketingBlocked(title: string): boolean {
   return (
     isTemplateStockMarketingTitle(title) ||
     isAgentMarketingTitle(title) ||
-    isListingMarketingDistrictEstate(title)
+    isListingMarketingDistrictEstate(title) ||
+    isStreetNameMarketingTitle(title)
   );
 }
 
@@ -353,13 +389,18 @@ function propertyAnchorDistrict(
     metadata?: ListingMetadata;
     tags: string[];
     titleHead: string;
+    titleFull: string;
     estateRaw: string;
   }
 ): string | undefined {
   const address = input.address?.trim() ?? "";
   const contextForNet = [input.titleHead, input.estateRaw, address].filter(Boolean).join(" ");
   if (address) {
-    const fromAddr = findDistrictInAddressForAnchor(address);
+    const fromAddr = findDistrictInAddressForAnchor(
+      address,
+      input.titleFull,
+      input.estateRaw
+    );
     if (fromAddr) return fromAddr;
   }
   return trySchoolNetDistrict(input.metadata, input.tags, contextForNet);
@@ -525,6 +566,7 @@ function estateTextForDistrictInference(
   const e = estateRaw?.trim() ?? "";
   if (isUnknownEstate(e)) return "";
   if (isListingMarketingDistrictEstate(e)) return "";
+  if (isStreetNameMarketingTitle(e)) return "";
   return e;
 }
 
@@ -897,7 +939,11 @@ function inferSingleDistrictFromCombinedText(
     return undefined;
   }
   const anchor = address
-    ? findDistrictInAddressForAnchor(address)
+    ? findDistrictInAddressForAnchor(
+        address,
+        input.title ?? "",
+        input.estate ?? ""
+      )
     : undefined;
   if (anchor && candidate !== anchor) {
     return undefined;
@@ -910,7 +956,7 @@ function titleHeadDistrict(title: string): string | undefined {
   const head = splitTitleSegments(title)[0]?.trim() ?? "";
   if (!head) return undefined;
   const trusted = collectTrustedDistrictMentions(head, {
-    misleadingStreetGuard: false,
+    misleadingStreetGuard: true,
     titleRoomTypeGuard: true,
   });
   if (trusted.length === 1) return trusted[0];
@@ -955,7 +1001,7 @@ export function inferDistrictAndEstate(
   const titleMentions =
     titleHead && !titleDistrictMarketingBlocked(title)
       ? collectTrustedDistrictMentions(titleHead, {
-          misleadingStreetGuard: false,
+          misleadingStreetGuard: true,
           titleRoomTypeGuard: true,
         })
       : [];
@@ -968,6 +1014,7 @@ export function inferDistrictAndEstate(
     metadata: meta,
     tags,
     titleHead,
+    titleFull: title,
     estateRaw,
   });
 
