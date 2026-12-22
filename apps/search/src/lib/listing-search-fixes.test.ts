@@ -814,7 +814,46 @@ describe("district inference from agent-style title", () => {
       tags: [],
     });
     assert.notEqual(r.district, "銅鑼灣");
-    assert.equal(r.district, "堅尼地城");
+    assert.equal(r.district, "西營盤");
+  });
+
+  it("listing 4065886: 德輔道西224 is 西營盤 not 堅尼地城", () => {
+    const r = inferDistrictAndEstate({
+      district: "未知地區",
+      estate: "未知屋苑",
+      title: "2房",
+      address: "德輔道西224-226號",
+      description: "近西營盤站，交通方便",
+      metadata: {},
+      tags: [],
+    });
+    assert.equal(r.district, "西營盤");
+    assert.notEqual(r.district, "堅尼地城");
+  });
+
+  it("listing 4030271: 德輔道西328 maps to 石塘咀", () => {
+    const r = inferDistrictAndEstate({
+      district: "未知地區",
+      estate: "未知屋苑",
+      title: "3房",
+      address: "德輔道西328號",
+      metadata: {},
+      tags: [],
+    });
+    assert.equal(r.district, "石塘咀");
+  });
+
+  it("resolves 啟德 from 沐泰街 address without title district", () => {
+    const r = inferDistrictAndEstate({
+      district: "未知地區",
+      estate: "未知屋苑",
+      title: "2房向海",
+      address: "沐泰街8號",
+      description: "靚裝修，歡迎約睇",
+      metadata: {},
+      tags: [],
+    });
+    assert.equal(r.district, "啟德");
   });
 
   it("listing 4073227: 恆安街 觀塘 not 啟德 from market commentary", () => {

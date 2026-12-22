@@ -178,11 +178,29 @@ const ADDRESS_STREET_DISTRICT_HINTS: ReadonlyArray<{
   { pattern: /月華街/, district: "觀塘" },
   { pattern: /海壇街/, district: "深水埗" },
   { pattern: /恆安街/, district: "觀塘" },
-  { pattern: /德輔道西/, district: "堅尼地城" },
+  { pattern: /沐泰街/, district: "啟德" },
+  { pattern: /沐寧街/, district: "啟德" },
   { pattern: /創新路/, district: "白石角" },
 ];
 
+/**
+ * 德輔道西 house numbers run westward; do not map the whole street to one district.
+ * ~224 → 西營盤; ~328–366 → 石塘咀; western high numbers → 堅尼地城.
+ */
+function districtFromDesVoeuxRoadWest(address: string): string | undefined {
+  if (!/德輔道西/.test(address)) return undefined;
+  const match = address.match(/德輔道西\s*(\d{1,4})/);
+  if (!match) return undefined;
+  const num = Number.parseInt(match[1], 10);
+  if (Number.isNaN(num)) return undefined;
+  if (num >= 400) return "堅尼地城";
+  if (num >= 328) return "石塘咀";
+  return "西營盤";
+}
+
 function districtFromAddressStreetHints(address: string): string | undefined {
+  const desVoeuxWest = districtFromDesVoeuxRoadWest(address);
+  if (desVoeuxWest) return desVoeuxWest;
   for (const { pattern, district } of ADDRESS_STREET_DISTRICT_HINTS) {
     if (pattern.test(address)) return district;
   }
