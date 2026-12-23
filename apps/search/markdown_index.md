@@ -38,9 +38,9 @@
 | 讀取時地區 | `src/lib/listing-effective-location.ts`, `src/lib/listing-estate-index-cache.ts` | 未知地區推斷；屋苑 histogram 90s 快取 |
 | 地區推斷／回填 | `src/lib/district-inference.ts`, `src/lib/estate-district-index.ts`, `src/lib/listing-backfill.ts`, `scripts/backfill-listing-fields.ts` | 屋苑 histogram（避開多區／通用名）、校網、標題 vs 地址；dry-run 報 `subDistrictFillsAmongUnknown`／`regionOnlyFillsAmongUnknown` |
 | 推斷回歸測試 | `src/lib/listing-inference-regression.test.ts` | 預覽已知个案 fixture；`npm test` 一併執行（地區、呎價排序、面積矛盾、樓齡未明計數） |
-| 重複盤分組 | `src/lib/listing-duplicate-key.ts`, `src/lib/queries.ts` | 全結果集摺疊同編號＋屋苑＋面積；`total` 為摺疊後筆數 |
+| 重複盤分組 | `src/lib/listing-duplicate-key.ts`, `src/lib/listing-duplicate-corroboration.ts`, `src/lib/address-script-normalize.ts`, `src/lib/queries.ts` | 屋苑內摺疊；跨屋苑印證叢集；OpenCC 簡→繁地址；`duplicateGroupSize`＝叢集大小 |
 | 關鍵字搜尋 | `src/lib/keyword-search.ts` | 多詞 AND、LIKE 轉義、英文地名 |
-| 價錢修復 | `src/lib/listing-price.ts`, `src/lib/normalize.ts` | 售萬／租K 解析、排序權重 |
+| 價錢修復 | `src/lib/listing-price.ts`, `src/lib/normalize.ts` | 售萬／租K 解析、`isWeakPriceForPsf`（呎價用） |
 | 公開範圍 | `src/lib/listing-public-scope.ts` | 排除 seed 示範盤（不刪 DB） |
 | 篩選 URL 共用 | `src/lib/listing-filters-shared.ts` | 參數序列化、`buildListingFilterHref` |
 | 樓盤卡 | `src/components/PropertyCard.tsx` | 列表卡；標籤／地區／屋苑可點擊篩選 |

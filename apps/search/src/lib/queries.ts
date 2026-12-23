@@ -11,7 +11,14 @@ import {
   UNKNOWN_DISTRICT,
 } from "@/lib/district-inference";
 import { getUnknownDistrictResolutionCache } from "@/lib/listing-unknown-district-cache";
-import { getDuplicateGroupKey } from "@/lib/listing-duplicate-key";
+import {
+  corroborationClusterSize,
+  isPlaceholderPropertyRefNo,
+} from "@/lib/listing-duplicate-corroboration";
+import {
+  getDuplicateGroupKey,
+  getEstateScopedDuplicateKey,
+} from "@/lib/listing-duplicate-key";
 import type { ListingCollapseSlice } from "@/lib/listing-collapse";
 import { getCollapsedListingSlices } from "@/lib/listing-collapse-cache";
 import { listingFiltersUsePublicCollapseCache } from "@/lib/listing-filters-query";
@@ -284,65 +291,110 @@ export async function getListings(
   };
 }
 
-async function attachDuplicateGroupCounts<
+async function countCorroboratingDuplicateListings<
   T extends {
+    id: string;
     type: string;
     estate: string;
     saleableArea: number | null;
     grossArea: number | null;
     propertyRefNo?: string | null;
     metadata: ListingMetadata;
+    address?: string | null;
+    title?: string;
+    price: number | null;
+    priceDisplay: string;
   },
->(items: T[]): Promise<(T & { duplicateGroupSize: number })[]> {
-  const uniqueKeys = new Map<
-    string,
-    { type: string; estate: string; ref: string; area: number }
-  >();
-  for (const item of items) {
-    const key = getDuplicateGroupKey(item);
-    if (!key) continue;
-    const ref = (item.propertyRefNo ?? item.metadata?.propertyRefNo)?.trim();
-    const area = item.saleableArea ?? item.grossArea;
-    if (!ref || area == null) continue;
-    uniqueKeys.set(key, {
-      type: item.type,
-      estate: item.estate,
-      ref,
-      area,
-    });
-  }
+>(anchor: T): Promise<number> {
+  const ref = (anchor.propertyRefNo ?? anchor.metadata?.propertyRefNo)?.trim();
+  const area = anchor.saleableArea ?? anchor.grossArea;
+  if (!ref || area == null || !getDuplicateGroupKey(anchor)) return 1;
 
-  const counts = new Map<string, number>();
-  await Promise.all(
-    [...uniqueKeys.entries()].map(async ([key, v]) => {
-      const c = await prisma.propertyListing.count({
-        where: {
-          AND: [
-            publicListingScopeWhere(),
-            { type: v.type, estate: v.estate },
-            {
-              OR: [{ saleableArea: v.area }, { grossArea: v.area }],
-            },
-            {
-              OR: [
-                { propertyRefNo: v.ref },
-                { metadata: { contains: `"propertyRefNo":"${v.ref}"` } },
-              ],
-            },
+  const candidates = await prisma.propertyListing.findMany({
+    where: {
+      AND: [
+        publicListingScopeWhere(),
+        { type: anchor.type },
+        {
+          OR: [{ saleableArea: area }, { grossArea: area }],
+        },
+        {
+          OR: [
+            { propertyRefNo: ref },
+            { metadata: { contains: `"propertyRefNo":"${ref}"` } },
           ],
         },
-      });
-      counts.set(key, c);
+      ],
+    },
+    select: {
+      id: true,
+      type: true,
+      estate: true,
+      saleableArea: true,
+      grossArea: true,
+      propertyRefNo: true,
+      metadata: true,
+      address: true,
+      title: true,
+      price: true,
+      priceDisplay: true,
+    },
+  });
+
+  const members = candidates.map((row) => {
+    const meta = parseListingMetadata(row.metadata);
+    return {
+      id: row.id,
+      type: row.type,
+      estate: row.estate,
+      saleableArea: row.saleableArea,
+      grossArea: row.grossArea,
+      propertyRefNo: row.propertyRefNo?.trim() || meta.propertyRefNo || null,
+      metadata: meta,
+      address: row.address,
+      title: row.title,
+      price: row.price,
+      priceDisplay: row.priceDisplay,
+    };
+  });
+
+  let pool = members;
+  if (isPlaceholderPropertyRefNo(ref)) {
+    const anchorKey = getEstateScopedDuplicateKey(anchor);
+    pool = members.filter(
+      (m) => getEstateScopedDuplicateKey(m) === anchorKey
+    );
+  }
+
+  return Math.max(corroborationClusterSize(anchor, pool), 1);
+}
+
+async function attachDuplicateGroupCounts<
+  T extends {
+    id: string;
+    type: string;
+    estate: string;
+    saleableArea: number | null;
+    grossArea: number | null;
+    propertyRefNo?: string | null;
+    metadata: ListingMetadata;
+    address?: string | null;
+    title?: string;
+    price: number | null;
+    priceDisplay: string;
+  },
+>(items: T[]): Promise<(T & { duplicateGroupSize: number })[]> {
+  const counts = new Map<string, number>();
+  await Promise.all(
+    items.map(async (item) => {
+      counts.set(item.id, await countCorroboratingDuplicateListings(item));
     })
   );
 
-  return items.map((item) => {
-    const groupKey = getDuplicateGroupKey(item);
-    return {
-      ...item,
-      duplicateGroupSize: groupKey ? counts.get(groupKey) ?? 1 : 1,
-    };
-  });
+  return items.map((item) => ({
+    ...item,
+    duplicateGroupSize: counts.get(item.id) ?? 1,
+  }));
 }
 
 export async function getListingById(id: string) {

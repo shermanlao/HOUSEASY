@@ -1,4 +1,4 @@
-import { isWeakOrPlaceholderPrice } from "@/lib/listing-price";
+import { isWeakOrPlaceholderPrice, isWeakPriceForPsf } from "@/lib/listing-price";
 
 export interface ListingPsfInput {
   type: string;
@@ -66,6 +66,9 @@ function storedPsfMatchesPrice(
 export function resolvePricePerSaleableSqft(
   input: ListingPsfInput
 ): number | null {
+  if (isWeakPriceForPsf(input.type, input.price ?? null, input.priceDisplay ?? null)) {
+    return null;
+  }
   if (hasContradictoryAreas(input.saleableArea, input.grossArea)) return null;
   const area = trustedSaleableArea(input);
   const fromPrice = psfFromPriceAndArea(input.price, area);
@@ -83,6 +86,9 @@ export function resolvePricePerSaleableSqft(
 }
 
 export function resolvePricePerGrossSqft(input: ListingPsfInput): number | null {
+  if (isWeakPriceForPsf(input.type, input.price ?? null, input.priceDisplay ?? null)) {
+    return null;
+  }
   if (hasContradictoryAreas(input.saleableArea, input.grossArea)) return null;
   const area = trustedGrossArea(input);
   const fromPrice = psfFromPriceAndArea(input.price, area);

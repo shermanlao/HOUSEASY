@@ -4,7 +4,12 @@ import type { H28Sort } from "@/lib/h28-filter-vocabulary";
 import { nearestMtrWalkMinutesFromPois } from "@/lib/listing-mtr-walk";
 import { parseListingMetadata } from "@/lib/listing-metadata";
 import {
-  getDuplicateGroupKey,
+  listingsCorroborateSameUnit,
+  partitionByCorroboration,
+} from "@/lib/listing-duplicate-corroboration";
+import {
+  getCrossEstateDuplicateBucketKey,
+  getEstateScopedDuplicateKey,
   type DuplicateListingSlice,
 } from "@/lib/listing-duplicate-key";
 
@@ -143,21 +148,33 @@ export function compareListingsForCollapseSort(
   return compareListingsForSort(a, b, sort);
 }
 
-export function collapseDuplicateListingSlices<T extends ListingCollapseSlice>(
-  items: T[]
+function findCorroboratingIndex<T extends ListingCollapseSlice>(
+  collapsed: T[],
+  item: T,
+  key: string,
+  keyFn: (row: DuplicateListingSlice) => string | null
+): number | null {
+  for (let i = 0; i < collapsed.length; i++) {
+    if (keyFn(collapsed[i]) !== key) continue;
+    if (listingsCorroborateSameUnit(collapsed[i], item)) return i;
+  }
+  return null;
+}
+
+function collapseByDuplicateKey<T extends ListingCollapseSlice>(
+  items: T[],
+  keyFn: (row: DuplicateListingSlice) => string | null
 ): T[] {
   const collapsed: T[] = [];
-  const indexByKey = new Map<string, number>();
 
   for (const item of items) {
-    const key = getDuplicateGroupKey(item);
+    const key = keyFn(item);
     if (!key) {
       collapsed.push(item);
       continue;
     }
-    const existingIdx = indexByKey.get(key);
+    const existingIdx = findCorroboratingIndex(collapsed, item, key, keyFn);
     if (existingIdx == null) {
-      indexByKey.set(key, collapsed.length);
       collapsed.push(item);
       continue;
     }
@@ -168,6 +185,41 @@ export function collapseDuplicateListingSlices<T extends ListingCollapseSlice>(
   }
 
   return collapsed;
+}
+
+function mergeCrossEstateDuplicateSlices<T extends ListingCollapseSlice>(
+  items: T[]
+): T[] {
+  const crossGroups = new Map<string, T[]>();
+  const standalone: T[] = [];
+
+  for (const item of items) {
+    const crossKey = getCrossEstateDuplicateBucketKey(item);
+    if (!crossKey) {
+      standalone.push(item);
+      continue;
+    }
+    const group = crossGroups.get(crossKey) ?? [];
+    group.push(item);
+    crossGroups.set(crossKey, group);
+  }
+
+  const merged = [...standalone];
+  for (const group of crossGroups.values()) {
+    for (const cluster of partitionByCorroboration(group)) {
+      cluster.sort((a, b) => listingSortTime(b) - listingSortTime(a));
+      merged.push(cluster[0]);
+    }
+  }
+
+  return merged;
+}
+
+export function collapseDuplicateListingSlices<T extends ListingCollapseSlice>(
+  items: T[]
+): T[] {
+  const byEstate = collapseByDuplicateKey(items, getEstateScopedDuplicateKey);
+  return mergeCrossEstateDuplicateSlices(byEstate);
 }
 
 export function sortCollapseSlices<T extends ListingCollapseSlice>(

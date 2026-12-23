@@ -1,5 +1,6 @@
 import type { ListingMetadata } from "@/lib/listing-metadata";
 import { GENERIC_ESTATE_LABELS } from "@/lib/estate-district-index";
+import { isPlaceholderPropertyRefNo } from "@/lib/listing-duplicate-corroboration";
 
 export interface DuplicateListingSlice {
   type: string;
@@ -22,17 +23,49 @@ export function isReliablePropertyRefNo(ref: string, estate: string): boolean {
   return false;
 }
 
+function duplicateArea(listing: DuplicateListingSlice): number | null {
+  return listing.saleableArea ?? listing.grossArea;
+}
+
+function propertyRef(listing: DuplicateListingSlice): string | null {
+  return (listing.propertyRefNo ?? listing.metadata?.propertyRefNo)?.trim() ?? null;
+}
+
+/** First-pass collapse key: same estate label + ref + area. */
+export function getEstateScopedDuplicateKey(
+  listing: DuplicateListingSlice
+): string | null {
+  const ref = propertyRef(listing);
+  const estate = listing.estate?.trim() ?? "";
+  if (!ref || !estate) return null;
+  if (!isReliablePropertyRefNo(ref, estate)) return null;
+  const area = duplicateArea(listing);
+  if (area == null) return null;
+  return `${listing.type}|${estate}|${ref}|${area}`;
+}
+
 /**
- * Reliable duplicate key: same 物業編號 within same estate and listing type.
- * Without a strong ref no, we do not group (avoid false positives).
+ * Cross-estate bucket for reliable, non-placeholder refs; corroboration still required.
+ */
+export function getCrossEstateDuplicateBucketKey(
+  listing: DuplicateListingSlice
+): string | null {
+  const ref = propertyRef(listing);
+  const estate = listing.estate?.trim() ?? "";
+  if (!ref || !estate) return null;
+  if (isPlaceholderPropertyRefNo(ref)) return null;
+  if (!isReliablePropertyRefNo(ref, estate)) return null;
+  const area = duplicateArea(listing);
+  if (area == null) return null;
+  return `${listing.type}|${ref}|${area}`;
+}
+
+/**
+ * Stable key for duplicate counts / hide-viewed (estate-scoped key on card).
+ * Cross-estate siblings share count via DB corroboration in queries.ts.
  */
 export function getDuplicateGroupKey(listing: DuplicateListingSlice): string | null {
-  const ref = (listing.propertyRefNo ?? listing.metadata?.propertyRefNo)?.trim();
-  if (!ref || !listing.estate?.trim()) return null;
-  if (!isReliablePropertyRefNo(ref, listing.estate)) return null;
-  const area = listing.saleableArea ?? listing.grossArea;
-  if (area == null) return null;
-  return `${listing.type}|${listing.estate.trim()}|${ref}|${area}`;
+  return getEstateScopedDuplicateKey(listing);
 }
 
 export function countDuplicateGroups<T extends DuplicateListingSlice>(
