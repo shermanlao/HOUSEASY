@@ -310,6 +310,19 @@ describe("placeholder or reused refs must not false-merge", () => {
 describe("corroboration clustering", () => {
   it("treats simplified and traditional street keys as the same address", () => {
     assert.equal(addressStreetKey("海晖道8号"), addressStreetKey("海暉道8號"));
+    assert.equal(addressStreetKey("杨屋道1号"), addressStreetKey("楊屋道1號"));
+    assert.equal(addressStreetKey("顺宁道83号"), addressStreetKey("順寧道83號"));
+    assert.equal(addressStreetKey("科进路12号"), addressStreetKey("科進路12號"));
+    assert.equal(addressStreetKey("协调道10号"), addressStreetKey("協調道10號"));
+    assert.equal(addressStreetKey("承丰道15号"), addressStreetKey("承豐道15號"));
+    assert.equal(addressStreetKey("海滨路88号"), addressStreetKey("海濱路88號"));
+    assert.notEqual(addressStreetKey("文東路1號"), addressStreetKey("健東路2號"));
+    assert.notEqual(addressStreetKey("河興街1-11號"), addressStreetKey("震寰路11號"));
+    assert.notEqual(
+      addressStreetKey("青山公路荃灣段620號"),
+      addressStreetKey("青山公路荃灣段530-590號")
+    );
+    assert.notEqual(addressStreetKey("迎東路1號"), addressStreetKey("迎康街1號"));
     assert.equal(
       listingsCorroborateSameUnit(
         {
@@ -332,6 +345,106 @@ describe("corroboration clustering", () => {
         }
       ),
       true
+    );
+    assert.equal(
+      listingsCorroborateSameUnit(
+        {
+          type: "sale",
+          estate: "A",
+          saleableArea: 100,
+          grossArea: 120,
+          propertyRefNo: "CO87824602",
+          address: "杨屋道1号",
+          price: 5_000_000,
+        },
+        {
+          type: "sale",
+          estate: "B",
+          saleableArea: 100,
+          grossArea: 120,
+          propertyRefNo: "CO87824602",
+          address: "楊屋道1號",
+          price: 5_050_000,
+        }
+      ),
+      true
+    );
+    assert.equal(
+      listingsCorroborateSameUnit(
+        {
+          type: "sale",
+          estate: "A",
+          saleableArea: 668,
+          grossArea: 750,
+          propertyRefNo: "X",
+          address: "文東路1號",
+          price: 5_000_000,
+        },
+        {
+          type: "sale",
+          estate: "B",
+          saleableArea: 668,
+          grossArea: 750,
+          propertyRefNo: "X",
+          address: "健東路2號",
+          price: 5_000_000,
+        }
+      ),
+      false
+    );
+  });
+
+  it("collapses CO87824602 and MXA672 pairs that differ only in script", () => {
+    const co = {
+      type: "sale" as const,
+      propertyRefNo: "CO87824602",
+      saleableArea: 668,
+      grossArea: 750,
+      price: 6_200_000,
+    };
+    assert.equal(
+      collapseDuplicateListingSlices([
+        slice({
+          id: "4056742",
+          estate: "Est A",
+          address: "楊屋道1號",
+          postedAt: new Date("2026-01-01"),
+          ...co,
+        }),
+        slice({
+          id: "4089754",
+          estate: "杨屋广告",
+          address: "杨屋道1号",
+          postedAt: new Date("2026-12-01"),
+          ...co,
+        }),
+      ]).length,
+      1
+    );
+    const mx = {
+      type: "sale" as const,
+      propertyRefNo: "MXA672",
+      saleableArea: 318,
+      grossArea: 400,
+      price: 4_000_000,
+    };
+    assert.equal(
+      collapseDuplicateListingSlices([
+        slice({
+          id: "4128096",
+          estate: "A",
+          address: "順寧道83號",
+          ...mx,
+        }),
+        slice({
+          id: "4141911",
+          estate: "B",
+          address: "顺宁道83号",
+          postedAt: new Date("2026-12-01"),
+          ...mx,
+        }),
+      ]).length,
+      1
     );
   });
 

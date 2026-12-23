@@ -1,3 +1,4 @@
+import { toTraditionalForAddressComparison } from "@/lib/address-script-normalize";
 import type { DuplicateListingSlice } from "@/lib/listing-duplicate-key";
 import { isWeakOrPlaceholderPrice } from "@/lib/listing-price";
 
@@ -32,46 +33,8 @@ export function extractSaleableSqftFromTitle(
   return Number.isFinite(n) && n > 0 ? n : null;
 }
 
-/** Canonical traditional form for address comparison (simplified 号/东/晖 etc.). */
-const ADDRESS_SIMPLIFIED_TO_TRADITIONAL: Record<string, string> = {
-  号: "號",
-  东: "東",
-  晖: "暉",
-  层: "層",
-  楼: "樓",
-  湾: "灣",
-  园: "園",
-  国: "國",
-  台: "臺",
-  里: "裡",
-  庄: "莊",
-  凯: "凱",
-  汇: "匯",
-  广: "廣",
-  龙: "龍",
-  马: "馬",
-  门: "門",
-  风: "風",
-  维: "維",
-  华: "華",
-  云: "雲",
-  宝: "寶",
-  岛: "島",
-  汉: "漢",
-  万: "萬",
-  护: "護",
-  矿: "礦",
-  浊: "濁",
-  绳: "繩",
-  艳: "豔",
-};
-
 export function normalizeAddressForCorroboration(raw: string): string {
-  let s = raw;
-  for (const [simp, trad] of Object.entries(ADDRESS_SIMPLIFIED_TO_TRADITIONAL)) {
-    s = s.split(simp).join(trad);
-  }
-  return s;
+  return toTraditionalForAddressComparison(raw);
 }
 
 function listingTitleAreaConsistentWithStored(
