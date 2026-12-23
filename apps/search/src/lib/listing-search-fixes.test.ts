@@ -316,6 +316,14 @@ describe("corroboration clustering", () => {
     assert.equal(addressStreetKey("协调道10号"), addressStreetKey("協調道10號"));
     assert.equal(addressStreetKey("承丰道15号"), addressStreetKey("承豐道15號"));
     assert.equal(addressStreetKey("海滨路88号"), addressStreetKey("海濱路88號"));
+    assert.equal(
+      addressStreetKey("湿地公园路9号"),
+      addressStreetKey("濕地公園路9號")
+    );
+    assert.equal(
+      addressStreetKey("湿地公园路1号"),
+      addressStreetKey("濕地公園路1號")
+    );
     assert.notEqual(addressStreetKey("文東路1號"), addressStreetKey("健東路2號"));
     assert.notEqual(addressStreetKey("河興街1-11號"), addressStreetKey("震寰路11號"));
     assert.notEqual(
@@ -391,6 +399,40 @@ describe("corroboration clustering", () => {
         }
       ),
       false
+    );
+  });
+
+  it("collapses CXN228 wetland road simplified vs Hong Kong traditional", () => {
+    const base = {
+      type: "sale" as const,
+      propertyRefNo: "CXN228",
+      saleableArea: 432,
+      grossArea: 500,
+      price: 5_050_000,
+      title: "第3期 7座 中層 A5室",
+    };
+    assert.equal(
+      collapseDuplicateListingSlices([
+        slice({
+          id: "4133518",
+          estate: "Est A",
+          address: "濕地公園路9號",
+          price: 5_080_000,
+          priceDisplay: "售 $508萬",
+          postedAt: new Date("2026-06-01"),
+          ...base,
+        }),
+        slice({
+          id: "4149421",
+          estate: "广告标题",
+          address: "湿地公园路9号",
+          price: 5_050_000,
+          priceDisplay: "售 $505萬",
+          postedAt: new Date("2026-12-01"),
+          ...base,
+        }),
+      ]).length,
+      1
     );
   });
 
