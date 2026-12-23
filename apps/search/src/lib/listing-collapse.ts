@@ -148,24 +148,13 @@ export function compareListingsForCollapseSort(
   return compareListingsForSort(a, b, sort);
 }
 
-function findCorroboratingIndex<T extends ListingCollapseSlice>(
-  collapsed: T[],
-  item: T,
-  key: string,
-  keyFn: (row: DuplicateListingSlice) => string | null
-): number | null {
-  for (let i = 0; i < collapsed.length; i++) {
-    if (keyFn(collapsed[i]) !== key) continue;
-    if (listingsCorroborateSameUnit(collapsed[i], item)) return i;
-  }
-  return null;
-}
-
 function collapseByDuplicateKey<T extends ListingCollapseSlice>(
   items: T[],
   keyFn: (row: DuplicateListingSlice) => string | null
 ): T[] {
   const collapsed: T[] = [];
+  /** Indices into `collapsed` sharing the same duplicate key (small buckets). */
+  const indicesByKey = new Map<string, number[]>();
 
   for (const item of items) {
     const key = keyFn(item);
@@ -173,9 +162,21 @@ function collapseByDuplicateKey<T extends ListingCollapseSlice>(
       collapsed.push(item);
       continue;
     }
-    const existingIdx = findCorroboratingIndex(collapsed, item, key, keyFn);
+    let existingIdx: number | null = null;
+    const bucket = indicesByKey.get(key);
+    if (bucket) {
+      for (const i of bucket) {
+        if (listingsCorroborateSameUnit(collapsed[i], item)) {
+          existingIdx = i;
+          break;
+        }
+      }
+    }
     if (existingIdx == null) {
+      const idx = collapsed.length;
       collapsed.push(item);
+      if (bucket) bucket.push(idx);
+      else indicesByKey.set(key, [idx]);
       continue;
     }
     const existing = collapsed[existingIdx];
