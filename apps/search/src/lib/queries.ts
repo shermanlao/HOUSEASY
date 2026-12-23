@@ -296,7 +296,7 @@ async function attachDuplicateGroupCounts<
 >(items: T[]): Promise<(T & { duplicateGroupSize: number })[]> {
   const uniqueKeys = new Map<
     string,
-    { type: string; estate: string; ref: string; area: number }
+    { type: string; ref: string; area: number }
   >();
   for (const item of items) {
     const key = getDuplicateGroupKey(item);
@@ -306,7 +306,6 @@ async function attachDuplicateGroupCounts<
     if (!ref || area == null) continue;
     uniqueKeys.set(key, {
       type: item.type,
-      estate: item.estate,
       ref,
       area,
     });
@@ -319,7 +318,7 @@ async function attachDuplicateGroupCounts<
         where: {
           AND: [
             publicListingScopeWhere(),
-            { type: v.type, estate: v.estate },
+            { type: v.type },
             {
               OR: [{ saleableArea: v.area }, { grossArea: v.area }],
             },

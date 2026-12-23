@@ -204,6 +204,25 @@ describe("district inference", () => {
 });
 
 describe("duplicate grouping", () => {
+  it("groups by ref and area without requiring matching estate text", () => {
+    const keyA = getDuplicateGroupKey({
+      type: "sale",
+      estate: "偉華中心",
+      saleableArea: 358,
+      grossArea: 400,
+      propertyRefNo: "M351932932",
+    });
+    const keyB = getDuplicateGroupKey({
+      type: "sale",
+      estate: "超筍廣告標題",
+      saleableArea: 358,
+      grossArea: 400,
+      propertyRefNo: "M351932932",
+    });
+    assert.equal(keyA, "sale|M351932932|358");
+    assert.equal(keyB, keyA);
+  });
+
   it("skips short refs and generic estates", () => {
     assert.equal(
       getDuplicateGroupKey({

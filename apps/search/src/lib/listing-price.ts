@@ -57,6 +57,21 @@ export function isWeakOrPlaceholderPrice(
   return false;
 }
 
+/** PSF sort/filter/display: use full weak rules when priceDisplay exists; else numeric guards only. */
+export function isWeakPriceForPsf(
+  type: string,
+  price: number | null | undefined,
+  priceDisplay: string | null | undefined
+): boolean {
+  if (price == null || price === 0) return true;
+  if (priceDisplay?.trim()) {
+    return isWeakOrPlaceholderPrice(type, price, priceDisplay);
+  }
+  if (type === "sale" && price < 50_000) return true;
+  if (type === "rent" && price > 0 && price < 1000) return true;
+  return false;
+}
+
 /**
  * Conservative repair: never clears a plausible stored sale price unless the display is a true placeholder.
  */

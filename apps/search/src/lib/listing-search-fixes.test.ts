@@ -59,13 +59,102 @@ function duplicateGroupSlices(
   cheaper: ReturnType<typeof slice>,
   newerDisplayed: ReturnType<typeof slice>
 ) {
-  const key = "sale|同苑|HS1234|500";
+  const key = "sale|HS1234|500";
   assert.equal(
-    `${cheaper.type}|${cheaper.estate}|${cheaper.propertyRefNo}|${cheaper.saleableArea}`,
+    `${cheaper.type}|${cheaper.propertyRefNo}|${cheaper.saleableArea}`,
     key
   );
   return [cheaper, newerDisplayed];
 }
+
+describe("weak price excludes psf for sort and filter", () => {
+  it("sale rent-copy price does not produce saleable psf (4059585-style)", () => {
+    const row = slice({
+      id: "4059585",
+      type: "sale",
+      price: 60_000,
+      priceDisplay: "租$60000",
+      saleableArea: 1897,
+      title: "放租$60000 放售$3000萬",
+    });
+    assert.equal(resolvePsfForAreaType(row, "saleable"), null);
+    const neighbor = slice({
+      id: "ok",
+      price: 8_000_000,
+      saleableArea: 500,
+    });
+    assert.ok(
+      compareListingsForSort(row, neighbor, "psf_saleable_asc") > 0,
+      "weak psf sorts after priced listing on asc"
+    );
+    assert.ok(
+      compareListingsForSort(row, neighbor, "psf_saleable_desc") > 0,
+      "weak psf sorts after priced listing on desc"
+    );
+  });
+
+  it("rent placeholder $1 has no psf for asc sort (4083535-style)", () => {
+    const row = slice({
+      id: "4083535",
+      type: "rent",
+      price: 1,
+      priceDisplay: "租$1",
+      saleableArea: 400,
+    });
+    assert.equal(resolvePsfForAreaType(row, "saleable"), null);
+    const priced = slice({
+      id: "priced",
+      type: "rent",
+      price: 15_000,
+      priceDisplay: "租$15000",
+      saleableArea: 400,
+    });
+    assert.ok(compareListingsForSort(row, priced, "psf_saleable_asc") > 0);
+  });
+
+  it("maxPsf filter excludes weak-price listings that leaked via rent math", () => {
+    const saleRentCopy = slice({
+      id: "4059585",
+      type: "sale",
+      price: 60_000,
+      priceDisplay: "租$60000",
+      saleableArea: 1897,
+    });
+    const rentOne = slice({
+      id: "4083535",
+      type: "rent",
+      price: 1,
+      priceDisplay: "租$1",
+      saleableArea: 400,
+    });
+    const okSale = slice({
+      id: "ok-sale",
+      price: 2_000_000,
+      saleableArea: 800,
+    });
+    const okRent = slice({
+      id: "ok-rent",
+      type: "rent",
+      price: 8_000,
+      priceDisplay: "租$8000",
+      saleableArea: 400,
+    });
+    assert.deepEqual(
+      filterCollapsedListingSlices(
+        [saleRentCopy, okSale],
+        { maxPsf: 5000, psfAreaType: "saleable" }
+      ).map((r) => r.id),
+      ["ok-sale"]
+    );
+    assert.deepEqual(
+      filterCollapsedListingSlices(
+        [rentOne, okRent],
+        { maxPsf: 25, psfAreaType: "saleable" }
+      ).map((r) => r.id),
+      ["ok-rent"]
+    );
+  });
+});
 
 describe("psf correctness", () => {
   it("prefers price divided by saleable over mismatched stored psf", () => {
@@ -91,6 +180,80 @@ describe("psf correctness", () => {
       }),
       null
     );
+  });
+});
+
+describe("same-unit collapse across estate strings", () => {
+  it("collapses duplicates sharing property ref and area (偉華中心 / M351932932)", () => {
+    const base = {
+      type: "sale" as const,
+      propertyRefNo: "M351932932",
+      saleableArea: 358,
+      grossArea: 420,
+      price: 4_800_000,
+    };
+    const a = slice({
+      id: "4014321",
+      estate: "偉華中心",
+      ...base,
+    });
+    const b = slice({
+      id: "4033114",
+      estate: "超筍無敵市中心，即看即買，專業服務，縱享絲滑。",
+      priceDisplay: "售 $480萬",
+      postedAt: new Date("2026-11-01"),
+      ...base,
+    });
+    const c = slice({
+      id: "4059068",
+      estate: "偉華中心 高層",
+      price: 5_000_000,
+      priceDisplay: "售 $500萬",
+      postedAt: new Date("2026-12-15"),
+      ...base,
+    });
+    const otherUnit = slice({
+      id: "other",
+      estate: "偉華中心",
+      propertyRefNo: "M351932933",
+      saleableArea: 358,
+      price: 4_000_000,
+    });
+    const collapsed = collapseDuplicateListingSlices([a, b, c, otherUnit]);
+    assert.equal(collapsed.length, 2);
+    assert.equal(
+      collapsed.find((r) => r.propertyRefNo === "M351932932")?.id,
+      "4059068",
+      "keeps newest duplicate as representative"
+    );
+  });
+
+  it("collapses rent same ref (啟岸 T22121102-style) to one row", () => {
+    const shared = {
+      type: "rent" as const,
+      propertyRefNo: "T22121102",
+      saleableArea: 520,
+      grossArea: 600,
+      price: 18_000,
+      priceDisplay: "租$18000",
+    };
+    const cards = [
+      slice({ id: "r1", estate: "啟岸", postedAt: new Date("2026-01-01"), ...shared }),
+      slice({
+        id: "r2",
+        estate: "啟岸 海景兩房",
+        postedAt: new Date("2026-06-01"),
+        ...shared,
+      }),
+      slice({
+        id: "r3",
+        estate: "KA SHING COURT",
+        postedAt: new Date("2026-12-01"),
+        ...shared,
+      }),
+    ];
+    assert.equal(collapseDuplicateListingSlices(cards).length, 1);
+    assert.equal(collapseDuplicateListingSlices(cards)[0].id, "r3");
   });
 });
 

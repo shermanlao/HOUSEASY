@@ -80,7 +80,7 @@ npm run backfill:listings -- --apply   # 寫入 SQLite
 | `psf_gross_*` | 呎價建築 | 售價÷可信建築面積（[`listing-psf.ts`](../src/lib/listing-psf.ts)） |
 | `psf_saleable_*` | 呎價實用 | 售價÷可信實用面積 |
 
-列表先**摺疊**同單位重複盤（保留最新一則放盤作為卡片資料），再依上表**排序**，因此排序與卡片顯示的價錢／呎價一致（舊流程先排序再摺疊會令群組位置與顯示值脫節）。面積矛盾（實用＞建築）時不會用錯誤呎價排序或篩選。
+列表先**摺疊**同單位重複盤（可靠物業編號＋放盤類型＋面積；屋苑欄文案可不同，見 [`listing-duplicate-key.ts`](../src/lib/listing-duplicate-key.ts)），保留最新一則放盤作為卡片資料，再依上表**排序**，因此排序與卡片顯示的價錢／呎價一致（舊流程先排序再摺疊會令群組位置與顯示值脫節）。關鍵字搜尋若只命中單一 listing id，仍可顯示該盤本身（含「同一單位 N 個放盤」提示）。面積矛盾（實用＞建築）、議價／租盤價錯配售盤、租$1 等無效價時不顯示呎價，亦不參與呎價排序與呎價範圍篩選（[`listing-psf.ts`](../src/lib/listing-psf.ts)、[`listing-price.ts`](../src/lib/listing-price.ts)）。
 
 儲存為 `未知地區` 的樓盤會在**讀取時**以標題、地址、屋苑欄位及屋苑 histogram 推斷地區（[`listing-effective-location.ts`](../src/lib/listing-effective-location.ts)）；代理文案、巴士路線表及通勤宣傳句中的地名不會採用（[`district-inference.ts`](../src/lib/district-inference.ts)）。推斷結果用於卡片顯示及地區篩選，無需改寫 DB。
 

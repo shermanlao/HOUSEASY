@@ -23,16 +23,18 @@ export function isReliablePropertyRefNo(ref: string, estate: string): boolean {
 }
 
 /**
- * Reliable duplicate key: same 物業編號 within same estate and listing type.
+ * Reliable duplicate key: same 物業編號, listing type, and area.
+ * Estate text often differs across duplicate posts for one unit; ref+area is authoritative.
  * Without a strong ref no, we do not group (avoid false positives).
  */
 export function getDuplicateGroupKey(listing: DuplicateListingSlice): string | null {
   const ref = (listing.propertyRefNo ?? listing.metadata?.propertyRefNo)?.trim();
-  if (!ref || !listing.estate?.trim()) return null;
-  if (!isReliablePropertyRefNo(ref, listing.estate)) return null;
+  const estate = listing.estate?.trim() ?? "";
+  if (!ref || !estate) return null;
+  if (!isReliablePropertyRefNo(ref, estate)) return null;
   const area = listing.saleableArea ?? listing.grossArea;
   if (area == null) return null;
-  return `${listing.type}|${listing.estate.trim()}|${ref}|${area}`;
+  return `${listing.type}|${ref}|${area}`;
 }
 
 export function countDuplicateGroups<T extends DuplicateListingSlice>(
