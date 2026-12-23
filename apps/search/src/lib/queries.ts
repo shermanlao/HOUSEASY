@@ -11,8 +11,14 @@ import {
   UNKNOWN_DISTRICT,
 } from "@/lib/district-inference";
 import { getUnknownDistrictResolutionCache } from "@/lib/listing-unknown-district-cache";
-import { listingsCorroborateSameUnit } from "@/lib/listing-duplicate-corroboration";
-import { getDuplicateGroupKey } from "@/lib/listing-duplicate-key";
+import {
+  isPlaceholderPropertyRefNo,
+  listingsCorroborateSameUnit,
+} from "@/lib/listing-duplicate-corroboration";
+import {
+  getDuplicateGroupKey,
+  getEstateScopedDuplicateKey,
+} from "@/lib/listing-duplicate-key";
 import type { ListingCollapseSlice } from "@/lib/listing-collapse";
 import { getCollapsedListingSlices } from "@/lib/listing-collapse-cache";
 import { listingFiltersUsePublicCollapseCache } from "@/lib/listing-filters-query";
@@ -348,7 +354,13 @@ async function countCorroboratingDuplicateListings<
       price: row.price,
       priceDisplay: row.priceDisplay,
     };
-    if (listingsCorroborateSameUnit(anchor, slice)) count += 1;
+    if (!listingsCorroborateSameUnit(anchor, slice)) continue;
+    if (isPlaceholderPropertyRefNo(ref)) {
+      const anchorKey = getEstateScopedDuplicateKey(anchor);
+      const candidateKey = getEstateScopedDuplicateKey(slice);
+      if (!anchorKey || anchorKey !== candidateKey) continue;
+    }
+    count += 1;
   }
   return Math.max(count, 1);
 }

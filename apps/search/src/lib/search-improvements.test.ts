@@ -207,27 +207,47 @@ describe("district inference", () => {
 });
 
 describe("duplicate grouping", () => {
-  it("estate-scoped keys differ; strong refs share cross bucket", () => {
-    const base = {
+  it("estate-scoped keys differ; reliable Novo refs share cross bucket", () => {
+    const mRef = {
       type: "sale" as const,
       saleableArea: 358,
       grossArea: 400,
       propertyRefNo: "M351932932",
     };
-    const keyA = getDuplicateGroupKey({
-      estate: "偉華中心",
-      ...base,
-    });
-    const keyB = getDuplicateGroupKey({
-      estate: "超筍廣告標題",
-      ...base,
-    });
-    assert.notEqual(keyA, keyB);
-    assert.equal(getCrossEstateDuplicateBucketKey({ estate: "偉華中心", ...base }), "sale|M351932932|358");
-    assert.equal(
-      getCrossEstateDuplicateBucketKey({ estate: "超筍廣告標題", ...base }),
-      "sale|M351932932|358"
+    assert.notEqual(
+      getDuplicateGroupKey({ estate: "偉華中心", ...mRef }),
+      getDuplicateGroupKey({ estate: "超筍廣告標題", ...mRef })
     );
+    const novo = {
+      type: "sale" as const,
+      saleableArea: 590,
+      grossArea: 700,
+      propertyRefNo: "CZG809",
+    };
+    assert.equal(
+      getCrossEstateDuplicateBucketKey({ estate: "Novo Land", ...novo }),
+      "sale|CZG809|590"
+    );
+    assert.equal(
+      getCrossEstateDuplicateBucketKey({ estate: "驚喜價廣告", ...novo }),
+      "sale|CZG809|590"
+    );
+    assert.equal(
+      getCrossEstateDuplicateBucketKey({
+        type: "rent",
+        estate: "啟岸",
+        saleableArea: 196,
+        grossArea: 220,
+        propertyRefNo: "B007218",
+      }),
+      "rent|B007218|196"
+    );
+    assert.equal(getCrossEstateDuplicateBucketKey({
+      type: "sale",
+      estate: "黃埔",
+      saleableArea: 1100,
+      propertyRefNo: "W123456",
+    }), null);
   });
 
   it("skips short refs and generic estates", () => {

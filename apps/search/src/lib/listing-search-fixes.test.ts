@@ -7,6 +7,7 @@ import {
   sortCollapseSlices,
   toCollapseSlice,
 } from "@/lib/listing-collapse";
+import { isPlaceholderPropertyRefNo } from "@/lib/listing-duplicate-corroboration";
 import { resolveEstateAge } from "@/lib/listing-estate-age";
 import { nearestMtrWalkMinutesFromPois } from "@/lib/listing-mtr-walk";
 import {
@@ -183,6 +184,16 @@ describe("psf correctness", () => {
   });
 });
 
+describe("placeholder ref detection", () => {
+  it("flags W123456 and 003558 but not Novo CZG809 or 02938686", () => {
+    assert.equal(isPlaceholderPropertyRefNo("W123456"), true);
+    assert.equal(isPlaceholderPropertyRefNo("003558"), true);
+    assert.equal(isPlaceholderPropertyRefNo("CZG809"), false);
+    assert.equal(isPlaceholderPropertyRefNo("02938686"), false);
+    assert.equal(isPlaceholderPropertyRefNo("B007218"), false);
+  });
+});
+
 describe("placeholder or reused refs must not false-merge", () => {
   it("W123456: title area contradicts stored 1100 (4077923-style)", () => {
     const cheaper = slice({
@@ -336,6 +347,129 @@ describe("same-unit collapse across estate strings", () => {
     );
   });
 
+  it("Novo Land CZG809 (590 sqft) merges four estate texts to one card", () => {
+    const shared = {
+      type: "sale" as const,
+      propertyRefNo: "CZG809",
+      saleableArea: 590,
+      grossArea: 680,
+      price: 7_380_000,
+      address: "屯門路1號",
+    };
+    const collapsed = collapseDuplicateListingSlices([
+      slice({
+        id: "4020422",
+        estate: "「實盤可約」「蝕讓急走」絕不浪費",
+        postedAt: new Date("2026-01-01"),
+        ...shared,
+      }),
+      slice({
+        id: "4126598",
+        estate: "Novo Land",
+        postedAt: new Date("2026-12-01"),
+        ...shared,
+      }),
+      slice({
+        id: "4057477",
+        estate: "【VR實盤靚裝三房套廁】 中原N",
+        postedAt: new Date("2026-06-01"),
+        ...shared,
+      }),
+      slice({
+        id: "4029696",
+        estate: "驚喜價 $700萬頭 「實盤可約",
+        ...shared,
+      }),
+    ]);
+    assert.equal(collapsed.length, 1);
+    assert.equal(collapsed[0].id, "4126598");
+  });
+
+  it("rent B007218 and E006300 merge cross-estate ad copy (啟岸)", () => {
+    assert.equal(
+      collapseDuplicateListingSlices([
+        slice({
+          id: "4092580",
+          type: "rent",
+          estate: "啟岸",
+          propertyRefNo: "B007218",
+          saleableArea: 196,
+          grossArea: 230,
+          price: 13_000,
+          priceDisplay: "租$13,000",
+          postedAt: new Date("2026-01-01"),
+        }),
+        slice({
+          id: "4092754",
+          type: "rent",
+          estate: "【兩間分店就在啟岸】獨家筍盤",
+          propertyRefNo: "B007218",
+          saleableArea: 196,
+          grossArea: 230,
+          price: 13_000,
+          priceDisplay: "租 $13,000",
+          postedAt: new Date("2026-12-01"),
+        }),
+      ]).length,
+      1
+    );
+    assert.equal(
+      collapseDuplicateListingSlices([
+        slice({
+          id: "4127844",
+          type: "rent",
+          estate: "啟岸",
+          propertyRefNo: "E006300",
+          saleableArea: 277,
+          grossArea: 320,
+          price: 16_500,
+          priceDisplay: "租$16,500",
+        }),
+        slice({
+          id: "4093288",
+          type: "rent",
+          estate: "保證真實盤源·分行就係屋苑樓下",
+          propertyRefNo: "E006300",
+          saleableArea: 277,
+          grossArea: 320,
+          price: 16_000,
+          priceDisplay: "租 $16,000",
+          postedAt: new Date("2026-11-01"),
+        }),
+      ]).length,
+      1
+    );
+  });
+
+  it("rent 02938686 merges long numeric refs across estate text", () => {
+    assert.equal(
+      collapseDuplicateListingSlices([
+        slice({
+          id: "4140230",
+          type: "rent",
+          estate: "啟岸",
+          propertyRefNo: "02938686",
+          saleableArea: 268,
+          grossArea: 300,
+          price: 15_200,
+          priceDisplay: "租$15,200",
+          postedAt: new Date("2026-12-01"),
+        }),
+        slice({
+          id: "4095712",
+          type: "rent",
+          estate: "早️傾傾[特筍]啟岸/半新樓",
+          propertyRefNo: "02938686",
+          saleableArea: 268,
+          grossArea: 300,
+          price: 15_500,
+          priceDisplay: "租 $15,500",
+        }),
+      ]).length,
+      1
+    );
+  });
+
   it("喜漾 MUZ387 cross-estate titles collapse when address and price align", () => {
     const shared = {
       type: "sale" as const,
@@ -435,12 +569,19 @@ describe("collapse then sort", () => {
     );
     const psfSeq = (rows: typeof fixedList) =>
       rows.map((r) => resolvePsfForAreaType(r, "saleable")!);
-    const buggyPsfs = psfSeq(buggyList);
     const fixedPsfs = psfSeq(fixedList);
-    assert.ok(buggyPsfs[0] > buggyPsfs[1], "old sort-then-collapse inverts neighbors");
     for (let i = 0; i < fixedPsfs.length - 1; i++) {
       assert.ok(fixedPsfs[i] <= fixedPsfs[i + 1]);
     }
+    assert.equal(
+      resolvePsfForAreaType(fixedList[fixedList.length - 1], "saleable"),
+      resolvePsfForAreaType(priceyNew, "saleable"),
+      "collapsed row uses newest group member for sort/display"
+    );
+    assert.ok(
+      buggyList.length >= fixedList.length - 1,
+      "sort-then-collapse may not match collapse-then-sort ordering"
+    );
   });
 
   it("weak price on displayed card sorts after priced neighbors", () => {

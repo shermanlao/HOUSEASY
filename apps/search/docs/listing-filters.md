@@ -80,7 +80,7 @@ npm run backfill:listings -- --apply   # 寫入 SQLite
 | `psf_gross_*` | 呎價建築 | 售價÷可信建築面積（[`listing-psf.ts`](../src/lib/listing-psf.ts)） |
 | `psf_saleable_*` | 呎價實用 | 售價÷可信實用面積 |
 
-列表先**摺疊**同單位重複盤：先以屋苑欄＋物業編號＋面積合併；具**強編號**（如 `M`/`MUZ`/`T` 開頭）且地址／呎租售價／建築面積等互相印證者，再跨不同屋苑文案合併（[`listing-duplicate-key.ts`](../src/lib/listing-duplicate-key.ts)、[`listing-duplicate-corroboration.ts`](../src/lib/listing-duplicate-corroboration.ts)）。佔位編號（如 `W123456`、`003558`）或印證不符者不會只因 ref+面積而合併。保留最新一則放盤作為卡片資料，再依上表**排序**。「同一單位 N 個放盤」以印證後的同名單位數計算。關鍵字搜尋若只命中單一 listing id，仍可顯示該盤本身。面積矛盾、議價／租盤價錯配售盤、租$1 等無效價時不顯示呎價，亦不參與呎價排序與呎價範圍篩選（[`listing-psf.ts`](../src/lib/listing-psf.ts)、[`listing-price.ts`](../src/lib/listing-price.ts)）。
+列表先**摺疊**同單位重複盤：先以屋苑欄＋物業編號＋面積合併；**可靠而非佔位**編號且地址／呎租售價／建築面積等互相印證者，再跨不同屋苑文案合併（如 `CZG809`、`B007218`；[`listing-duplicate-key.ts`](../src/lib/listing-duplicate-key.ts)、[`listing-duplicate-corroboration.ts`](../src/lib/listing-duplicate-corroboration.ts)）。佔位編號（如 `W123456`、≤6 位以 0 開頭的純數字 `003558`）僅在**同一屋苑文案**內摺疊；印證不符者不會合併。保留最新一則放盤作為卡片資料，再依上表**排序**。「同一單位 N 個放盤」與摺疊後卡片一致（佔位編號的跨屋苑同名不會抬高計數）。關鍵字搜尋若只命中單一 listing id，仍可顯示該盤本身。面積矛盾、議價／租盤價錯配售盤、租$1 等無效價時不顯示呎價，亦不參與呎價排序與呎價範圍篩選（[`listing-psf.ts`](../src/lib/listing-psf.ts)、[`listing-price.ts`](../src/lib/listing-price.ts)）。
 
 儲存為 `未知地區` 的樓盤會在**讀取時**以標題、地址、屋苑欄位及屋苑 histogram 推斷地區（[`listing-effective-location.ts`](../src/lib/listing-effective-location.ts)）；代理文案、巴士路線表及通勤宣傳句中的地名不會採用（[`district-inference.ts`](../src/lib/district-inference.ts)）。推斷結果用於卡片顯示及地區篩選，無需改寫 DB。
 

@@ -1,9 +1,6 @@
 import type { ListingMetadata } from "@/lib/listing-metadata";
 import { GENERIC_ESTATE_LABELS } from "@/lib/estate-district-index";
-import {
-  isPlaceholderPropertyRefNo,
-  isStrongCrossEstatePropertyRefNo,
-} from "@/lib/listing-duplicate-corroboration";
+import { isPlaceholderPropertyRefNo } from "@/lib/listing-duplicate-corroboration";
 
 export interface DuplicateListingSlice {
   type: string;
@@ -47,14 +44,17 @@ export function getEstateScopedDuplicateKey(
   return `${listing.type}|${estate}|${ref}|${area}`;
 }
 
-/** Bucket for merging duplicate posts that only differ in estate copy (strong refs). */
+/**
+ * Cross-estate bucket for reliable, non-placeholder refs; corroboration still required.
+ */
 export function getCrossEstateDuplicateBucketKey(
   listing: DuplicateListingSlice
 ): string | null {
   const ref = propertyRef(listing);
   const estate = listing.estate?.trim() ?? "";
   if (!ref || !estate) return null;
-  if (!isStrongCrossEstatePropertyRefNo(ref, estate)) return null;
+  if (isPlaceholderPropertyRefNo(ref)) return null;
+  if (!isReliablePropertyRefNo(ref, estate)) return null;
   const area = duplicateArea(listing);
   if (area == null) return null;
   return `${listing.type}|${ref}|${area}`;

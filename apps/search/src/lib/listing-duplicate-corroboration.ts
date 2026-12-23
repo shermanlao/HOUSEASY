@@ -8,28 +8,14 @@ export type DuplicateCorroborationSlice = DuplicateListingSlice & {
   priceDisplay?: string | null;
 };
 
-/** Agent placeholder refs — never use ref+area alone across units. */
+/** Agent placeholder refs — no cross-estate merge; duplicate counts stay estate-scoped. */
 export function isPlaceholderPropertyRefNo(ref: string): boolean {
   const t = ref.trim().toUpperCase();
   if (t === "123456" || t === "W123456") return true;
   if (/^W\d{5,7}$/.test(t)) return true;
   if (/^(\d)\1+$/.test(t) && t.length >= 4) return true;
-  if (/^0\d{4,7}$/.test(t)) return true;
-  return false;
-}
-
-export function isStrongCrossEstatePropertyRefNo(
-  ref: string,
-  estate: string
-): boolean {
-  if (isPlaceholderPropertyRefNo(ref)) return false;
-  const t = ref.trim();
-  if (/^M\d{6,}$/i.test(t)) return true;
-  if (/^MUZ\d+/i.test(t)) return true;
-  if (/^T\d{5,}$/i.test(t)) return true;
-  if (t.length >= 9 && /^[A-Za-z0-9-]+$/.test(t) && /[A-Za-z]/.test(t)) {
-    return true;
-  }
+  // Short zero-padded numerics (e.g. 003558), not longer ids like 02938686.
+  if (/^\d+$/.test(t) && t.length <= 6 && t.startsWith("0")) return true;
   return false;
 }
 
