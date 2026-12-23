@@ -3,7 +3,10 @@ import { compareListingsForSort } from "@/lib/listing-filter-query";
 import type { H28Sort } from "@/lib/h28-filter-vocabulary";
 import { nearestMtrWalkMinutesFromPois } from "@/lib/listing-mtr-walk";
 import { parseListingMetadata } from "@/lib/listing-metadata";
-import { listingsCorroborateSameUnit } from "@/lib/listing-duplicate-corroboration";
+import {
+  listingsCorroborateSameUnit,
+  partitionByCorroboration,
+} from "@/lib/listing-duplicate-corroboration";
 import {
   getCrossEstateDuplicateBucketKey,
   getEstateScopedDuplicateKey,
@@ -203,17 +206,9 @@ function mergeCrossEstateDuplicateSlices<T extends ListingCollapseSlice>(
 
   const merged = [...standalone];
   for (const group of crossGroups.values()) {
-    if (group.length === 1) {
-      merged.push(group[0]);
-      continue;
-    }
-    group.sort((a, b) => listingSortTime(b) - listingSortTime(a));
-    const rep = group[0];
-    merged.push(rep);
-    for (const other of group.slice(1)) {
-      if (!listingsCorroborateSameUnit(rep, other)) {
-        merged.push(other);
-      }
+    for (const cluster of partitionByCorroboration(group)) {
+      cluster.sort((a, b) => listingSortTime(b) - listingSortTime(a));
+      merged.push(cluster[0]);
     }
   }
 

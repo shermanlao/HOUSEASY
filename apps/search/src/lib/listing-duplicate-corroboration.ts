@@ -32,6 +32,48 @@ export function extractSaleableSqftFromTitle(
   return Number.isFinite(n) && n > 0 ? n : null;
 }
 
+/** Canonical traditional form for address comparison (simplified 号/东/晖 etc.). */
+const ADDRESS_SIMPLIFIED_TO_TRADITIONAL: Record<string, string> = {
+  号: "號",
+  东: "東",
+  晖: "暉",
+  层: "層",
+  楼: "樓",
+  湾: "灣",
+  园: "園",
+  国: "國",
+  台: "臺",
+  里: "裡",
+  庄: "莊",
+  凯: "凱",
+  汇: "匯",
+  广: "廣",
+  龙: "龍",
+  马: "馬",
+  门: "門",
+  风: "風",
+  维: "維",
+  华: "華",
+  云: "雲",
+  宝: "寶",
+  岛: "島",
+  汉: "漢",
+  万: "萬",
+  护: "護",
+  矿: "礦",
+  浊: "濁",
+  绳: "繩",
+  艳: "豔",
+};
+
+export function normalizeAddressForCorroboration(raw: string): string {
+  let s = raw;
+  for (const [simp, trad] of Object.entries(ADDRESS_SIMPLIFIED_TO_TRADITIONAL)) {
+    s = s.split(simp).join(trad);
+  }
+  return s;
+}
+
 function listingTitleAreaConsistentWithStored(
   listing: DuplicateCorroborationSlice
 ): boolean {
@@ -46,7 +88,8 @@ export function addressStreetKey(
   address: string | null | undefined
 ): string | null {
   if (!address?.trim()) return null;
-  let s = address.replace(/\s+/g, "").trim();
+  let s = normalizeAddressForCorroboration(address);
+  s = s.replace(/\s+/g, "").trim();
   s = s.replace(/\([^)]*\)/g, "");
   const m = s.match(/^(.+?\d+號?)/);
   const core = (m?.[1] ?? s).slice(0, 48);
@@ -114,4 +157,61 @@ export function listingsCorroborateSameUnit(
   if (!pricesCorroborate(a, b)) return false;
 
   return true;
+}
+
+/** Union-find clusters: transitive corroboration, not newest-only. */
+export function partitionByCorroboration<T extends DuplicateCorroborationSlice>(
+  items: T[]
+): T[][] {
+  const n = items.length;
+  if (n <= 1) return n ? [items] : [];
+
+  const parent = Array.from({ length: n }, (_, i) => i);
+  const find = (i: number): number => {
+    let p = i;
+    while (parent[p] !== p) {
+      parent[p] = parent[parent[p]];
+      p = parent[p];
+    }
+    return p;
+  };
+  const unite = (a: number, b: number) => {
+    const ra = find(a);
+    const rb = find(b);
+    if (ra !== rb) parent[rb] = ra;
+  };
+
+  for (let i = 0; i < n; i++) {
+    for (let j = i + 1; j < n; j++) {
+      if (listingsCorroborateSameUnit(items[i], items[j])) unite(i, j);
+    }
+  }
+
+  const byRoot = new Map<number, T[]>();
+  for (let i = 0; i < n; i++) {
+    const r = find(i);
+    const bucket = byRoot.get(r) ?? [];
+    bucket.push(items[i]);
+    byRoot.set(r, bucket);
+  }
+  return [...byRoot.values()];
+}
+
+export function corroborationClusterSize(
+  anchor: DuplicateCorroborationSlice & { id?: string },
+  members: Array<DuplicateCorroborationSlice & { id?: string }>
+): number {
+  if (members.length === 0) return 1;
+  const anchorId = anchor.id;
+  const idx = anchorId
+    ? members.findIndex((m) => m.id === anchorId)
+    : members.indexOf(anchor);
+  const list = idx >= 0 ? members : [...members, anchor];
+  const anchorItem = idx >= 0 ? list[idx]! : list[list.length - 1]!;
+  for (const cluster of partitionByCorroboration(list)) {
+    if (cluster.some((m) => m === anchorItem)) {
+      return cluster.length;
+    }
+  }
+  return 1;
 }

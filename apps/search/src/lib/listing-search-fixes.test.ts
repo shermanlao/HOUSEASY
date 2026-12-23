@@ -7,7 +7,13 @@ import {
   sortCollapseSlices,
   toCollapseSlice,
 } from "@/lib/listing-collapse";
-import { isPlaceholderPropertyRefNo } from "@/lib/listing-duplicate-corroboration";
+import {
+  addressStreetKey,
+  corroborationClusterSize,
+  isPlaceholderPropertyRefNo,
+  listingsCorroborateSameUnit,
+  partitionByCorroboration,
+} from "@/lib/listing-duplicate-corroboration";
 import { resolveEstateAge } from "@/lib/listing-estate-age";
 import { nearestMtrWalkMinutesFromPois } from "@/lib/listing-mtr-walk";
 import {
@@ -298,6 +304,120 @@ describe("placeholder or reused refs must not false-merge", () => {
       address: "大埔道2號",
     });
     assert.equal(collapseDuplicateListingSlices([a, b, c]).length, 2);
+  });
+});
+
+describe("corroboration clustering", () => {
+  it("treats simplified and traditional street keys as the same address", () => {
+    assert.equal(addressStreetKey("海晖道8号"), addressStreetKey("海暉道8號"));
+    assert.equal(
+      listingsCorroborateSameUnit(
+        {
+          type: "sale",
+          estate: "A",
+          saleableArea: 784,
+          grossArea: 900,
+          propertyRefNo: "CH67765312",
+          address: "健东路2号",
+          price: 5_000_000,
+        },
+        {
+          type: "sale",
+          estate: "B",
+          saleableArea: 784,
+          grossArea: 900,
+          propertyRefNo: "CH67765312",
+          address: "健東路2號",
+          price: 5_100_000,
+        }
+      ),
+      true
+    );
+  });
+
+  it("merges transitive members when newest listing fails star-only corroboration", () => {
+    const base = {
+      type: "sale" as const,
+      propertyRefNo: "M251909894",
+      saleableArea: 564,
+      grossArea: 620,
+      price: 5_800_000,
+    };
+    const sameAddr = { address: "海暉道8號", grossArea: 620 };
+    const older = ["4041846", "4043379", "4052607", "4055008"].map((id, i) =>
+      slice({
+        id,
+        estate: `廣告標題${i}`,
+        postedAt: new Date(`2026-0${i + 1}-01`),
+        ...base,
+        ...sameAddr,
+      })
+    );
+    const newest = slice({
+      id: "4062219",
+      estate: "最新廣告",
+      postedAt: new Date("2026-12-01"),
+      ...base,
+      address: "海晖道8号",
+    });
+    assert.equal(
+      collapseDuplicateListingSlices([...older, newest]).length,
+      1
+    );
+    assert.equal(
+      partitionByCorroboration([...older, newest]).length,
+      1
+    );
+  });
+
+  it("corroborationClusterSize matches partition, not full ref bucket", () => {
+    const base = {
+      type: "sale" as const,
+      propertyRefNo: "M300841471",
+      saleableArea: 419,
+      grossArea: 480,
+      price: 4_500_000,
+      address: "某道10號",
+    };
+    const members = ["4013800", "4024906", "4030834"].map((id) =>
+      slice({ id, estate: `E-${id}`, ...base })
+    );
+    assert.equal(corroborationClusterSize(members[2]!, members), 3);
+  });
+
+  it("keeps two clusters when one outlier does not corroborate", () => {
+    const base = {
+      type: "sale" as const,
+      propertyRefNo: "UGR982",
+      saleableArea: 296,
+      grossArea: 350,
+      price: 4_000_000,
+    };
+    const a = slice({
+      id: "a",
+      estate: "E1",
+      address: "青山道1號",
+      postedAt: new Date("2026-01-01"),
+      ...base,
+    });
+    const b = slice({
+      id: "b",
+      estate: "E2",
+      address: "青山道1號",
+      postedAt: new Date("2026-06-01"),
+      ...base,
+    });
+    const outlier = slice({
+      id: "c",
+      estate: "E3",
+      address: "大埔道99號",
+      price: 9_000_000,
+      postedAt: new Date("2026-12-01"),
+      ...base,
+    });
+    assert.equal(collapseDuplicateListingSlices([a, b, outlier]).length, 2);
+    assert.equal(corroborationClusterSize(a, [a, b, outlier]), 2);
+    assert.equal(corroborationClusterSize(outlier, [a, b, outlier]), 1);
   });
 });
 

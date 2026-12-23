@@ -12,8 +12,8 @@ import {
 } from "@/lib/district-inference";
 import { getUnknownDistrictResolutionCache } from "@/lib/listing-unknown-district-cache";
 import {
+  corroborationClusterSize,
   isPlaceholderPropertyRefNo,
-  listingsCorroborateSameUnit,
 } from "@/lib/listing-duplicate-corroboration";
 import {
   getDuplicateGroupKey,
@@ -293,6 +293,7 @@ export async function getListings(
 
 async function countCorroboratingDuplicateListings<
   T extends {
+    id: string;
     type: string;
     estate: string;
     saleableArea: number | null;
@@ -326,6 +327,7 @@ async function countCorroboratingDuplicateListings<
       ],
     },
     select: {
+      id: true,
       type: true,
       estate: true,
       saleableArea: true,
@@ -339,10 +341,10 @@ async function countCorroboratingDuplicateListings<
     },
   });
 
-  let count = 0;
-  for (const row of candidates) {
+  const members = candidates.map((row) => {
     const meta = parseListingMetadata(row.metadata);
-    const slice = {
+    return {
+      id: row.id,
       type: row.type,
       estate: row.estate,
       saleableArea: row.saleableArea,
@@ -354,15 +356,17 @@ async function countCorroboratingDuplicateListings<
       price: row.price,
       priceDisplay: row.priceDisplay,
     };
-    if (!listingsCorroborateSameUnit(anchor, slice)) continue;
-    if (isPlaceholderPropertyRefNo(ref)) {
-      const anchorKey = getEstateScopedDuplicateKey(anchor);
-      const candidateKey = getEstateScopedDuplicateKey(slice);
-      if (!anchorKey || anchorKey !== candidateKey) continue;
-    }
-    count += 1;
+  });
+
+  let pool = members;
+  if (isPlaceholderPropertyRefNo(ref)) {
+    const anchorKey = getEstateScopedDuplicateKey(anchor);
+    pool = members.filter(
+      (m) => getEstateScopedDuplicateKey(m) === anchorKey
+    );
   }
-  return Math.max(count, 1);
+
+  return Math.max(corroborationClusterSize(anchor, pool), 1);
 }
 
 async function attachDuplicateGroupCounts<
