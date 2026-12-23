@@ -59,9 +59,9 @@ function duplicateGroupSlices(
   cheaper: ReturnType<typeof slice>,
   newerDisplayed: ReturnType<typeof slice>
 ) {
-  const key = "sale|HS1234|500";
+  const key = "sale|同苑|HS1234|500";
   assert.equal(
-    `${cheaper.type}|${cheaper.propertyRefNo}|${cheaper.saleableArea}`,
+    `${cheaper.type}|${cheaper.estate}|${cheaper.propertyRefNo}|${cheaper.saleableArea}`,
     key
   );
   return [cheaper, newerDisplayed];
@@ -183,6 +183,113 @@ describe("psf correctness", () => {
   });
 });
 
+describe("placeholder or reused refs must not false-merge", () => {
+  it("W123456: title area contradicts stored 1100 (4077923-style)", () => {
+    const cheaper = slice({
+      id: "3898172",
+      estate: "黃埔花園",
+      propertyRefNo: "W123456",
+      saleableArea: 1100,
+      grossArea: 1200,
+      price: 21_000_000,
+      title: "兩房 向海",
+      address: "必嘉街123號",
+    });
+    const priceyTitle = slice({
+      id: "4077923",
+      estate: "海逸豪園",
+      propertyRefNo: "W123456",
+      saleableArea: 1100,
+      grossArea: 1300,
+      price: 43_000_000,
+      title: "實用：2213呎 豪華裝修",
+      address: "紅磡道88號",
+    });
+    assert.equal(collapseDuplicateListingSlices([cheaper, priceyTitle]).length, 2);
+  });
+
+  it("003558 rent: 彌敦道 vs 佐敦道 (4056461 / 4072172-style)", () => {
+    const shared = {
+      type: "rent" as const,
+      propertyRefNo: "003558",
+      saleableArea: 170,
+      grossArea: 200,
+      price: 12_000,
+      priceDisplay: "租$12000",
+    };
+    const a = slice({
+      id: "4056461",
+      estate: "洋樓有電梯",
+      title: "彌敦道精裝",
+      address: "彌敦道200號",
+      ...shared,
+    });
+    const b = slice({
+      id: "4072172",
+      estate: "唐樓冇電梯",
+      title: "佐敦兩房",
+      address: "佐敦道50號",
+      ...shared,
+    });
+    assert.equal(collapseDuplicateListingSlices([a, b]).length, 2);
+  });
+
+  it("M300272086: price spread 6.3M vs 10.8M (4044600 / 4050436-style)", () => {
+    const shared = {
+      type: "sale" as const,
+      propertyRefNo: "M300272086",
+      saleableArea: 509,
+      grossArea: 600,
+    };
+    const mid = slice({
+      id: "4044600",
+      estate: "村屋A",
+      price: 6_300_000,
+      title: "中層靚則",
+      address: "荃灣道1號",
+      ...shared,
+    });
+    const high = slice({
+      id: "4050436",
+      estate: "村屋B",
+      price: 10_800_000,
+      title: "獨立洋房",
+      address: "荃灣道99號",
+      ...shared,
+    });
+    assert.equal(collapseDuplicateListingSlices([mid, high]).length, 2);
+  });
+
+  it("W123456: different estates with corroborating facts still collapse per estate only", () => {
+    const a = slice({
+      id: "a1",
+      estate: "偉華中心",
+      propertyRefNo: "W123456",
+      saleableArea: 500,
+      price: 5_000_000,
+      address: "沙田路1號",
+    });
+    const b = slice({
+      id: "a2",
+      estate: "偉華中心",
+      propertyRefNo: "W123456",
+      saleableArea: 500,
+      price: 5_100_000,
+      address: "沙田路1號",
+      postedAt: new Date("2026-12-01"),
+    });
+    const c = slice({
+      id: "b1",
+      estate: "廣告標題另一帖",
+      propertyRefNo: "W123456",
+      saleableArea: 500,
+      price: 5_200_000,
+      address: "大埔道2號",
+    });
+    assert.equal(collapseDuplicateListingSlices([a, b, c]).length, 2);
+  });
+});
+
 describe("same-unit collapse across estate strings", () => {
   it("collapses duplicates sharing property ref and area (偉華中心 / M351932932)", () => {
     const base = {
@@ -191,6 +298,7 @@ describe("same-unit collapse across estate strings", () => {
       saleableArea: 358,
       grossArea: 420,
       price: 4_800_000,
+      address: "沙田路100號",
     };
     const a = slice({
       id: "4014321",
@@ -225,6 +333,29 @@ describe("same-unit collapse across estate strings", () => {
       collapsed.find((r) => r.propertyRefNo === "M351932932")?.id,
       "4059068",
       "keeps newest duplicate as representative"
+    );
+  });
+
+  it("喜漾 MUZ387 cross-estate titles collapse when address and price align", () => {
+    const shared = {
+      type: "sale" as const,
+      propertyRefNo: "MUZ387",
+      saleableArea: 358,
+      grossArea: 420,
+      price: 7_500_000,
+      address: "喜康路8號",
+    };
+    assert.equal(
+      collapseDuplicateListingSlices([
+        slice({ id: "4136052", estate: "喜漾", postedAt: new Date("2026-01-01"), ...shared }),
+        slice({
+          id: "4091247",
+          estate: "喜漾 樓花筍盤",
+          postedAt: new Date("2026-12-01"),
+          ...shared,
+        }),
+      ]).length,
+      1
     );
   });
 
@@ -265,7 +396,8 @@ describe("collapse then sort", () => {
       propertyRefNo: "HS1234",
       saleableArea: 500,
       grossArea: 600,
-      price: 5_000_000,
+      price: 5_600_000,
+      address: "同苑街1號",
       postedAt: new Date("2026-01-01"),
     });
     const priceyNew = slice({
@@ -276,6 +408,7 @@ describe("collapse then sort", () => {
       grossArea: 600,
       price: 8_000_000,
       priceDisplay: "售 $800萬",
+      address: "同苑街1號",
       postedAt: new Date("2026-12-01"),
     });
     const fixedSingle = sortCollapseSlices(
@@ -318,6 +451,7 @@ describe("collapse then sort", () => {
       saleableArea: 400,
       grossArea: 500,
       price: 10_500_000,
+      address: "同苑街2號",
       postedAt: new Date("2026-06-01"),
     });
     const face議New = slice({
@@ -328,6 +462,7 @@ describe("collapse then sort", () => {
       grossArea: 500,
       price: null,
       priceDisplay: "價格面議",
+      address: "同苑街2號",
       postedAt: new Date("2026-12-01"),
     });
     const mid = sortCollapseSlices(

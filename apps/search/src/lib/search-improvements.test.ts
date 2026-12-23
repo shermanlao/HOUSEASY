@@ -7,7 +7,10 @@ import {
   isDistrictInMarketingContext,
 } from "@/lib/district-inference";
 import { buildEstateDistrictIndex } from "@/lib/estate-district-index";
-import { getDuplicateGroupKey } from "@/lib/listing-duplicate-key";
+import {
+  getCrossEstateDuplicateBucketKey,
+  getDuplicateGroupKey,
+} from "@/lib/listing-duplicate-key";
 import { computeListingBackfillPatch } from "@/lib/listing-backfill";
 import {
   normalizeSearchToken,
@@ -204,23 +207,27 @@ describe("district inference", () => {
 });
 
 describe("duplicate grouping", () => {
-  it("groups by ref and area without requiring matching estate text", () => {
-    const keyA = getDuplicateGroupKey({
-      type: "sale",
-      estate: "偉華中心",
+  it("estate-scoped keys differ; strong refs share cross bucket", () => {
+    const base = {
+      type: "sale" as const,
       saleableArea: 358,
       grossArea: 400,
       propertyRefNo: "M351932932",
+    };
+    const keyA = getDuplicateGroupKey({
+      estate: "偉華中心",
+      ...base,
     });
     const keyB = getDuplicateGroupKey({
-      type: "sale",
       estate: "超筍廣告標題",
-      saleableArea: 358,
-      grossArea: 400,
-      propertyRefNo: "M351932932",
+      ...base,
     });
-    assert.equal(keyA, "sale|M351932932|358");
-    assert.equal(keyB, keyA);
+    assert.notEqual(keyA, keyB);
+    assert.equal(getCrossEstateDuplicateBucketKey({ estate: "偉華中心", ...base }), "sale|M351932932|358");
+    assert.equal(
+      getCrossEstateDuplicateBucketKey({ estate: "超筍廣告標題", ...base }),
+      "sale|M351932932|358"
+    );
   });
 
   it("skips short refs and generic estates", () => {
