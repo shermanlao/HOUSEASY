@@ -27,7 +27,7 @@
 | 28Hse 同步 | `src/sync/h28.ts` | 樓盤列表同步 |
 | Squarefoot 同步 | `src/sync/squarefoot.ts` | 樓盤同步與去重 |
 | 中原 Open Data | `src/sync/centanet-opendata.ts` | 成交與庫存統計 |
-| 樓盤查詢 | `src/lib/queries.ts`, `src/lib/listing-collapse.ts`, `src/lib/listing-collapse-cache.ts` | `property_ref_no` 輕量摺疊、程序內 90s 公開 catalogue 快取（用戶刊登通過/下架會 `invalidate`）、首頁單次掃描 |
+| 樓盤查詢 | `src/lib/queries.ts`, `src/lib/listing-collapse.ts`, `src/lib/listing-collapse-cache.ts` | `property_ref_no` 輕量摺疊（按 key 分桶印證，避免全表掃描）、程序內 90s 公開 catalogue 快取；`scripts/bench-collapse-cpu.ts` 計時 |
 | 已睇樓盤篩選 | `src/lib/listing-viewed-storage.ts`, `src/lib/listing-viewed-filter.ts`, `src/components/ListingsResults.tsx`, `src/components/ListingViewedMarker.tsx` | `localStorage` + `hideViewed=1` URL；詳情頁標記已睇 |
 | 樓盤篩選 | `src/lib/listing-filters.ts` | URL 解析、Prisma where、排序 |
 | 呎價／面積可信度 | `src/lib/listing-psf.ts` | 售價÷面積、矛盾面積、排序與呎價篩選 |
