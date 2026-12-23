@@ -53,7 +53,11 @@ export function containsDistrictToken(text: string, district: string): boolean {
   if (bracketPattern.test(text)) return true;
   if (text.startsWith(district)) {
     const rest = text.slice(district.length);
-    return rest === "" || /^[\s,，|｜/／]/.test(rest);
+    if (rest === "") return true;
+    if (/^[\s,，|｜/／]/.test(rest)) return true;
+    // 洪水橋洪順路18號 — district name directly before road / estate name.
+    if (/^[\u4e00-\u9fa5]/.test(rest)) return true;
+    return false;
   }
   return false;
 }

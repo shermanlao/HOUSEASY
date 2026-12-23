@@ -35,13 +35,16 @@ npm run backfill:listings -- --apply   # 寫入 SQLite
 | `type` | `sale` / `rent` | `sale` |
 | `source` | 資料來源 | `28hse` |
 | `minPrice` / `maxPrice` | 售價（**港元**；URL／查詢仍用 HKD） | `maxPrice=4000000` |
+| `minPsf` / `maxPsf` | 呎價範圍（港元／平方呎；售價÷可信面積） | `minPsf=8000&maxPsf=12000` |
+| `psfAreaType` | 呎價篩選用 `saleable`（預設）/ `gross` | `psfAreaType=gross` |
+| `maxMtrWalk` | 港鐵／地鐵站最長步行（分鐘；來自 28Hse 配套文字，無資料則不入結果） | `maxMtrWalk=5` |
 | `areaType` | `saleable`（預設）/ `gross` | `saleable` |
 | `minArea` / `maxArea` | 面積（呎） | `minArea=500` |
 | `rooms` | 房間晶片（`studio`, `1`–`5+`） | `rooms=2,3` |
 | `minRooms` / `maxRooms` | 自訂房間數範圍 | `minRooms=2&maxRooms=3` |
 | `orientation` | 座向 | `東南` |
 | `floor` | 樓層 | `高層` |
-| `minAge` / `maxAge` | 樓齡範圍（年） | `minAge=5&maxAge=20` |
+| `minAge` / `maxAge` | 樓齡範圍（年）；**樓齡未明**的盤仍會顯示，列表會註明筆數 | `minAge=5&maxAge=20` |
 | `q` | 關鍵字 | `愉景灣` |
 | `sort` | 排序（預設 `latest` = 最新放盤，按 `postedAt` 刊登時間） | `price_asc` |
 | `page` | 頁碼（預設 `1`；超出範圍會自動調整到最後一頁） | `2` |
@@ -74,8 +77,14 @@ npm run backfill:listings -- --apply   # 寫入 SQLite
 | `price_asc` / `price_desc` | 價錢 | `price` |
 | `area_gross_*` | 面積建築 | `grossArea` |
 | `area_saleable_*` | 面積實用 | `saleableArea` |
-| `psf_gross_*` | 呎價建築 | `pricePerGrossSqft` |
-| `psf_saleable_*` | 呎價實用 | `pricePerSaleableSqft` |
+| `psf_gross_*` | 呎價建築 | 售價÷可信建築面積（[`listing-psf.ts`](../src/lib/listing-psf.ts)） |
+| `psf_saleable_*` | 呎價實用 | 售價÷可信實用面積 |
+
+列表先**摺疊**同單位重複盤（保留最新一則放盤作為卡片資料），再依上表**排序**，因此排序與卡片顯示的價錢／呎價一致（舊流程先排序再摺疊會令群組位置與顯示值脫節）。面積矛盾（實用＞建築）時不會用錯誤呎價排序或篩選。
+
+儲存為 `未知地區` 的樓盤會在**讀取時**以標題、地址、屋苑欄位及屋苑 histogram 推斷地區（[`listing-effective-location.ts`](../src/lib/listing-effective-location.ts)）；代理文案、巴士路線表及通勤宣傳句中的地名不會採用（[`district-inference.ts`](../src/lib/district-inference.ts)）。推斷結果用於卡片顯示及地區篩選，無需改寫 DB。
+
+`district=某區` 時會快取「未知 → 推斷地區」對照（[`listing-unknown-district-cache.ts`](../src/lib/listing-unknown-district-cache.ts)），SQL 只載入該區的已知列與推斷命中的 id，避免每次列表請求摺疊全部未知地區列。伺服器啟動時會預熱此快取並在到期前背景重建，令冷啟動後的 `district=` API 延遲接近溫快取。路名中借用他區地名者（太子道東、銅鑼灣山路、大埔道／大埔公路、天后廟道、啟德道、元朗青山公路等）不當地區；同區道路（康城路、荔枝角道、灣仔道等）仍保留。地址街名提示與校網錨定後，模板盤標題（如「筍價兩房」）不得覆寫。物業自有描述或「全○○同類」標題連描述屋苑時可補回地區。伺服器 `register` 會等待未知地區對照快取預熱；另會把對照表寫入 `.next/cache` 並在重啟時先載入，令重啟後首個 `district=` 請求無需等待全量重算。`singleDistrictMention` 按欄位合併標題、屋苑、地址與物業描述；描述內提及須通過 description-context 過濾（巴士路線、校網括號、太子站／分行、主要代理區域、樓市評論等），且不得與地址／標題地區矛盾。標題如 leading「銅鑼灣套房」「銅鑼灣(禮賢大厦)洋樓」「旺角One Soho」為租盤產品名，非地址；「主人套房」「一房一廳靓套房」內的套房不觸發。德輔道西、廣東道按門牌分段（廣東道無門牌或中間段不硬編地區）。巴域街僅 One Soho／朗豪坊→旺角；荷李活道→上環；庄士敦道→灣仔；太子站不作太子區；描述內「太子道西」不作太子區；模板「區名+兩房」不因「歡迎合作」誤判。實用＞建築時不顯示呎價且不參與呎價篩選。回歸見 `listing-inference-regression.test.ts`。`district=未知地區` 會先 SQL 限縮儲存值，再排除已推斷出地區的 id。儲存地區未知時會載入屋苑 histogram（含已知名稱屋苑）。
 
 預設不再按 `fetchedAt`（同步批次時間）排序，避免同一輪 sync 的樓盤順序錯亂。同步時會從列表卡「N 分鐘前 刊登」解析更精確的 `postedAt`。
 

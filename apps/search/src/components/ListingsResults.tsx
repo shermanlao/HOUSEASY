@@ -119,6 +119,13 @@ export function ListingsResults({
           · 已隱藏 {result.hideViewedHiddenCount} 個已睇樓盤
         </span>
       ) : null}
+      {result.ageFilterUnknownIncluded != null &&
+      result.ageFilterUnknownIncluded > 0 ? (
+        <span className="text-slate-400">
+          {" "}
+          · 含 {result.ageFilterUnknownIncluded} 個樓齡未明盤
+        </span>
+      ) : null}
     </>
   );
 

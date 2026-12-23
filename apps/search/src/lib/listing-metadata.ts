@@ -50,6 +50,8 @@ export interface ListingMetadata {
   schoolNets?: SchoolNet[];
   estateProfile?: EstateProfile;
   nearbyPois?: NearbyPoi[];
+  /** Shortest 港鐵／地鐵 walking minutes from 28Hse nearby POI copy when present. */
+  nearestMtrWalkMinutes?: number;
   estateDetailUrl?: string;
 }
 

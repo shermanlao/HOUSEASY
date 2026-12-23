@@ -88,6 +88,8 @@ export default async function ListingDetailPage({
           listing={{
             type: listing.type,
             price: listing.price,
+            title: listing.title,
+            description: listing.description,
             saleableArea: sections.fields.saleableArea,
             grossArea: sections.fields.grossArea,
             rooms: sections.fields.rooms,

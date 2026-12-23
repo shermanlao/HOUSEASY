@@ -245,6 +245,41 @@ export function ListingFilterFields({
       </div>
 
       <div className="space-y-3">
+        <p className="text-sm font-medium text-slate-800">呎價</p>
+        <div className="flex flex-wrap gap-2">
+          {(["saleable", "gross"] as const).map((type) => (
+            <button
+              key={`psf-${type}`}
+              type="button"
+              onClick={() => onPatch({ psfAreaType: type })}
+              className={`rounded-full border px-3 py-1 text-xs font-medium ${
+                (draft.psfAreaType ?? "saleable") === type
+                  ? "border-slate-800 bg-slate-800 text-white"
+                  : "border-slate-200 text-slate-600"
+              }`}
+            >
+              {type === "saleable" ? "實用呎價" : "建築呎價"}
+            </button>
+          ))}
+        </div>
+        <FilterRangeInput
+          label="呎價範圍（港元／平方呎）"
+          minLabel="最低呎價"
+          maxLabel="最高呎價"
+          minPlaceholder="例如 8000"
+          maxPlaceholder="例如 12000"
+          unit="raw"
+          minValue={draft.minPsf}
+          maxValue={draft.maxPsf}
+          onMinChange={(minPsf) => onPatch({ minPsf })}
+          onMaxChange={(maxPsf) => onPatch({ maxPsf })}
+        />
+        <p className="text-xs text-slate-500">
+          以售價除以可信面積計算；面積資料矛盾時唔會用錯呎價。
+        </p>
+      </div>
+
+      <div className="space-y-3">
         <p className="text-sm font-medium text-slate-800">面積</p>
         <div className="flex flex-wrap gap-2">
           {(["saleable", "gross"] as const).map((type) => (
@@ -346,6 +381,44 @@ export function ListingFilterFields({
       </label>
 
       <div className="space-y-0">
+        <FilterSidebarSection title="港鐵步行">
+          <p className="text-xs text-slate-500">
+            依 28Hse 配套區塊「港鐵／地鐵站 X 分鐘步行」；無資料嘅盤唔會入篩選結果。
+          </p>
+          <div className="mt-2 flex flex-wrap gap-2">
+            {[
+              { label: "不限", value: undefined },
+              { label: "5 分鐘內", value: 5 },
+              { label: "10 分鐘內", value: 10 },
+              { label: "15 分鐘內", value: 15 },
+            ].map((preset) => (
+              <PresetChip
+                key={preset.label}
+                label={preset.label}
+                active={draft.maxMtrWalk === preset.value}
+                onClick={() => onPatch({ maxMtrWalk: preset.value })}
+              />
+            ))}
+          </div>
+          <label className="mt-2 flex flex-col gap-1 text-xs text-slate-600">
+            最長步行（分鐘）
+            <input
+              type="number"
+              min={1}
+              max={60}
+              className="rounded-lg border border-slate-300 px-3 py-2 text-sm"
+              placeholder="例如 8"
+              value={draft.maxMtrWalk ?? ""}
+              onChange={(e) => {
+                const v = e.target.value.trim();
+                onPatch({
+                  maxMtrWalk: v ? parseInt(v, 10) : undefined,
+                });
+              }}
+            />
+          </label>
+        </FilterSidebarSection>
+
         <FilterSidebarSection title="樓齡">
           <div className="flex flex-wrap gap-2">
             {H28_AGE_PRESETS.map((preset) => (

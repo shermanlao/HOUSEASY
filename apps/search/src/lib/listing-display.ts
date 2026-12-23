@@ -3,6 +3,12 @@ import {
   parseRoomsFromText,
   parseSaleableAreaFromText,
 } from "@/lib/normalize";
+import { resolveEstateAge } from "@/lib/listing-estate-age";
+import {
+  hasContradictoryAreas,
+  trustedGrossArea,
+  trustedSaleableArea,
+} from "@/lib/listing-psf";
 import type { ListingMetadata } from "@/lib/listing-metadata";
 
 export interface ListingSectionSource {
@@ -105,10 +111,30 @@ interface ListingFieldSource {
 export function resolveListingFields(listing: ListingFieldSource) {
   const text = `${listing.title} ${listing.description ?? ""}`;
 
+  const rawSaleable =
+    listing.saleableArea ?? parseSaleableAreaFromText(text) ?? null;
+  const rawGross = listing.grossArea ?? parseGrossAreaFromText(text) ?? null;
+  const psfInput = {
+    type: "sale",
+    price: null,
+    saleableArea: rawSaleable,
+    grossArea: rawGross,
+  };
+
   return {
-    saleableArea:
-      listing.saleableArea ?? parseSaleableAreaFromText(text) ?? null,
-    grossArea: listing.grossArea ?? parseGrossAreaFromText(text) ?? null,
+    saleableArea: trustedSaleableArea(psfInput) ?? rawSaleable,
+    grossArea: trustedGrossArea(psfInput) ?? rawGross,
+    rawSaleableArea: rawSaleable,
+    rawGrossArea: rawGross,
+    areasContradictory: hasContradictoryAreas(rawSaleable, rawGross),
     rooms: listing.rooms ?? parseRoomsFromText(text) ?? null,
   };
+}
+
+export function resolveListingEstateAge(listing: ListingSectionSource): number | null {
+  return resolveEstateAge({
+    estateAge: listing.estateAge,
+    title: listing.title,
+    description: listing.description,
+  });
 }

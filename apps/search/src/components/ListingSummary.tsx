@@ -1,5 +1,6 @@
 import { ListingImageGallery } from "@/components/ListingImageGallery";
-import { formatPrice } from "@/lib/constants";
+import { formatListingPrice } from "@/lib/listing-price-display";
+import { resolvePricePerSaleableSqft } from "@/lib/listing-psf";
 import {
   getListingHeadline,
   getListingSubtitle,
@@ -15,6 +16,8 @@ interface ListingSummaryProps {
     priceDisplay: string;
     externalId: string;
     pricePerSaleableSqft?: number | null;
+    saleableArea?: number | null;
+    grossArea?: number | null;
     sourceUpdatedAt?: Date | string | null;
     postedAt?: Date | string | null;
     viewCount?: number | null;
@@ -92,13 +95,16 @@ export function ListingSummary({ listing }: ListingSummaryProps) {
 
           <div>
             <p className="text-3xl font-bold text-slate-900">
-              {listing.priceDisplay || formatPrice(listing.price)}
+              {formatListingPrice(listing.type, listing.price, listing.priceDisplay)}
             </p>
-            {listing.pricePerSaleableSqft && (
+            {(() => {
+              const psf = resolvePricePerSaleableSqft(listing);
+              return psf ? (
               <p className="mt-1 text-sm text-slate-500">
-                實用呎價 @{listing.pricePerSaleableSqft.toLocaleString()} 元
+                實用呎價 @{psf.toLocaleString()} 元
               </p>
-            )}
+              ) : null;
+            })()}
           </div>
 
           <p className="text-sm text-slate-500">

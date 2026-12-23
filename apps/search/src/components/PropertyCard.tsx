@@ -1,10 +1,15 @@
 import Link from "next/link";
 import { ListingPhoto } from "@/components/ListingPhoto";
 import { DataSourceBadge } from "./DataSourceBadge";
-import { formatPrice, formatSqft } from "@/lib/constants";
+import { formatSqft } from "@/lib/constants";
 import { getRegionForDistrict } from "@/lib/hk-regions";
 import { buildListingFilterHref } from "@/lib/listing-filters-shared";
-import { getListingHeadline, resolveListingFields } from "@/lib/listing-display";
+import {
+  getListingHeadline,
+  resolveListingEstateAge,
+  resolveListingFields,
+} from "@/lib/listing-display";
+import { formatListingPrice } from "@/lib/listing-price-display";
 import type { ListingMetadata } from "@/lib/listing-metadata";
 import type { ReactNode } from "react";
 
@@ -17,6 +22,7 @@ interface PropertyCardProps {
   district: string;
   estate: string;
   saleableArea: number | null;
+  grossArea?: number | null;
   estateAge?: number | null;
   metadata?: ListingMetadata;
   imageUrls?: string[];
@@ -106,6 +112,7 @@ export function PropertyCard({
   district,
   estate,
   saleableArea,
+  grossArea = null,
   estateAge,
   metadata,
   imageUrls = [],
@@ -123,6 +130,12 @@ export function PropertyCard({
   const fields = resolveListingFields({
     title,
     saleableArea,
+    grossArea,
+  });
+  const displayAge = resolveListingEstateAge({
+    title,
+    estateAge,
+    description: null,
   });
   const coverImage = imageUrls[0];
   const region = metadata?.region ?? getRegionForDistrict(district);
@@ -205,13 +218,16 @@ export function PropertyCard({
       </p>
 
       <p className="mt-3 text-xl font-bold text-slate-900">
-        {priceDisplay || formatPrice(price)}
+        {formatListingPrice(type, price, priceDisplay)}
       </p>
       <p className="mt-1 text-sm text-slate-500">
         實用面積：{formatSqft(fields.saleableArea)}
+        {fields.areasContradictory ? (
+          <span className="text-amber-700"> （面積資料矛盾）</span>
+        ) : null}
       </p>
 
-      {(hasDistrict || region || estateAge != null) && (
+      {(hasDistrict || region || displayAge != null) && (
         <p className="mt-1 text-sm text-slate-500">
           {hasDistrict || region ? (
             <>
@@ -239,8 +255,8 @@ export function PropertyCard({
               ) : null}
             </>
           ) : null}
-          {(hasDistrict || region) && estateAge != null ? " · " : null}
-          {estateAge != null ? `樓齡：${estateAge} 年` : null}
+          {(hasDistrict || region) && displayAge != null ? " · " : null}
+          {displayAge != null ? `樓齡：${displayAge} 年` : null}
         </p>
       )}
 

@@ -48,7 +48,7 @@ export function isWeakOrPlaceholderPrice(
   price: number | null | undefined,
   priceDisplay: string | null | undefined
 ): boolean {
-  if (price == null) return true;
+  if (price == null || price === 0) return true;
   if (isNegotiablePriceDisplay(priceDisplay)) return true;
   if (isPlaceholderPriceDisplay(priceDisplay, type)) return true;
   if (salePriceLooksLikeRent(type, price, priceDisplay)) return true;

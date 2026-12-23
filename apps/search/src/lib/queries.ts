@@ -1,8 +1,16 @@
 import { prisma } from "@/lib/db";
 import { parseImageUrlLinks } from "@/lib/image-urls";
 import { getDistrictsForRegion } from "@/lib/hk-regions";
-import { buildListingOrderBy, buildListingWhere } from "@/lib/listing-filter-query";
-import { UNKNOWN_DISTRICT } from "@/lib/district-inference";
+import {
+  buildListingOrderBy,
+  buildListingWhereWithInferred,
+} from "@/lib/listing-filter-query";
+import {
+  isUnknownDistrict,
+  isUnknownEstate,
+  UNKNOWN_DISTRICT,
+} from "@/lib/district-inference";
+import { getUnknownDistrictResolutionCache } from "@/lib/listing-unknown-district-cache";
 import { getDuplicateGroupKey } from "@/lib/listing-duplicate-key";
 import type { ListingCollapseSlice } from "@/lib/listing-collapse";
 import { getCollapsedListingSlices } from "@/lib/listing-collapse-cache";
@@ -22,11 +30,59 @@ import {
   filterCollapsedSlicesForViewed,
   type ViewedExclusionInput,
 } from "@/lib/listing-viewed-filter";
+import {
+  countUnknownAgeIncluded,
+  filterCollapsedListingSlices,
+} from "@/lib/listing-post-collapse-filters";
+import { resolveEffectiveLocation } from "@/lib/listing-effective-location";
+import { getEstateDistrictIndex } from "@/lib/listing-estate-index-cache";
 
 export type { ListingFilters } from "@/lib/listing-filters-shared";
 
+function applyEffectiveLocation<
+  T extends {
+    district: string;
+    estate: string;
+    title: string;
+    description?: string | null;
+    address?: string | null;
+    tags?: string[] | string;
+    metadata?: ListingMetadata;
+  },
+>(item: T, index?: Awaited<ReturnType<typeof getEstateDistrictIndex>>) {
+  const tags = Array.isArray(item.tags)
+    ? item.tags
+    : parseListingTags(typeof item.tags === "string" ? item.tags : undefined);
+  const effective = resolveEffectiveLocation({
+    district: item.district,
+    estate: item.estate,
+    title: item.title,
+    description: item.description,
+    address: item.address,
+    metadata: item.metadata,
+    tags,
+    estateDistrictIndex: index,
+  });
+  const metadata = {
+    ...(item.metadata ?? {}),
+    ...(effective.region ? { region: effective.region } : {}),
+    ...(effective.districtInferred ? { districtInferred: true } : {}),
+  };
+  return {
+    ...item,
+    district: effective.district,
+    estate: effective.estate,
+    metadata,
+  };
+}
+
 function parseListingRecord<
   T extends {
+    district: string;
+    estate: string;
+    title: string;
+    description?: string | null;
+    address?: string | null;
     imageUrls: string;
     tags?: string;
     metadata?: string;
@@ -34,13 +90,13 @@ function parseListingRecord<
     floorLevel?: string | null;
     propertyRefNo?: string | null;
   },
->(item: T) {
+>(item: T, index?: Awaited<ReturnType<typeof getEstateDistrictIndex>>) {
   const rawTags = parseListingTags(item.tags);
   const metadata = parseListingMetadata(item.metadata) as ListingMetadata;
   if (!metadata.propertyRefNo && item.propertyRefNo?.trim()) {
     metadata.propertyRefNo = item.propertyRefNo.trim();
   }
-  return {
+  const parsed = {
     ...item,
     imageUrls: parseImageUrlLinks(item.imageUrls),
     tags: refineListingTags({
@@ -50,6 +106,14 @@ function parseListingRecord<
     }),
     metadata,
   };
+  return applyEffectiveLocation(parsed, index);
+}
+
+function listingRowNeedsEstateHistogram(row: {
+  district: string;
+  estate: string;
+}): boolean {
+  return isUnknownDistrict(row.district);
 }
 
 function countsFromCollapsed(collapsed: ListingCollapseSlice[]) {
@@ -73,10 +137,25 @@ async function fetchFullListingsByIds(ids: string[]) {
     include: { source: true },
   });
   const byId = new Map(fullRows.map((r) => [r.id, r]));
-  return ids
-    .map((id) => byId.get(id))
-    .filter((r): r is NonNullable<typeof r> => r != null)
-    .map(parseListingRecord);
+  let estateDistrictIndex: Awaited<
+    ReturnType<typeof getEstateDistrictIndex>
+  > | null = null;
+  const getIndex = async () => {
+    if (!estateDistrictIndex) {
+      estateDistrictIndex = await getEstateDistrictIndex();
+    }
+    return estateDistrictIndex;
+  };
+  const out = [];
+  for (const id of ids) {
+    const row = byId.get(id);
+    if (!row) continue;
+    const index = listingRowNeedsEstateHistogram(row)
+      ? await getIndex()
+      : undefined;
+    out.push(parseListingRecord(row, index));
+  }
+  return out;
 }
 
 export async function getDistinctDistricts(region?: string) {
@@ -140,12 +219,38 @@ export async function getListings(
   const pageSize = filters.pageSize ?? 12;
   const sortKey = (filters.sort ?? "latest") as H28Sort;
   const keywordIds = filters.q ? await listingIdsForKeywordQuery(filters.q) : null;
-  const where = buildListingWhere({ ...filters, q: undefined }, keywordIds);
+  const where = await buildListingWhereWithInferred(
+    { ...filters, q: undefined },
+    keywordIds
+  );
   const usePublicCache = listingFiltersUsePublicCollapseCache(filters, keywordIds);
 
   let collapsed = await getCollapsedListingSlices(where, sortKey, {
     usePublicCache,
   });
+
+  if (filters.district === UNKNOWN_DISTRICT) {
+    const cache = await getUnknownDistrictResolutionCache();
+    collapsed = collapsed.filter((row) => cache.isStillUnknown(row.id));
+  }
+
+  const filtersForPostCollapse = { ...filters, district: undefined };
+
+  const needsPostCollapse =
+    filters.minPsf != null ||
+    filters.maxPsf != null ||
+    filters.maxMtrWalk != null ||
+    filters.minAge != null ||
+    filters.maxAge != null;
+
+  let ageFilterUnknownIncluded: number | undefined;
+  if (needsPostCollapse) {
+    collapsed = filterCollapsedListingSlices(collapsed, filtersForPostCollapse, {});
+  }
+  if (filters.minAge != null || filters.maxAge != null) {
+    ageFilterUnknownIncluded = countUnknownAgeIncluded(collapsed, filters);
+  }
+
   let hideViewedHiddenCount: number | undefined;
   let totalBeforeHideViewed: number | undefined;
   if (filters.hideViewed && viewedExclusion) {
@@ -175,6 +280,7 @@ export async function getListings(
     totalPages,
     hideViewedHiddenCount,
     totalBeforeHideViewed,
+    ageFilterUnknownIncluded,
   };
 }
 
@@ -247,7 +353,10 @@ export async function getListingById(id: string) {
     include: { source: true },
   });
   if (!item) return null;
-  return parseListingRecord(item);
+  const index = listingRowNeedsEstateHistogram(item)
+    ? await getEstateDistrictIndex()
+    : undefined;
+  return parseListingRecord(item, index);
 }
 
 export async function getRelatedListings(
@@ -270,7 +379,17 @@ export async function getRelatedListings(
     take: limit,
   });
 
-  return items.map(parseListingRecord);
+  let estateDistrictIndex: Awaited<
+    ReturnType<typeof getEstateDistrictIndex>
+  > | null = null;
+  const out = [];
+  for (const row of items) {
+    const index = listingRowNeedsEstateHistogram(row)
+      ? (estateDistrictIndex ??= await getEstateDistrictIndex())
+      : undefined;
+    out.push(parseListingRecord(row, index));
+  }
+  return out;
 }
 
 /** @deprecated Prefer getHomePageListingData for a single collapse pass. */
