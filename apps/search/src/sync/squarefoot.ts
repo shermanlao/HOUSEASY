@@ -1,6 +1,7 @@
 import * as cheerio from "cheerio";
 import { prisma } from "@/lib/db";
 import { logSync } from "@/lib/sync-progress";
+import { assertSyncNotAborted } from "@/lib/sync-run-context";
 import {
   normalizeDistrict,
   normalizeEstate,
@@ -115,6 +116,7 @@ export async function syncSquarefootListings(
     const allListings: ScrapedListing[] = [];
 
     for (const page of SF_LIST_PAGES) {
+      assertSyncNotAborted();
       const label = page.type === "sale" ? "售" : "租";
       logSync("squarefoot", `${label} — ${page.url}`);
       const response = await fetchWithCompliance(page.url);
@@ -139,6 +141,7 @@ export async function syncSquarefootListings(
     let skippedKnown = incremental ? allListings.length - toProcess.length : 0;
 
     for (const listing of toProcess) {
+      assertSyncNotAborted();
       const duplicate = await prisma.propertyListing.findFirst({
         where: {
           sourceId: "28hse",

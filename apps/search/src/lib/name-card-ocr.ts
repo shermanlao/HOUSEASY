@@ -6,18 +6,24 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { promisify } from "node:util";
 import { Jimp } from "jimp";
-import Tesseract, { createWorker } from "tesseract.js";
+import Tesseract from "tesseract.js";
 import { getEnvTimeoutMs, promiseWithTimeout } from "@/lib/async-timeout";
 import { tesseractNodeWorkerOptions } from "@/lib/tesseract-node-paths";
+import {
+  beginTesseractWorkerSpawnTracking,
+  invalidateTesseractCreateWorkerModuleCache,
+  loadTesseractCreateWorker,
+  terminateTrackedWorkers,
+  type TesseractCreateWorkerFn,
+} from "@/lib/tesseract-worker-tracker";
 import { normalizeHongKongWhatsAppDigits } from "@/lib/whatsapp-contact";
 
 const DEFAULT_TESSERACT_JS_OCR_TIMEOUT_MS = 45_000;
 
 type TesseractRecognize = typeof Tesseract.recognize;
-type CreateWorkerFn = typeof createWorker;
 
 let tesseractRecognizeOverride: TesseractRecognize | null = null;
-let createWorkerOverride: CreateWorkerFn | null = null;
+let createWorkerOverride: TesseractCreateWorkerFn | null = null;
 
 /** @internal Tests only — simulate a hung tesseract.js worker. */
 export function setTesseractRecognizeForTests(
@@ -27,7 +33,9 @@ export function setTesseractRecognizeForTests(
 }
 
 /** @internal Tests only */
-export function setCreateWorkerForTests(fn: CreateWorkerFn | null): void {
+export function setCreateWorkerForTests(
+  fn: TesseractCreateWorkerFn | null
+): void {
   createWorkerOverride = fn;
 }
 
@@ -83,26 +91,39 @@ async function tesseractJsOcr(
     }
   }
 
-  let worker: Awaited<ReturnType<typeof createWorker>> | undefined;
+  const spawnScope = beginTesseractWorkerSpawnTracking();
+  let workerApi: Awaited<ReturnType<TesseractCreateWorkerFn>> | undefined;
+  let createPending: Promise<unknown> | undefined;
   try {
-    const create = createWorkerOverride ?? createWorker;
-    worker = await promiseWithTimeout(
-      create(languages, 1, workerOptions),
-      timeoutMs,
-      "tesseract.js createWorker"
-    );
-    const result = await promiseWithTimeout(
-      worker.recognize(imageBuffer),
-      timeoutMs,
-      "tesseract.js OCR"
-    );
-    return result.data.text ?? "";
-  } catch {
-    return "";
-  } finally {
-    if (worker) {
-      void worker.terminate().catch(() => {});
+    const create = createWorkerOverride ?? loadTesseractCreateWorker();
+    try {
+      const createPromise = create(languages, 1, workerOptions);
+      createPending = createPromise;
+      void createPromise.catch(() => {});
+      workerApi = await promiseWithTimeout(
+        createPromise,
+        timeoutMs,
+        "tesseract.js createWorker"
+      );
+      const result = await promiseWithTimeout(
+        workerApi.recognize(imageBuffer),
+        timeoutMs,
+        "tesseract.js OCR"
+      );
+      return result.data.text ?? "";
+    } catch {
+      await terminateTrackedWorkers(spawnScope.spawned);
+      return "";
+    } finally {
+      if (workerApi) {
+        void workerApi.terminate().catch(() => {});
+      }
+      await terminateTrackedWorkers(spawnScope.spawned);
     }
+  } finally {
+    spawnScope.restore();
+    invalidateTesseractCreateWorkerModuleCache();
+    void createPending;
   }
 }
 

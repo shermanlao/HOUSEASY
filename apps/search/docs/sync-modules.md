@@ -104,6 +104,7 @@
 
 - `next.config.ts` — `serverExternalPackages` 含 `tesseract.js`、`tesseract.js-core`、`jimp`
 - `src/lib/tesseract-node-paths.ts` — 以 `process.cwd()`／向上搜尋 `node_modules` 解析 worker；**永遠**傳入 `workerPath`，不回落到空 options
+- `src/lib/tesseract-worker-tracker.ts` — 追蹤 `spawnWorker` 並在 OCR 逾時時 `terminate()`（含 createWorker 未 resolve 的啟動掛起）
 - `built-tesseract-bundle.test.ts` — build 後檢查 `.next/server/chunks` 無 webpack module id worker 解析
 
 首次全量同步可能需 45–90 分鐘；進度 log 可確認程序仍在運行。

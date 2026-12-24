@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { execSync } from "node:child_process";
-import { existsSync } from "node:fs";
+import { existsSync, statSync } from "node:fs";
 import { readdir, readFile } from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -12,10 +12,42 @@ const APP_ROOT = path.resolve(
   ".."
 );
 const CHUNKS_DIR = path.join(APP_ROOT, ".next", "server", "chunks");
+const BUILD_ID_FILE = path.join(APP_ROOT, ".next", "BUILD_ID");
+
+/** Sources that must be reflected in the server bundle worker resolver. */
+const BUNDLE_FRESHNESS_SOURCES = [
+  path.join(APP_ROOT, "src", "lib", "tesseract-node-paths.ts"),
+  path.join(APP_ROOT, "next.config.ts"),
+];
 
 /** Webpack-style module id passed to path.dirname — breaks worker resolution. */
 const BROKEN_BUNDLE_WORKER_RESOLVER =
   /dirname\(\d+\)[\s\S]{0,120}worker-script[\s\S]{0,40}index\.js/;
+
+function bundleArtifactsStale(): boolean {
+  if (!existsSync(CHUNKS_DIR) || !existsSync(BUILD_ID_FILE)) {
+    return true;
+  }
+  const buildMtime = statSync(BUILD_ID_FILE).mtimeMs;
+  return BUNDLE_FRESHNESS_SOURCES.some((source) => {
+    if (!existsSync(source)) return true;
+    return statSync(source).mtimeMs > buildMtime;
+  });
+}
+
+function ensureProductionBuild(): void {
+  if (bundleArtifactsStale()) {
+    execSync("npm run build", { cwd: APP_ROOT, stdio: "pipe" });
+  }
+  assert.ok(
+    existsSync(CHUNKS_DIR) && existsSync(BUILD_ID_FILE),
+    ".next production build missing after ensureProductionBuild"
+  );
+  assert.ok(
+    !bundleArtifactsStale(),
+    "build artifacts are still older than tesseract path sources — rebuild failed or skewed mtimes"
+  );
+}
 
 async function readChunkSources(): Promise<{ file: string; text: string }[]> {
   const names = await readdir(CHUNKS_DIR);
@@ -30,10 +62,7 @@ async function readChunkSources(): Promise<{ file: string; text: string }[]> {
 
 describe("built Next server bundle (tesseract worker path)", () => {
   it("does not resolve worker via webpack module id; uses node_modules path", async () => {
-    if (!existsSync(CHUNKS_DIR)) {
-      execSync("npm run build", { cwd: APP_ROOT, stdio: "pipe" });
-    }
-    assert.ok(existsSync(CHUNKS_DIR), ".next/server/chunks missing after build");
+    ensureProductionBuild();
 
     const chunks = await readChunkSources();
     const tesseractChunks = chunks.filter((c) =>

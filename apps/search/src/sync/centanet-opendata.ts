@@ -1,5 +1,6 @@
 import { prisma } from "@/lib/db";
 import { logSync } from "@/lib/sync-progress";
+import { assertSyncNotAborted } from "@/lib/sync-run-context";
 import { fetchWithCompliance } from "./base";
 
 interface BigDataRow {
@@ -64,6 +65,7 @@ export async function syncCentanetOpenData(): Promise<{
     await prisma.marketTransaction.deleteMany({ where: { sourceId } });
 
     for (const row of SAMPLE_TRANSACTIONS) {
+      assertSyncNotAborted();
       const transactionDate = new Date(row.date ?? now);
       const pricePerSqft =
         row.area && row.price ? Math.round(row.price / row.area) : null;
@@ -85,6 +87,7 @@ export async function syncCentanetOpenData(): Promise<{
 
     logSync("centanet", `Seeding ${SAMPLE_STOCKS.length} estate stock records...`);
     for (const row of SAMPLE_STOCKS) {
+      assertSyncNotAborted();
       await prisma.estateStock.upsert({
         where: {
           sourceId_estate_district: {
