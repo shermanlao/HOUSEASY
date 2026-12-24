@@ -48,8 +48,15 @@ import {
 import { isIncrementalSyncMode, type SyncFetchMode } from "@/lib/sync-mode";
 import { primaryAgentContactFromHtml } from "@/lib/h28-agent-blocks";
 import { normalizeAgentLicense } from "@/lib/ricacorp-agent";
+import { getEnvTimeoutMs, promiseWithTimeout } from "@/lib/async-timeout";
+import { assertSyncNotAborted } from "@/lib/sync-run-context";
 import { enrichAgentWhatsAppForStoredListing } from "@/lib/h28-agent-sibling-whatsapp";
 import { fetchWithCompliance } from "./base";
+
+const H28_AGENT_ENRICH_TIMEOUT_MS = getEnvTimeoutMs(
+  "H28_AGENT_ENRICH_TIMEOUT_MS",
+  120_000
+);
 
 export interface ScrapedTransaction {
   estate: string;
@@ -966,6 +973,8 @@ export async function syncH28Listings(
     );
 
     for (const listing of allListings) {
+      assertSyncNotAborted();
+
       const existing = await prisma.propertyListing.findUnique({
         where: {
           sourceId_externalId: {
@@ -994,14 +1003,18 @@ export async function syncH28Listings(
           if (detailData.metadata?.agentContact || existing?.metadata) {
             const storedContact = parseListingMetadata(existing?.metadata)
               .agentContact;
-            const agentContact = await enrichAgentWhatsAppForStoredListing({
-              html: detailHtml,
-              externalId: listing.externalId,
-              type: listing.type,
-              storedContact,
-              parsedContact: detailData.metadata?.agentContact,
-              listingId: existing?.id ?? "",
-            });
+            const agentContact = await promiseWithTimeout(
+              enrichAgentWhatsAppForStoredListing({
+                html: detailHtml,
+                externalId: listing.externalId,
+                type: listing.type,
+                storedContact,
+                parsedContact: detailData.metadata?.agentContact,
+                listingId: existing?.id ?? "",
+              }),
+              H28_AGENT_ENRICH_TIMEOUT_MS,
+              `28Hse agent enrich ${listing.externalId}`
+            ).catch(() => storedContact ?? detailData.metadata?.agentContact ?? {});
             detailData.metadata = {
               ...detailData.metadata,
               agentContact,

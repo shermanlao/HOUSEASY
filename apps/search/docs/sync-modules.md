@@ -91,5 +91,23 @@
 
 - `H28_SYNC_PROGRESS_EVERY` — 詳情/upsert 階段每隔幾筆 log 一次（預設 `25`）
 - `H28_MAX_LIST_PAGES` — 列表分頁上限（預設 `100`）
+- `H28_AGENT_ENRICH_TIMEOUT_MS` — 單筆詳情代理 WhatsApp／名片 enrichment 上限（預設 `120000`）；逾時則保留列表／既有 DB 聯絡資料，不阻塞整次同步
+- `SYNC_MAX_DURATION_MS` — 可選整次 in-process 同步上限（預設 `0`＝不截斷）；實際增量可跑數小時。若設為正數，會發 abort signal 並在 run **結束後** 才釋放鎖（避免兩次同步同時寫 SQLite）
+- `TESSERACT_JS_OCR_TIMEOUT_MS` — 單次 `tesseract.js` OCR 上限（預設 `45000`）；逾時會 `worker.terminate()`
+- `TESSERACT_WORKER_PATH` — 覆寫 Node worker 腳本絕對路徑（預設從 `process.cwd()/node_modules/...` 解析）
+
+## Next.js 內建排程與 OCR
+
+`next start` 會打包應用程式碼。勿用 `createRequire(import.meta.url)` 解析 worker（bundler 會變成 `path.dirname(<moduleId>)` 而失效）。`tesseract.js` 本體仍應保持 external。
+
+緩解：
+
+- `next.config.ts` — `serverExternalPackages` 含 `tesseract.js`、`tesseract.js-core`、`jimp`
+- `src/lib/tesseract-node-paths.ts` — 以 `process.cwd()`／向上搜尋 `node_modules` 解析 worker；**永遠**傳入 `workerPath`，不回落到空 options
+- `src/lib/tesseract-cjs-loader.ts` — 以 `Module._load` 從磁碟載入 `tesseract.js` CJS（勿用 `createRequire`，bundler 會 stub 成無法解析的 module id）
+- `src/lib/tesseract-worker-tracker.ts` — 經 CJS loader 追蹤 `spawnWorker` 並在 OCR 逾時時 `terminate()`（含 createWorker 未 resolve 的啟動掛起）
+- `src/app/api/internal/ocr-smoke/route.ts` — `OCR_SMOKE_ROUTE=1` 時對內 OCR 煙霧測試（Cherrie fixture）
+- `built-tesseract-bundle.test.ts` — OCR／tracker 相關源碼變更時強制 rebuild；檢查 chunks 使用 `_load` 而非 webpack subpath require
+- `built-server-ocr-smoke.test.ts` — `next start` 對 production bundle 實際跑名片 OCR，失敗則測試掛掉
 
 首次全量同步可能需 45–90 分鐘；進度 log 可確認程序仍在運行。

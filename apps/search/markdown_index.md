@@ -47,7 +47,14 @@
 | 同步快取策略 | `src/lib/sync-policy.ts` | 本地 DB 快取有效期與是否需抓取 |
 | 同步模式 | `src/lib/sync-mode.ts` | 全量 vs 增量（排程／dev-if-stale） |
 | 同步排程 | `src/lib/sync-scheduler.ts` | node-cron 每小時 incremental |
+| 同步執行鎖 | `src/lib/sync-runner.ts`, `src/lib/sync-run-context.ts` | in-process `isSyncing`；可選 `SYNC_MAX_DURATION_MS` cooperative abort |
+| 建置 bundle 檢查 | `src/lib/built-tesseract-bundle.test.ts` | OCR 源變更時 rebuild；驗證 worker 路徑與 `Module._load` CJS 載入 |
+| 建置伺服器 OCR 煙霧 | `src/lib/built-server-ocr-smoke.test.ts` | `next start` + `/api/internal/ocr-smoke`（`OCR_SMOKE_ROUTE=1`） |
+| Tesseract CJS 載入 | `src/lib/tesseract-cjs-loader.ts` | `next start` bundle 下從 `node_modules` 載入 worker／createWorker |
 | 同步進度輸出 | `src/lib/sync-progress.ts` | 終端機即時進度 log（列表頁、upsert 百分比） |
+| OCR 路徑（Node） | `src/lib/tesseract-node-paths.ts` | `next start` 下 explicit `workerPath` |
+| 非同步逾時 | `src/lib/async-timeout.ts` | OCR／同步 step 的 `promiseWithTimeout` |
+| 同步鎖回歸測試 | `src/lib/sync-runner-lock.test.ts` | 排程路徑完成、逾時釋放鎖、重試 |
 | 28Hse 篩選詞彙 | `src/lib/h28-filter-vocabulary.ts` | 篩選組與 canonical 標籤 |
 | 28Hse 標籤擷取 | `src/lib/h28-tag-extraction.ts` | 同步時標籤正規化 |
 | 相片連結 | `src/lib/image-urls.ts` | 同步只存 URL，不下載圖片 |

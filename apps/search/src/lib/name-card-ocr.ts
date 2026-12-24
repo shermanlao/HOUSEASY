@@ -7,7 +7,37 @@ import path from "node:path";
 import { promisify } from "node:util";
 import { Jimp } from "jimp";
 import Tesseract from "tesseract.js";
+import { getEnvTimeoutMs, promiseWithTimeout } from "@/lib/async-timeout";
+import { tesseractNodeWorkerOptions } from "@/lib/tesseract-node-paths";
+import {
+  beginTesseractWorkerSpawnTracking,
+  invalidateTesseractCreateWorkerModuleCache,
+  loadTesseractCreateWorker,
+  terminateTrackedWorkers,
+  type TesseractCreateWorkerFn,
+} from "@/lib/tesseract-worker-tracker";
 import { normalizeHongKongWhatsAppDigits } from "@/lib/whatsapp-contact";
+
+const DEFAULT_TESSERACT_JS_OCR_TIMEOUT_MS = 45_000;
+
+type TesseractRecognize = typeof Tesseract.recognize;
+
+let tesseractRecognizeOverride: TesseractRecognize | null = null;
+let createWorkerOverride: TesseractCreateWorkerFn | null = null;
+
+/** @internal Tests only — simulate a hung tesseract.js worker. */
+export function setTesseractRecognizeForTests(
+  fn: TesseractRecognize | null
+): void {
+  tesseractRecognizeOverride = fn;
+}
+
+/** @internal Tests only */
+export function setCreateWorkerForTests(
+  fn: TesseractCreateWorkerFn | null
+): void {
+  createWorkerOverride = fn;
+}
 
 const execFileAsync = promisify(execFile);
 
@@ -39,13 +69,61 @@ async function tesseractJsOcr(
   imageBuffer: Buffer,
   languages = "eng"
 ): Promise<string> {
+  const timeoutMs = getEnvTimeoutMs(
+    "TESSERACT_JS_OCR_TIMEOUT_MS",
+    DEFAULT_TESSERACT_JS_OCR_TIMEOUT_MS
+  );
+  const workerOptions = {
+    logger: () => {},
+    ...tesseractNodeWorkerOptions(),
+  };
+
+  if (tesseractRecognizeOverride) {
+    try {
+      const result = await promiseWithTimeout(
+        tesseractRecognizeOverride(imageBuffer, languages, workerOptions),
+        timeoutMs,
+        "tesseract.js OCR"
+      );
+      return result.data.text ?? "";
+    } catch {
+      return "";
+    }
+  }
+
+  const spawnScope = beginTesseractWorkerSpawnTracking();
+  let workerApi: Awaited<ReturnType<TesseractCreateWorkerFn>> | undefined;
+  let createPending: Promise<unknown> | undefined;
   try {
-    const result = await Tesseract.recognize(imageBuffer, languages, {
-      logger: () => {},
-    });
-    return result.data.text ?? "";
-  } catch {
-    return "";
+    const create = createWorkerOverride ?? loadTesseractCreateWorker();
+    try {
+      const createPromise = create(languages, 1, workerOptions);
+      createPending = createPromise;
+      void createPromise.catch(() => {});
+      workerApi = await promiseWithTimeout(
+        createPromise,
+        timeoutMs,
+        "tesseract.js createWorker"
+      );
+      const result = await promiseWithTimeout(
+        workerApi.recognize(imageBuffer),
+        timeoutMs,
+        "tesseract.js OCR"
+      );
+      return result.data.text ?? "";
+    } catch {
+      await terminateTrackedWorkers(spawnScope.spawned);
+      return "";
+    } finally {
+      if (workerApi) {
+        void workerApi.terminate().catch(() => {});
+      }
+      await terminateTrackedWorkers(spawnScope.spawned);
+    }
+  } finally {
+    spawnScope.restore();
+    invalidateTesseractCreateWorkerModuleCache();
+    void createPending;
   }
 }
 
