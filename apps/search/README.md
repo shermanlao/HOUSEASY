@@ -64,7 +64,8 @@ npm run sync:all
 | `SYNC_ON_DEV_START` | `true` | 設 `false` 關閉 dev 啟動檢查 |
 | `SYNC_FORCE_ON_DEV_START` | `false` | 設 `true` 強制 dev 啟動時抓取（仍為 incremental if stale path） |
 | `SYNC_SCHEDULER_ENABLED` | `true` | 設 `false` 關閉定時排程 |
-| `SYNC_MAX_DURATION_MS` | `3000000` | 單次 in-process 同步逾時（毫秒）；逾時釋放鎖供下一個 cron 重試 |
+| `SYNC_MAX_DURATION_MS` | `0`（關閉） | 可選整次同步時長上限（毫秒）；設為正數時會 cooperative abort，且**仍會等到本次 run promise 結束才釋放鎖**，避免 SQLite 重疊寫入 |
+| `TESSERACT_WORKER_PATH` | （自動） | 覆寫 `node_modules/tesseract.js/.../worker-script/node/index.js` |
 | `H28_AGENT_ENRICH_TIMEOUT_MS` | `120000` | 單筆詳情代理 enrichment 逾時 |
 | `TESSERACT_JS_OCR_TIMEOUT_MS` | `45000` | 單次名片 `tesseract.js` OCR 逾時 |
 | `SEARCH_ADMIN_TOKEN` | （必填才開放同步 API） | 與 RentalEasy 共用，保護狀態／同步 API |

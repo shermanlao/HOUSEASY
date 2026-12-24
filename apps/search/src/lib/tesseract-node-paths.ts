@@ -1,50 +1,82 @@
-import { createRequire } from "node:module";
-import { access } from "node:fs/promises";
+import { accessSync } from "node:fs";
 import { constants } from "node:fs";
 import path from "node:path";
 
-const nodeRequire = createRequire(import.meta.url);
+const WORKER_REL = path.join(
+  "node_modules",
+  "tesseract.js",
+  "src",
+  "worker-script",
+  "node",
+  "index.js"
+);
 
-let cachedWorkerPath: string | null | undefined;
+let cachedWorkerPath: string | undefined;
+
+function candidateWorkerPaths(): string[] {
+  const explicit = process.env.TESSERACT_WORKER_PATH?.trim();
+  if (explicit) return [explicit];
+
+  const seen = new Set<string>();
+  const add = (p: string) => {
+    const normalized = path.normalize(p);
+    if (!seen.has(normalized)) seen.add(normalized);
+  };
+
+  add(path.join(process.cwd(), WORKER_REL));
+  add(path.join(process.cwd(), "apps", "search", WORKER_REL));
+
+  let dir = process.cwd();
+  for (let depth = 0; depth < 8; depth++) {
+    add(path.join(dir, WORKER_REL));
+    const parent = path.dirname(dir);
+    if (parent === dir) break;
+    dir = parent;
+  }
+
+  return [...seen];
+}
 
 /**
  * Absolute path to tesseract.js Node worker script under node_modules.
- * Next.js bundles tesseract without copying worker-script into `.next`, which breaks OCR
- * in `next start` unless the package stays external and/or workerPath is explicit.
+ * Must not use createRequire(import.meta.url) — Next bundles that into a broken
+ * `path.dirname(<moduleId>)` and OCR falls back to missing `.next/worker-script`.
  */
-export function resolveTesseractNodeWorkerPath(): string | null {
-  if (cachedWorkerPath !== undefined) return cachedWorkerPath;
-  try {
-    const pkgDir = path.dirname(nodeRequire.resolve("tesseract.js/package.json"));
-    const workerPath = path.join(
-      pkgDir,
-      "src",
-      "worker-script",
-      "node",
-      "index.js"
-    );
-    cachedWorkerPath = workerPath;
-    return workerPath;
-  } catch {
-    cachedWorkerPath = null;
-    return null;
+export function resolveTesseractNodeWorkerPath(): string {
+  if (cachedWorkerPath) return cachedWorkerPath;
+
+  for (const candidate of candidateWorkerPaths()) {
+    try {
+      accessSync(candidate, constants.R_OK);
+      cachedWorkerPath = candidate;
+      return candidate;
+    } catch {
+      // try next
+    }
   }
+
+  const fallback = path.join(process.cwd(), WORKER_REL);
+  cachedWorkerPath = fallback;
+  return fallback;
 }
 
-export async function assertTesseractNodeWorkerExists(): Promise<void> {
+export function assertTesseractNodeWorkerExists(): void {
   const workerPath = resolveTesseractNodeWorkerPath();
-  if (!workerPath) {
-    throw new Error("tesseract.js package not found");
-  }
-  await access(workerPath, constants.R_OK);
+  accessSync(workerPath, constants.R_OK);
 }
 
 /** Options passed to Tesseract.recognize / createWorker in Node. */
 export function tesseractNodeWorkerOptions(): {
   workerPath: string;
-  workerBlobURL: boolean;
-} | Record<string, never> {
-  const workerPath = resolveTesseractNodeWorkerPath();
-  if (!workerPath) return {};
-  return { workerPath, workerBlobURL: false };
+  workerBlobURL: false;
+} {
+  return {
+    workerPath: resolveTesseractNodeWorkerPath(),
+    workerBlobURL: false,
+  };
+}
+
+/** @internal Tests only */
+export function resetTesseractWorkerPathCacheForTests(): void {
+  cachedWorkerPath = undefined;
 }

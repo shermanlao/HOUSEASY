@@ -1,6 +1,10 @@
 import { prisma } from "@/lib/db";
-import { getEnvTimeoutMs, promiseWithTimeout } from "@/lib/async-timeout";
+import { getEnvTimeoutMs } from "@/lib/async-timeout";
 import { logSync } from "@/lib/sync-progress";
+import {
+  clearSyncRunContext,
+  startSyncRunContext,
+} from "@/lib/sync-run-context";
 import { syncCentanetOpenData } from "@/sync/centanet-opendata";
 import { syncH28Listings } from "@/sync/h28";
 import { syncSquarefootListings } from "@/sync/squarefoot";
@@ -23,9 +27,10 @@ export type SyncSource = "all" | "h28" | "squarefoot" | "centanet";
 
 let isSyncing = false;
 
-const DEFAULT_SYNC_MAX_DURATION_MS = 50 * 60_000;
+/** Default 0 = no whole-sync cap; long catch-up / full syncs may run for hours. */
+const DEFAULT_SYNC_MAX_DURATION_MS = 0;
 
-function getSyncMaxDurationMs(): number {
+export function getSyncMaxDurationMs(): number {
   return getEnvTimeoutMs("SYNC_MAX_DURATION_MS", DEFAULT_SYNC_MAX_DURATION_MS);
 }
 
@@ -36,6 +41,7 @@ export function isSyncInProgress(): boolean {
 /** @internal Tests only — reset in-memory lock between cases. */
 export function resetSyncInProgressForTests(): void {
   isSyncing = false;
+  clearSyncRunContext();
 }
 
 export type SyncRunnerDeps = {
@@ -150,14 +156,25 @@ export async function runSourceSync(
   }
 
   isSyncing = true;
+  const abort = startSyncRunContext();
+  let maxDurationTimer: ReturnType<typeof setTimeout> | undefined;
+
   try {
-    const work = runSourceSyncBody(source, mode);
     const maxDurationMs = getSyncMaxDurationMs();
     if (maxDurationMs > 0) {
-      return await promiseWithTimeout(work, maxDurationMs, "listing sync");
+      maxDurationTimer = setTimeout(() => {
+        logSync(
+          "all",
+          `Whole-sync duration limit reached (${maxDurationMs}ms) — stopping cooperatively`
+        );
+        abort.abort(new Error(`listing sync timed out after ${maxDurationMs}ms`));
+      }, maxDurationMs);
     }
-    return await work;
+
+    return await runSourceSyncBody(source, mode);
   } finally {
+    if (maxDurationTimer !== undefined) clearTimeout(maxDurationTimer);
+    clearSyncRunContext();
     isSyncing = false;
   }
 }

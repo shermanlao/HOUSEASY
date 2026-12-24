@@ -1,5 +1,7 @@
 import assert from "node:assert/strict";
 import { describe, it, afterEach } from "node:test";
+import { getSyncMaxDurationMs } from "./sync-runner";
+import { getActiveSyncAbortSignal } from "./sync-run-context";
 import {
   isSyncInProgress,
   resetSyncInProgressForTests,
@@ -14,6 +16,13 @@ afterEach(() => {
 });
 
 describe("sync-runner in-process lock", () => {
+  it("defaults to no whole-sync duration cap (long catch-up allowed)", () => {
+    const prev = process.env.SYNC_MAX_DURATION_MS;
+    delete process.env.SYNC_MAX_DURATION_MS;
+    assert.equal(getSyncMaxDurationMs(), 0);
+    if (prev !== undefined) process.env.SYNC_MAX_DURATION_MS = prev;
+  });
+
   it("completes scheduled-style incremental run and releases the lock", async () => {
     setSyncRunnerDepsForTests({
       syncH28Listings: async () => 3,
@@ -28,28 +37,51 @@ describe("sync-runner in-process lock", () => {
     assert.equal(isSyncInProgress(), false);
   });
 
-  it("releases the lock when a source step exceeds SYNC_MAX_DURATION_MS", async () => {
+  it("holds the lock until an aborted sync body finishes (no overlapping writers)", async () => {
     const prev = process.env.SYNC_MAX_DURATION_MS;
-    process.env.SYNC_MAX_DURATION_MS = "40";
+    process.env.SYNC_MAX_DURATION_MS = "200";
+
+    const events: string[] = [];
 
     setSyncRunnerDepsForTests({
-      syncH28Listings: () => new Promise<number>(() => {}),
-      syncSquarefootListings: async () => 0,
-      syncCentanetOpenData: async () => ({ transactions: 0, stocks: 0 }),
+      syncH28Listings: async () => {
+        events.push("start-1");
+        try {
+          const signal = getActiveSyncAbortSignal();
+          while (!signal?.aborted) {
+            await new Promise((r) => setTimeout(r, 15));
+          }
+          throw signal?.reason ?? new Error("aborted");
+        } finally {
+          events.push("end-1");
+        }
+      },
     });
+
+    const first = runSourceSync("h28", "incremental");
+    const firstDone = assert.rejects(first, /listing sync timed out/);
+    await new Promise((r) => setTimeout(r, 40));
+    assert.equal(isSyncInProgress(), true);
 
     await assert.rejects(
       () => runSourceSync("h28", "incremental"),
-      /listing sync timed out/
+      /Sync already in progress/
     );
+
+    await firstDone;
+    assert.deepEqual(events, ["start-1", "end-1"]);
     assert.equal(isSyncInProgress(), false);
 
     setSyncRunnerDepsForTests({
-      syncH28Listings: async () => 1,
+      syncH28Listings: async () => {
+        events.push("start-2");
+        const n = 1;
+        events.push("end-2");
+        return n;
+      },
     });
-    const retry = await runSourceSync("h28", "incremental");
-    assert.equal(retry.h28, 1);
-    assert.equal(isSyncInProgress(), false);
+    await runSourceSync("h28", "incremental");
+    assert.deepEqual(events, ["start-1", "end-1", "start-2", "end-2"]);
 
     if (prev === undefined) delete process.env.SYNC_MAX_DURATION_MS;
     else process.env.SYNC_MAX_DURATION_MS = prev;

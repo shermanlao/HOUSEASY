@@ -49,6 +49,7 @@ import { isIncrementalSyncMode, type SyncFetchMode } from "@/lib/sync-mode";
 import { primaryAgentContactFromHtml } from "@/lib/h28-agent-blocks";
 import { normalizeAgentLicense } from "@/lib/ricacorp-agent";
 import { getEnvTimeoutMs, promiseWithTimeout } from "@/lib/async-timeout";
+import { assertSyncNotAborted } from "@/lib/sync-run-context";
 import { enrichAgentWhatsAppForStoredListing } from "@/lib/h28-agent-sibling-whatsapp";
 import { fetchWithCompliance } from "./base";
 
@@ -972,6 +973,8 @@ export async function syncH28Listings(
     );
 
     for (const listing of allListings) {
+      assertSyncNotAborted();
+
       const existing = await prisma.propertyListing.findUnique({
         where: {
           sourceId_externalId: {
