@@ -30,6 +30,7 @@
 | 樓盤查詢 | `src/lib/queries.ts`, `src/lib/listing-collapse.ts`, `src/lib/listing-collapse-cache.ts` | `property_ref_no` 輕量摺疊（按 key 分桶印證，避免全表掃描）、程序內 90s 公開 catalogue 快取；`scripts/bench-collapse-cpu.ts` 計時 |
 | 已睇樓盤篩選 | `src/lib/listing-viewed-storage.ts`, `src/lib/listing-viewed-filter.ts`, `src/components/ListingsResults.tsx`, `src/components/ListingViewedMarker.tsx` | `localStorage` + `hideViewed=1` URL；詳情頁標記已睇 |
 | 樓盤篩選 | `src/lib/listing-filters.ts` | URL 解析、Prisma where、排序 |
+| 用戶刊登排序優先 | `src/lib/listing-user-source-rank.ts`, `compareListingsForSort` in `listing-filter-query.ts` | `houseasy_user` 在「最新」排序置前；其他排序僅於 tie-break 優先 |
 | 呎價／面積可信度 | `src/lib/listing-psf.ts` | 售價÷面積、矛盾面積、排序與呎價篩選 |
 | 港鐵步行 | `src/lib/listing-mtr-walk.ts` | 從 28Hse 配套 POI 取最短港鐵步行分鐘 |
 | 樓齡提示 | `src/lib/listing-estate-age.ts` | 標題「N年屋苑」與儲存樓齡修正 |

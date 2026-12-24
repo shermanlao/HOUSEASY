@@ -36,7 +36,7 @@ function slice(
   return toCollapseSlice({
     id: partial.id,
     type: partial.type ?? "sale",
-    sourceId: "28hse",
+    sourceId: partial.sourceId ?? "28hse",
     estate: partial.estate ?? "偉華中心",
     saleableArea: partial.saleableArea ?? 740,
     grossArea: partial.grossArea ?? 980,
@@ -1648,5 +1648,119 @@ describe("district inference from agent-style title", () => {
       estateDistrictHints: hints,
     });
     assert.equal(r.district, "大埔");
+  });
+});
+
+describe("houseasy_user listing source rank", () => {
+  const USER = "houseasy_user" as const;
+
+  it("latest: user listing ranks before newer synced listing", () => {
+    const user = slice({
+      id: "user-old",
+      sourceId: USER,
+      postedAt: new Date("2020-01-01"),
+    });
+    const synced = slice({
+      id: "h28-new",
+      sourceId: "28hse",
+      postedAt: new Date("2026-12-20"),
+    });
+    const sorted = sortCollapseSlices([synced, user], "latest");
+    assert.deepEqual(
+      sorted.map((r) => r.id),
+      ["user-old", "h28-new"]
+    );
+  });
+
+  it("price_asc: cheaper synced listing stays before user listing", () => {
+    const user = slice({
+      id: "user-high",
+      sourceId: USER,
+      price: 8_000_000,
+      priceDisplay: "售 $800萬",
+    });
+    const synced = slice({
+      id: "h28-low",
+      sourceId: "28hse",
+      price: 5_000_000,
+      priceDisplay: "售 $500萬",
+    });
+    const sorted = sortCollapseSlices([user, synced], "price_asc");
+    assert.deepEqual(
+      sorted.map((r) => r.id),
+      ["h28-low", "user-high"]
+    );
+  });
+
+  it("price_asc: user listing ranks before synced when price ties", () => {
+    const user = slice({
+      id: "user-tie",
+      sourceId: USER,
+      price: 6_000_000,
+      priceDisplay: "售 $600萬",
+      postedAt: new Date("2020-01-01"),
+    });
+    const synced = slice({
+      id: "h28-tie",
+      sourceId: "28hse",
+      price: 6_000_000,
+      priceDisplay: "售 $600萬",
+      postedAt: new Date("2026-12-20"),
+    });
+    const sorted = sortCollapseSlices([synced, user], "price_asc");
+    assert.deepEqual(
+      sorted.map((r) => r.id),
+      ["user-tie", "h28-tie"]
+    );
+  });
+
+  it("filters: source filter leaves only user listings in sorted results", () => {
+    const rows = [
+      slice({ id: "a", sourceId: "28hse" }),
+      slice({ id: "b", sourceId: USER }),
+      slice({ id: "c", sourceId: "squarefoot" }),
+    ];
+    const onlyUser = rows.filter((r) => r.sourceId === USER);
+    const sorted = sortCollapseSlices(onlyUser, "latest");
+    assert.deepEqual(
+      sorted.map((r) => r.id),
+      ["b"]
+    );
+  });
+
+  it("pagination: user listings always precede synced in global order", () => {
+    const synced = Array.from({ length: 25 }, (_, i) =>
+      slice({
+        id: `sync-${i}`,
+        sourceId: "28hse",
+        postedAt: new Date(2026, 11, 1 + i),
+      })
+    );
+    const users = [
+      slice({
+        id: "user-1",
+        sourceId: USER,
+        postedAt: new Date(2018, 0, 1),
+      }),
+      slice({
+        id: "user-2",
+        sourceId: USER,
+        postedAt: new Date(2019, 0, 1),
+      }),
+    ];
+    const sorted = sortCollapseSlices([...synced, ...users], "latest");
+    const pageSize = 20;
+    const page2 = sorted.slice(pageSize, pageSize * 2);
+
+    const userIdx = sorted
+      .map((r, i) => (r.sourceId === USER ? i : -1))
+      .filter((i) => i >= 0);
+    const syncedIdx = sorted
+      .map((r, i) => (r.sourceId !== USER ? i : -1))
+      .filter((i) => i >= 0);
+    const maxUserIdx = Math.max(...userIdx);
+    const minSyncedIdx = Math.min(...syncedIdx);
+    assert.ok(maxUserIdx < minSyncedIdx, "every user listing must precede every synced listing");
+    assert.ok(!page2.some((r) => r.sourceId === USER));
   });
 });

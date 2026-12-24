@@ -20,6 +20,7 @@ import {
   titleImpliesMultipleRooms,
   titleImpliesStudio,
 } from "@/lib/listing-rooms";
+import { compareHouseasyUserSourceRank } from "@/lib/listing-user-source-rank";
 
 const floorTagSet = new Set<string>(H28_FLOOR_TAGS);
 const orientationTagSet = new Set<string>(H28_ORIENTATION_TAGS);
@@ -327,6 +328,7 @@ export function buildListingOrderBy(
 }
 
 export type ListingSortComparable = {
+  sourceId?: string | null;
   price: number | null;
   priceDisplay: string;
   type: string;
@@ -364,13 +366,28 @@ function compareNumericField(
   return direction === "asc" ? diff : -diff;
 }
 
+function recencyTieBreak(a: ListingSortComparable, b: ListingSortComparable): number {
+  return listingSortTimestamp(b) - listingSortTimestamp(a) || b.id.localeCompare(a.id);
+}
+
+/** User listings break ties before synced sources; preserves primary sort order otherwise. */
+function sourceAwareTieBreak(a: ListingSortComparable, b: ListingSortComparable): number {
+  const bySource = compareHouseasyUserSourceRank(a, b);
+  if (bySource !== 0) return bySource;
+  return recencyTieBreak(a, b);
+}
+
 /** Sort compare used after collapse (price weak-values, psf, area, latest). */
 export function compareListingsForSort(
   a: ListingSortComparable,
   b: ListingSortComparable,
   sort: H28Sort
 ): number {
-  const tieBreak = () => listingSortTimestamp(b) - listingSortTimestamp(a) || b.id.localeCompare(a.id);
+  if (sort === "latest") {
+    const bySource = compareHouseasyUserSourceRank(a, b);
+    if (bySource !== 0) return bySource;
+    return recencyTieBreak(a, b);
+  }
 
   if (sort === "price_asc" || sort === "price_desc") {
     const weakA = isWeakOrPlaceholderPrice(a.type, a.price, a.priceDisplay);
@@ -382,7 +399,7 @@ export function compareListingsForSort(
       sort === "price_asc" ? "asc" : "desc"
     );
     if (byPrice !== 0) return byPrice;
-    return tieBreak();
+    return sourceAwareTieBreak(a, b);
   }
 
   if (sort === "area_saleable_asc" || sort === "area_saleable_desc") {
@@ -393,7 +410,7 @@ export function compareListingsForSort(
       dir
     );
     if (byArea !== 0) return byArea;
-    return tieBreak();
+    return sourceAwareTieBreak(a, b);
   }
 
   if (sort === "area_gross_asc" || sort === "area_gross_desc") {
@@ -404,7 +421,7 @@ export function compareListingsForSort(
       dir
     );
     if (byArea !== 0) return byArea;
-    return tieBreak();
+    return sourceAwareTieBreak(a, b);
   }
 
   if (sort === "psf_saleable_asc" || sort === "psf_saleable_desc") {
@@ -415,7 +432,7 @@ export function compareListingsForSort(
       dir
     );
     if (byPsf !== 0) return byPsf;
-    return tieBreak();
+    return sourceAwareTieBreak(a, b);
   }
 
   if (sort === "psf_gross_asc" || sort === "psf_gross_desc") {
@@ -426,10 +443,10 @@ export function compareListingsForSort(
       dir
     );
     if (byPsf !== 0) return byPsf;
-    return tieBreak();
+    return sourceAwareTieBreak(a, b);
   }
 
-  return tieBreak();
+  return sourceAwareTieBreak(a, b);
 }
 
 export const CLIENT_SORTED_LISTING_SORTS: ReadonlySet<H28Sort> = new Set([
