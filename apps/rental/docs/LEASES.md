@@ -12,7 +12,8 @@
 ## 業主資料自動帶入
 
 - 選擇物業後，向 `GET /api/properties/[id]/landlord-defaults` 讀取該物業 **業主用戶** 的租約用資料（中文／英文姓名、聯絡地址、身份證/商業登記證號碼（HK ID / BR No.）、電話），帶入「業主（供租約文件使用）」；仍可於租約內覆寫。
-- 業主帳戶欄位儲存於 `User`：`nameChinese`、`nameEnglish`、`landlordAddress`、`hkid`（香港身份證或商業登記證號碼）、`contact`（電話）。表單標籤與列印租約「身份證/商業登記證號碼 HK ID / BR No.」一致；共用常數見 `src/lib/identity-labels.ts`。業主於 `/account/edit` 編輯；管理員於 `/admin/users` 編輯對話框維護。
+- 業主帳戶欄位儲存於 `User`：`nameChinese`、`nameEnglish`、`landlordAddress`、`hkid`（香港身份證或商業登記證號碼）、`contact`（電話）。表單標籤與列印租約「身份證/商業登記證號碼 HK ID / BR No.」一致；共用常數見 `src/lib/identity-labels.ts`。業主於 `/account` 編輯；管理員於 `/admin/users` 編輯對話框維護。
+- **業主收租之銀行戶口**：業主於 `/account` 預填 `Payment`（`bank`、`account`、`beneficiaryNameChinese`、`beneficiaryNameEnglish`），列印租約附表二該項會帶入；未填則留底線。租約內「業主」JSON 仍可逐份覆寫姓名／地址等，不影響其他租約。
 
 ## 錶數
 

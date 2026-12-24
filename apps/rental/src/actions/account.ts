@@ -2,7 +2,19 @@
 
 import { prisma } from '@/lib/db';
 import { createSession, requireAuth } from '@/lib/auth';
+import {
+  ownerBankFieldsFromInput,
+  ownerBankFieldsHaveContent,
+  type OwnerBankFields,
+} from '@/lib/owner-bank-fields';
 import * as bcrypt from 'bcryptjs';
+
+const paymentSelect = {
+  bank: true,
+  account: true,
+  beneficiaryNameChinese: true,
+  beneficiaryNameEnglish: true,
+} as const;
 
 export async function getOwnAccount() {
   const session = await requireAuth();
@@ -19,10 +31,46 @@ export async function getOwnAccount() {
       hkid: true,
       role: true,
       createdAt: true,
+      payments: {
+        select: paymentSelect,
+        orderBy: { createdAt: 'asc' },
+        take: 1,
+      },
     },
   });
   if (!user || user.role !== 'OWNER') return null;
-  return user;
+  const payment = user.payments[0] ?? null;
+  return {
+    id: user.id,
+    email: user.email,
+    name: user.name,
+    nameChinese: user.nameChinese,
+    nameEnglish: user.nameEnglish,
+    contact: user.contact,
+    landlordAddress: user.landlordAddress,
+    hkid: user.hkid,
+    role: user.role,
+    createdAt: user.createdAt,
+    bank: payment?.bank ?? null,
+    account: payment?.account ?? null,
+    beneficiaryNameChinese: payment?.beneficiaryNameChinese ?? null,
+    beneficiaryNameEnglish: payment?.beneficiaryNameEnglish ?? null,
+  };
+}
+
+async function upsertOwnerBankPayment(userId: string, fields: OwnerBankFields) {
+  const existing = await prisma.payment.findFirst({
+    where: { userId },
+    orderBy: { createdAt: 'asc' },
+    select: { id: true },
+  });
+  if (existing) {
+    await prisma.payment.update({ where: { id: existing.id }, data: fields });
+    return;
+  }
+  if (ownerBankFieldsHaveContent(fields)) {
+    await prisma.payment.create({ data: { userId, ...fields } });
+  }
 }
 
 export async function updateOwnAccount(data: {
@@ -34,6 +82,10 @@ export async function updateOwnAccount(data: {
   contact?: string;
   landlordAddress?: string;
   hkid?: string;
+  bank?: string;
+  account?: string;
+  beneficiaryNameChinese?: string;
+  beneficiaryNameEnglish?: string;
 }) {
   const session = await requireAuth();
   if (session.role !== 'OWNER') {
@@ -63,6 +115,8 @@ export async function updateOwnAccount(data: {
     return { error: '此電郵已被其他用戶使用' };
   }
 
+  const bankFields = ownerBankFieldsFromInput(data);
+
   const updated = await prisma.user.update({
     where: { id: session.id },
     data: {
@@ -76,6 +130,7 @@ export async function updateOwnAccount(data: {
       ...(password ? { passwordHash: await bcrypt.hash(password, 10) } : {}),
     },
   });
+  await upsertOwnerBankPayment(session.id, bankFields);
   await createSession(updated);
   return { success: true };
 }
