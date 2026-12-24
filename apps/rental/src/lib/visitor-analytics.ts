@@ -7,6 +7,7 @@ import {
   type VisitorChannel,
 } from '@/lib/visitor-source';
 import { botKindLabel } from '@/lib/visitor-bot';
+import { countsAsHumanVisitor, effectiveBotKindForMonitor } from '@/lib/visitor-monitor-human';
 import { deviceHintMatchesFilter, hktDayStartUtc, type DeviceFilterBucket } from '@/lib/visitor-log';
 
 export type VisitorsRangeDays = 1 | 7 | 30;
@@ -20,6 +21,7 @@ export type SiteVisitRow = {
   path: string;
   referrer: string | null;
   deviceHint: string | null;
+  userAgent?: string | null;
   isBot: boolean;
   botKind: string | null;
   utmSource: string | null;
@@ -43,7 +45,7 @@ function matchesDevice(row: SiteVisitRow, device: DeviceFilter): boolean {
 }
 
 function isHuman(row: SiteVisitRow): boolean {
-  return !row.botKind && !row.isBot;
+  return countsAsHumanVisitor(row);
 }
 
 export function buildVisitWhere(
@@ -93,7 +95,8 @@ export function displaySourceForRow(row: SiteVisitRow): {
 }
 
 export function typeLabelForRow(row: SiteVisitRow): string {
-  return botKindLabel(row.botKind as 'ai_crawler' | 'scraper' | null, row.isBot);
+  const kind = effectiveBotKindForMonitor(row.userAgent, row.botKind, row.isBot);
+  return botKindLabel(kind, !kind && row.isBot);
 }
 
 function hktDayKey(date: Date): string {

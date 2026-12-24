@@ -21,6 +21,7 @@ const visitSelect = {
   path: true,
   referrer: true,
   deviceHint: true,
+  userAgent: true,
   isBot: true,
   botKind: true,
   utmSource: true,

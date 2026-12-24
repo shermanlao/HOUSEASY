@@ -43,6 +43,8 @@ export function queueSearchVisitLog(request: NextRequest) {
   const path = sanitizePublicPath(request.nextUrl.pathname);
   if (!path) return;
 
+  const houseasyInternalVisit = request.headers.get('x-houseasy-internal-visit') === '1';
+
   const body = JSON.stringify({
     app: 'search',
     path,
@@ -50,6 +52,7 @@ export function queueSearchVisitLog(request: NextRequest) {
     referrer: request.headers.get('referer'),
     userAgent: request.headers.get('user-agent'),
     ip: getClientIp(request),
+    ...(houseasyInternalVisit ? { houseasyInternalVisit: true } : {}),
   });
 
   void fetch(ingestUrl, {

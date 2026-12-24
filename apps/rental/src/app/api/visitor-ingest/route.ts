@@ -16,6 +16,10 @@ export async function POST(request: Request) {
     return NextResponse.json({ error: 'Invalid JSON' }, { status: 400 });
   }
 
+  if (request.headers.get('x-houseasy-internal-visit') === '1') {
+    body.houseasyInternalVisit = true;
+  }
+
   if (body.app !== 'search' && body.app !== 'rental') {
     return NextResponse.json({ error: 'Invalid app' }, { status: 400 });
   }

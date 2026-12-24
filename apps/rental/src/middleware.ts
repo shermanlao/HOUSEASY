@@ -18,6 +18,8 @@ function queueRentalVisitLog(request: NextRequest, sitePath: string) {
   const userAgent = request.headers.get('user-agent');
   const ip = getClientIp(request);
 
+  const houseasyInternalVisit = request.headers.get('x-houseasy-internal-visit') === '1';
+
   const body = JSON.stringify({
     app: 'rental',
     path: sitePath,
@@ -25,6 +27,7 @@ function queueRentalVisitLog(request: NextRequest, sitePath: string) {
     referrer,
     userAgent,
     ip,
+    ...(houseasyInternalVisit ? { houseasyInternalVisit: true } : {}),
   });
 
   void fetch(ingestUrl, {
