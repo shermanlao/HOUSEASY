@@ -13,6 +13,10 @@ export async function PATCH(request: NextRequest) {
       contact: body.contact,
       landlordAddress: body.landlordAddress,
       hkid: body.hkid,
+      bank: body.bank,
+      account: body.account,
+      beneficiaryNameChinese: body.beneficiaryNameChinese,
+      beneficiaryNameEnglish: body.beneficiaryNameEnglish,
     });
     if (result.error) {
       return Response.json({ error: result.error }, { status: 400 });

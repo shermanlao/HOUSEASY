@@ -1,6 +1,6 @@
 # Admin user management
 
-Owner page: `/rental/account` (owner only). The nav shows **用戶管理** after an owner logs in. The list contains only that owner. **編輯** opens `/rental/account/edit` (email, name, optional new password). Role stays 業主. Owners cannot create or delete users. Save goes through `PATCH /api/account` and refreshes the session cookie.
+Owner page: `/rental/account` (owner only). The nav **用戶管理** links here for owners. The page shows the account form directly (email, display name, lease landlord fields, bank account for rent, optional new password). Role stays 業主 (read-only on the form). Owners cannot create or delete users. Save goes through `PATCH /api/account` and refreshes the session cookie. `/rental/account/edit` redirects to `/account`.
 
 Admin page: `/rental/admin/users` (admin only).
 

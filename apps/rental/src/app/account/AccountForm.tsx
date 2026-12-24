@@ -13,6 +13,10 @@ export type AccountFormUser = {
   contact?: string | null;
   landlordAddress?: string | null;
   hkid?: string | null;
+  bank?: string | null;
+  account?: string | null;
+  beneficiaryNameChinese?: string | null;
+  beneficiaryNameEnglish?: string | null;
 };
 
 export function AccountForm({ user }: { user: AccountFormUser }) {
@@ -38,6 +42,10 @@ export function AccountForm({ user }: { user: AccountFormUser }) {
         contact: formData.get('contact'),
         landlordAddress: formData.get('landlordAddress'),
         hkid: formData.get('hkid'),
+        bank: formData.get('bank'),
+        account: formData.get('account'),
+        beneficiaryNameChinese: formData.get('beneficiaryNameChinese'),
+        beneficiaryNameEnglish: formData.get('beneficiaryNameEnglish'),
         password: password || undefined,
       }),
     });
@@ -108,6 +116,37 @@ export function AccountForm({ user }: { user: AccountFormUser }) {
         <div className="form-group" style={{ marginBottom: 0 }}>
           <label htmlFor="contact">電話</label>
           <input id="contact" name="contact" type="text" defaultValue={user.contact ?? ''} />
+        </div>
+      </div>
+      <p style={{ fontSize: '0.875rem', color: 'var(--muted)', marginTop: '1.25rem', marginBottom: '0.75rem' }}>
+        以下銀行戶口資料用於租約文件「業主收租之銀行戶口」自動帶入，可預先填寫或留空。
+      </p>
+      <div className="lease-landlord-grid">
+        <div className="form-group" style={{ marginBottom: 0 }}>
+          <label htmlFor="bank">銀行</label>
+          <input id="bank" name="bank" type="text" defaultValue={user.bank ?? ''} />
+        </div>
+        <div className="form-group" style={{ marginBottom: 0 }}>
+          <label htmlFor="account">戶口號碼</label>
+          <input id="account" name="account" type="text" defaultValue={user.account ?? ''} />
+        </div>
+        <div className="form-group" style={{ marginBottom: 0 }}>
+          <label htmlFor="beneficiaryNameChinese">收款人中文姓名</label>
+          <input
+            id="beneficiaryNameChinese"
+            name="beneficiaryNameChinese"
+            type="text"
+            defaultValue={user.beneficiaryNameChinese ?? ''}
+          />
+        </div>
+        <div className="form-group" style={{ marginBottom: 0 }}>
+          <label htmlFor="beneficiaryNameEnglish">收款人英文姓名</label>
+          <input
+            id="beneficiaryNameEnglish"
+            name="beneficiaryNameEnglish"
+            type="text"
+            defaultValue={user.beneficiaryNameEnglish ?? ''}
+          />
         </div>
       </div>
       <div className="form-group" style={{ marginTop: '1rem' }}>

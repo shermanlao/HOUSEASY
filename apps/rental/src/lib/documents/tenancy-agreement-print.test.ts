@@ -98,4 +98,30 @@ describe('tenancy agreement print', () => {
     assert.ok(html.includes('5 號或以前'));
     assert.ok(!html.includes(PRINT_UNDERLINE_HTML.repeat(3)) || html.includes('李業主'));
   });
+
+  it('prints owner bank account from property owner payments', () => {
+    const lease = minimalLease();
+    lease.room.property.owners = [
+      {
+        user: {
+          contact: null,
+          name: 'Owner',
+          payments: [
+            {
+              bank: 'HSBC',
+              account: '123-456',
+              beneficiaryNameChinese: '李業主',
+              beneficiaryNameEnglish: 'Lee',
+            },
+          ],
+        },
+      },
+    ];
+    const html = renderTenancyAgreementHTML(lease);
+    assert.ok(html.includes('HSBC'));
+    assert.ok(html.includes('123-456'));
+    assert.ok(html.includes('李業主'));
+    assert.ok(html.includes('Lee'));
+    assert.ok(html.includes('業主收租之銀行戶口'));
+  });
 });
