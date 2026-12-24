@@ -14,10 +14,14 @@ const APP_ROOT = path.resolve(
 const CHUNKS_DIR = path.join(APP_ROOT, ".next", "server", "chunks");
 const BUILD_ID_FILE = path.join(APP_ROOT, ".next", "BUILD_ID");
 
-/** Sources that must be reflected in the server bundle worker resolver. */
+/** Sources that must be reflected in the server bundle / OCR runtime. */
 const BUNDLE_FRESHNESS_SOURCES = [
-  path.join(APP_ROOT, "src", "lib", "tesseract-node-paths.ts"),
   path.join(APP_ROOT, "next.config.ts"),
+  path.join(APP_ROOT, "src", "lib", "tesseract-node-paths.ts"),
+  path.join(APP_ROOT, "src", "lib", "tesseract-cjs-loader.ts"),
+  path.join(APP_ROOT, "src", "lib", "tesseract-worker-tracker.ts"),
+  path.join(APP_ROOT, "src", "lib", "name-card-ocr.ts"),
+  path.join(APP_ROOT, "src", "app", "api", "internal", "ocr-smoke", "route.ts"),
 ];
 
 /** Webpack-style module id passed to path.dirname — breaks worker resolution. */
@@ -35,7 +39,7 @@ function bundleArtifactsStale(): boolean {
   });
 }
 
-function ensureProductionBuild(): void {
+export function ensureProductionBuild(): void {
   if (bundleArtifactsStale()) {
     execSync("npm run build", { cwd: APP_ROOT, stdio: "pipe" });
   }
@@ -45,7 +49,7 @@ function ensureProductionBuild(): void {
   );
   assert.ok(
     !bundleArtifactsStale(),
-    "build artifacts are still older than tesseract path sources — rebuild failed or skewed mtimes"
+    "build artifacts are still older than OCR sources — rebuild failed or skewed mtimes"
   );
 }
 
@@ -81,6 +85,32 @@ describe("built Next server bundle (tesseract worker path)", () => {
       assert.ok(
         chunk.text.includes("node_modules") && chunk.text.includes("tesseract.js"),
         `chunk ${chunk.file} should embed node_modules/tesseract.js worker resolution`
+      );
+    }
+  });
+
+  it("loads tesseract CJS via Module._load (no createRequire stub)", async () => {
+    ensureProductionBuild();
+    const chunks = await readChunkSources();
+    const ocrRuntimeChunks = chunks.filter(
+      (c) =>
+        c.text.includes("_load") &&
+        c.text.includes("tesseract.js") &&
+        c.text.includes("worker-script")
+    );
+    assert.ok(
+      ocrRuntimeChunks.length > 0,
+      "expected OCR runtime chunk with Module._load and tesseract paths"
+    );
+
+    for (const chunk of ocrRuntimeChunks) {
+      assert.ok(
+        !/createRequire\(import\.meta\.url\)/.test(chunk.text),
+        `chunk ${chunk.file} still embeds createRequire(import.meta.url)`
+      );
+      assert.ok(
+        !/tesseract\.js\/src\/worker\/node\/index\.js/.test(chunk.text),
+        `chunk ${chunk.file} still webpack-requires tesseract spawnWorker by package subpath`
       );
     }
   });

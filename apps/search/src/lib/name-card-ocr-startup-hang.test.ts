@@ -1,17 +1,18 @@
 import assert from "node:assert/strict";
-import { createRequire } from "node:module";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { describe, it, afterEach } from "node:test";
+import { after, describe, it, afterEach } from "node:test";
+import { invalidateTesseractCjsModule } from "./tesseract-cjs-loader";
 import {
   buildNameCardOcrVariants,
   setCreateWorkerForTests,
   setTesseractRecognizeForTests,
 } from "./name-card-ocr";
 import { resetTesseractWorkerPathCacheForTests } from "./tesseract-node-paths";
-import { drainAllTesseractWorkersForTests } from "./tesseract-worker-tracker";
-
-const require = createRequire(import.meta.url);
+import {
+  drainAllTesseractWorkersForTests,
+  resetTesseractWorkerNodeCacheForTests,
+} from "./tesseract-worker-tracker";
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const STALL_WORKER = path.join(
   __dirname,
@@ -30,6 +31,7 @@ afterEach(async () => {
   delete process.env.TESSERACT_WORKER_PATH;
   delete process.env.TESSERACT_JS_OCR_TIMEOUT_MS;
   resetTesseractWorkerPathCacheForTests();
+  resetTesseractWorkerNodeCacheForTests();
   await drainAllTesseractWorkersForTests();
 });
 
@@ -55,23 +57,21 @@ describe("tesseract OCR startup hang", () => {
 
   it("terminates tracked workers when createWorker override never settles", async () => {
     process.env.TESSERACT_JS_OCR_TIMEOUT_MS = "80";
-
-    setCreateWorkerForTests((_langs, _oem, opts) => {
-      const workerPath =
-        opts &&
-        typeof opts === "object" &&
-        "workerPath" in opts &&
-        typeof (opts as { workerPath?: string }).workerPath === "string"
-          ? (opts as { workerPath: string }).workerPath
-          : STALL_WORKER;
-      const { spawnWorker } = require(
-        "tesseract.js/src/worker/node/index.js"
-      ) as { spawnWorker: (o: { workerPath: string }) => unknown };
-      spawnWorker({ workerPath });
-      return new Promise(() => {});
-    });
+    setCreateWorkerForTests(() => new Promise(() => {}));
 
     await buildNameCardOcrVariants(tinyJpeg);
     await buildNameCardOcrVariants(tinyJpeg);
   });
+});
+
+after(async () => {
+  setTesseractRecognizeForTests(null);
+  setCreateWorkerForTests(null);
+  delete process.env.TESSERACT_WORKER_PATH;
+  delete process.env.TESSERACT_JS_OCR_TIMEOUT_MS;
+  resetTesseractWorkerPathCacheForTests();
+  resetTesseractWorkerNodeCacheForTests();
+  invalidateTesseractCjsModule("src", "worker", "node", "index.js");
+  invalidateTesseractCjsModule("src", "createWorker.js");
+  await drainAllTesseractWorkersForTests();
 });

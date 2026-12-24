@@ -1,7 +1,8 @@
 import type { Worker } from "node:worker_threads";
-import { createRequire } from "node:module";
-
-const nodeRequire = createRequire(import.meta.url);
+import {
+  invalidateTesseractCjsModule,
+  loadTesseractCjsModule,
+} from "@/lib/tesseract-cjs-loader";
 
 type SpawnWorkerFn = (options: { workerPath: string }) => Worker;
 
@@ -14,10 +15,12 @@ const allSpawnedWorkers = new Set<Worker>();
 
 function getTesseractWorkerNodeExports(): TesseractWorkerNodeExports {
   if (!workerNodeExports) {
-    const workerNodePath = nodeRequire.resolve(
-      "tesseract.js/src/worker/node/index.js"
-    );
-    workerNodeExports = nodeRequire(workerNodePath) as TesseractWorkerNodeExports;
+    workerNodeExports = loadTesseractCjsModule(
+      "src",
+      "worker",
+      "node",
+      "index.js"
+    ) as TesseractWorkerNodeExports;
   }
   return workerNodeExports;
 }
@@ -30,6 +33,11 @@ function getTesseractWorkerNodeExports(): TesseractWorkerNodeExports {
 export interface TesseractWorkerSpawnScope {
   readonly spawned: ReadonlySet<Worker>;
   restore(): void;
+}
+
+/** @internal Tests — spawnWorker after `beginTesseractWorkerSpawnTracking` patches it. */
+export function getTesseractSpawnWorkerForTests(): SpawnWorkerFn {
+  return getTesseractWorkerNodeExports().spawnWorker;
 }
 
 export function beginTesseractWorkerSpawnTracking(): TesseractWorkerSpawnScope {
@@ -73,17 +81,6 @@ export function resetTesseractWorkerNodeCacheForTests(): void {
   workerNodeExports = null;
 }
 
-const CREATE_WORKER_MODULE = "tesseract.js/src/createWorker.js";
-
-export function invalidateTesseractCreateWorkerModuleCache(): void {
-  try {
-    const createWorkerPath = nodeRequire.resolve(CREATE_WORKER_MODULE);
-    delete nodeRequire.cache[createWorkerPath];
-  } catch {
-    // optional in browser builds
-  }
-}
-
 export type TesseractCreateWorkerFn = (
   langs?: string,
   oem?: number,
@@ -93,13 +90,39 @@ export type TesseractCreateWorkerFn = (
   terminate: () => Promise<unknown>;
 }>;
 
+export function invalidateTesseractCreateWorkerModuleCache(): void {
+  invalidateTesseractCjsModule("src", "createWorker.js");
+}
+
 /** Load createWorker after spawnWorker is patched so it binds the tracker wrapper. */
 export function loadTesseractCreateWorker(): TesseractCreateWorkerFn {
   invalidateTesseractCreateWorkerModuleCache();
-  return nodeRequire(CREATE_WORKER_MODULE) as TesseractCreateWorkerFn;
+  return loadTesseractCjsModule("src", "createWorker.js") as TesseractCreateWorkerFn;
+}
+
+function waitForWorkerExit(worker: Worker, timeoutMs = 3_000): Promise<void> {
+  return new Promise((resolve) => {
+    const timer = setTimeout(resolve, timeoutMs);
+    worker.once("exit", () => {
+      clearTimeout(timer);
+      resolve();
+    });
+  });
 }
 
 /** @internal Tests — terminate workers left alive after OCR timeout tests. */
 export async function drainAllTesseractWorkersForTests(): Promise<void> {
-  await terminateTrackedWorkers(allSpawnedWorkers);
+  const workers = [...allSpawnedWorkers];
+  allSpawnedWorkers.clear();
+  await Promise.all(
+    workers.map(async (w) => {
+      try {
+        await w.terminate();
+      } catch {
+        /* already dead */
+      }
+      await waitForWorkerExit(w);
+    })
+  );
+  workerNodeExports = null;
 }

@@ -1,14 +1,15 @@
 import assert from "node:assert/strict";
-import { createRequire } from "node:module";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { describe, it } from "node:test";
+import { after, describe, it } from "node:test";
+import { invalidateTesseractCjsModule } from "./tesseract-cjs-loader";
 import {
   beginTesseractWorkerSpawnTracking,
+  drainAllTesseractWorkersForTests,
+  getTesseractSpawnWorkerForTests,
   terminateTrackedWorkers,
 } from "./tesseract-worker-tracker";
 
-const require = createRequire(import.meta.url);
 const STALL_WORKER = path.join(
   path.dirname(fileURLToPath(import.meta.url)),
   "fixtures",
@@ -18,9 +19,7 @@ const STALL_WORKER = path.join(
 describe("tesseract worker spawn tracking", () => {
   it("terminateTrackedWorkers ends workers spawned via tesseract spawnWorker", async () => {
     const scope = beginTesseractWorkerSpawnTracking();
-    const { spawnWorker } = require(
-      "tesseract.js/src/worker/node/index.js"
-    ) as { spawnWorker: (o: { workerPath: string }) => import("node:worker_threads").Worker };
+    const spawnWorker = getTesseractSpawnWorkerForTests();
     try {
       spawnWorker({ workerPath: STALL_WORKER });
       await new Promise((r) => setTimeout(r, 30));
@@ -33,4 +32,10 @@ describe("tesseract worker spawn tracking", () => {
       scope.restore();
     }
   });
+});
+
+after(async () => {
+  invalidateTesseractCjsModule("src", "worker", "node", "index.js");
+  invalidateTesseractCjsModule("src", "createWorker.js");
+  await drainAllTesseractWorkersForTests();
 });

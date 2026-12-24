@@ -104,7 +104,10 @@
 
 - `next.config.ts` — `serverExternalPackages` 含 `tesseract.js`、`tesseract.js-core`、`jimp`
 - `src/lib/tesseract-node-paths.ts` — 以 `process.cwd()`／向上搜尋 `node_modules` 解析 worker；**永遠**傳入 `workerPath`，不回落到空 options
-- `src/lib/tesseract-worker-tracker.ts` — 追蹤 `spawnWorker` 並在 OCR 逾時時 `terminate()`（含 createWorker 未 resolve 的啟動掛起）
-- `built-tesseract-bundle.test.ts` — build 後檢查 `.next/server/chunks` 無 webpack module id worker 解析
+- `src/lib/tesseract-cjs-loader.ts` — 以 `Module._load` 從磁碟載入 `tesseract.js` CJS（勿用 `createRequire`，bundler 會 stub 成無法解析的 module id）
+- `src/lib/tesseract-worker-tracker.ts` — 經 CJS loader 追蹤 `spawnWorker` 並在 OCR 逾時時 `terminate()`（含 createWorker 未 resolve 的啟動掛起）
+- `src/app/api/internal/ocr-smoke/route.ts` — `OCR_SMOKE_ROUTE=1` 時對內 OCR 煙霧測試（Cherrie fixture）
+- `built-tesseract-bundle.test.ts` — OCR／tracker 相關源碼變更時強制 rebuild；檢查 chunks 使用 `_load` 而非 webpack subpath require
+- `built-server-ocr-smoke.test.ts` — `next start` 對 production bundle 實際跑名片 OCR，失敗則測試掛掉
 
 首次全量同步可能需 45–90 分鐘；進度 log 可確認程序仍在運行。
