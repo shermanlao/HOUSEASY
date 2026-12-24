@@ -5,6 +5,9 @@
 ## 表單版面
 
 - 卡片使用 `.lease-form-card`（約 56rem 寬），日期／租金等欄位為 `.lease-form-grid` 多欄排版。
+- **新增租約**（`/leases/new`）：僅物業、房間、租客為必填；日期、租期、租金、按金、每月繳租日等可留空，儲存後列印可手寫填寫。提供「儲存並列印」按鈕。
+- **列印**：空白欄位以底線留空（不用預設今日、房間月租或「—」）。
+- **印花稅／CR109**：可留空（不會存成 `not_started`）；選「未開始」才會顯示待處理／待提交提示。
 
 ## 業主資料自動帶入
 
@@ -23,6 +26,12 @@
 
 - `schedule2.keysPhotos` 為伺服器儲存的相對路徑陣列；上傳 `POST /api/leases/attachments`（JPEG/PNG/WebP，≤2MB，最多 6 張）。
 - 檔案目錄預設 `apps/rental/data/lease-uploads`（可設 `LEASE_UPLOAD_DIR`）。列印頁將縮圖嵌入租客簽名欄區塊。
+
+## 租約文件
+
+- 編輯租約頁底部「租約文件」：`POST /api/leases/[id]/documents`（JPEG/PNG/WebP/PDF，≤10MB）。元數據存於 `LeaseDocument`。
+- 列表 `GET`、刪除 `DELETE /api/leases/[id]/documents/[documentId]`。查看／下載經 `GET /api/leases/attachments/...`（與鎖匙相片相同權限檢查）。
+- 租約列表每行有「文件」連結（`#lease-documents`）。文件不會列印於租約。
 
 ## 部署
 

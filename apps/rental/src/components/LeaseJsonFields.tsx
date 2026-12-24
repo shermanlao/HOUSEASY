@@ -799,8 +799,8 @@ export function Schedule2Field({
 
 export type PaymentReceiptRow = { amount: string; checkNo?: string };
 
-export type StampDutyStatus = 'not_started' | 'stamped';
-export type Cr109Status = 'not_started' | 'submitted';
+export type StampDutyStatus = '' | 'not_started' | 'stamped';
+export type Cr109Status = '' | 'not_started' | 'submitted';
 
 /** Stamp duty + CR109 tracking (internal status, not printed on agreement) */
 export function LeaseComplianceField({
@@ -859,6 +859,7 @@ export function LeaseComplianceField({
               onChange({ stampDutyStatus: e.target.value as StampDutyStatus, cr109Status })
             }
           >
+            <option value="">（留空）</option>
             <option value="not_started">未開始 / Not started</option>
             <option value="stamped">已加蓋印花 / Stamped</option>
           </select>
@@ -875,6 +876,7 @@ export function LeaseComplianceField({
               onChange({ stampDutyStatus, cr109Status: e.target.value as Cr109Status })
             }
           >
+            <option value="">（留空）</option>
             <option value="not_started">未開始 / Not started</option>
             <option value="submitted">已提交 / Submitted</option>
           </select>

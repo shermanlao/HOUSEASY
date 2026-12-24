@@ -65,26 +65,15 @@ export function AddLeaseForm({
 }) {
   const router = useRouter();
 
-  const getInitialDates = () => {
-    const today = new Date();
-    const todayStr = today.toISOString().slice(0, 10);
-    const end = new Date(today);
-    end.setFullYear(end.getFullYear() + 2);
-    end.setDate(end.getDate() - 1);
-    return { todayStr, endDateStr: end.toISOString().slice(0, 10) };
-  };
-
-  const initialDates = getInitialDates();
-
   const [error, setError] = useState('');
   const [selectedPropertyId, setSelectedPropertyId] = useState(initialPropertyId ?? '');
   const [selectedRoomId, setSelectedRoomId] = useState(initialRoomId ?? '');
   const [selectedTenantId, setSelectedTenantId] = useState('');
-  const [issueDate, setIssueDate] = useState(initialDates.todayStr);
-  const [signDate, setSignDate] = useState(initialDates.todayStr);
-  const [startDate, setStartDate] = useState(initialDates.todayStr);
-  const [endDate, setEndDate] = useState(initialDates.endDateStr);
-  const [duration, setDuration] = useState('24');
+  const [issueDate, setIssueDate] = useState('');
+  const [signDate, setSignDate] = useState('');
+  const [startDate, setStartDate] = useState('');
+  const [endDate, setEndDate] = useState('');
+  const [duration, setDuration] = useState('');
   const [rent, setRent] = useState('');
   const [deposit, setDeposit] = useState('');
   const [remarks, setRemarks] = useState('');
@@ -99,9 +88,9 @@ export function AddLeaseForm({
   }>(() => profileToFormState(landlordUser ?? { nameChinese: '', nameEnglish: '', address: '', hkid: '', phone: '' }));
   const [extraDataRecords, setExtraDataRecords] = useState<KeyValueRecord[]>([]);
   const [schedule2Data, setSchedule2Data] = useState<Schedule2Data>({});
-  const [rentDueDay, setRentDueDay] = useState('1');
-  const [stampDutyStatus, setStampDutyStatus] = useState<StampDutyStatus>('not_started');
-  const [cr109Status, setCr109Status] = useState<Cr109Status>('not_started');
+  const [rentDueDay, setRentDueDay] = useState('');
+  const [stampDutyStatus, setStampDutyStatus] = useState<StampDutyStatus>('');
+  const [cr109Status, setCr109Status] = useState<Cr109Status>('');
 
   const selectedProperty = properties.find((p) => p.id === selectedPropertyId);
   const roomsToShow = selectedProperty?.rooms ?? [];
@@ -155,16 +144,14 @@ export function AddLeaseForm({
     );
     setExtraDataRecords([]);
     setSchedule2Data({});
-    setRentDueDay('1');
-    setStampDutyStatus('not_started');
-    setCr109Status('not_started');
+    setRentDueDay('');
+    setStampDutyStatus('');
+    setCr109Status('');
     setError('');
   }
 
-  async function handleSubmit(e: React.FormEvent<HTMLFormElement>) {
-    e.preventDefault();
+  async function submitLease(form: HTMLFormElement, openPrintAfterSave: boolean) {
     setError('');
-    const form = e.currentTarget;
     const tenantId = (form.querySelector('[name="tenantId"]') as HTMLSelectElement)?.value;
     const roomId = (form.querySelector('[name="roomId"]') as HTMLSelectElement)?.value;
 
@@ -194,8 +181,17 @@ export function AddLeaseForm({
       setError(data.error || '發生錯誤');
       return;
     }
+    const leaseId = data.id as string | undefined;
+    if (openPrintAfterSave && leaseId) {
+      window.open(withBasePath(`/leases/${leaseId}/print`), '_blank', 'noopener');
+    }
     router.push('/leases');
     router.refresh();
+  }
+
+  async function handleSubmit(e: React.FormEvent<HTMLFormElement>) {
+    e.preventDefault();
+    await submitLease(e.currentTarget, false);
   }
 
   return (
@@ -301,7 +297,7 @@ export function AddLeaseForm({
             onChange={(e) => setRentDueDay(e.target.value)}
             style={{ width: '5rem' }}
           />
-          <span style={{ marginLeft: '0.5rem', color: 'var(--muted)', fontSize: '0.875rem' }}>號或以前（預設：1）</span>
+          <span style={{ marginLeft: '0.5rem', color: 'var(--muted)', fontSize: '0.875rem' }}>號或以前（可留空）</span>
         </div>
         <div className="form-group">
           <label>按金 (HK$)</label>
@@ -336,11 +332,22 @@ export function AddLeaseForm({
       />
 
       <p style={{ color: 'var(--muted)', fontSize: '0.875rem' }}>
-        可選：按需填寫，或留空使用預設值
+        日期、租金、按金等欄位可留空；儲存後列印租約，可手寫填寫空白位置。
       </p>
-      <div style={{ display: 'flex', gap: '0.5rem', marginTop: '1rem' }}>
+      <div style={{ display: 'flex', gap: '0.5rem', marginTop: '1rem', flexWrap: 'wrap' }}>
         <button type="submit" className="btn btn-primary">
           新增租約
+        </button>
+        <button
+          type="button"
+          className="btn btn-secondary"
+          onClick={(ev) => {
+            ev.preventDefault();
+            const form = (ev.currentTarget as HTMLButtonElement).form;
+            if (form) void submitLease(form, true);
+          }}
+        >
+          儲存並列印
         </button>
         <button type="button" className="btn" onClick={handleClear}>
           清空

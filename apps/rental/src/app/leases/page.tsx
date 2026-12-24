@@ -79,6 +79,9 @@ export default async function LeasesPage() {
                     <Link href={`/leases/${l.id}/print`} className="btn" style={{ padding: '0.25rem 0.5rem', fontSize: '0.875rem', marginLeft: '0.25rem' }} target="_blank" rel="noopener">
                       列印
                     </Link>
+                    <Link href={`/leases/${l.id}/edit#lease-documents`} className="btn" style={{ padding: '0.25rem 0.5rem', fontSize: '0.875rem', marginLeft: '0.25rem' }}>
+                      文件
+                    </Link>
                   </td>
                 </tr>
               ))}
@@ -137,6 +140,9 @@ export default async function LeasesPage() {
                     </Link>
                     <Link href={`/leases/${l.id}/print`} className="btn" style={{ padding: '0.25rem 0.5rem', fontSize: '0.875rem', marginLeft: '0.25rem' }} target="_blank" rel="noopener">
                       列印
+                    </Link>
+                    <Link href={`/leases/${l.id}/edit#lease-documents`} className="btn" style={{ padding: '0.25rem 0.5rem', fontSize: '0.875rem', marginLeft: '0.25rem' }}>
+                      文件
                     </Link>
                   </td>
                 </tr>

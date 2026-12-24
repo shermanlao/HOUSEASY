@@ -32,6 +32,7 @@ import type {
   Cr109Status,
 } from '@/components/LeaseJsonFields';
 import { useLandlordAutofill, type LeaseLandlordFormState } from '@/components/useLandlordAutofill';
+import { LeaseDocumentsSection } from '@/components/LeaseDocumentsSection';
 
 type Property = {
   id: string;
@@ -103,7 +104,7 @@ export function EditLeaseForm({
   const [landlordData, setLandlordData] = useState(() => parseLandlordJson(lease.landlord));
   const [extraDataRecords, setExtraDataRecords] = useState<KeyValueRecord[]>(() => parseExtraDataJson(lease.tenantJson));
   const [schedule2Data, setSchedule2Data] = useState<Schedule2Data>(() => parseSchedule2Json(lease.schedule2));
-  const [rentDueDay, setRentDueDay] = useState(lease.rentDueDay || '1');
+  const [rentDueDay, setRentDueDay] = useState(lease.rentDueDay);
   const [stampDutyStatus, setStampDutyStatus] = useState<StampDutyStatus>(lease.stampDutyStatus);
   const [cr109Status, setCr109Status] = useState<Cr109Status>(lease.cr109Status);
 
@@ -303,8 +304,10 @@ export function EditLeaseForm({
         }}
       />
 
+      <LeaseDocumentsSection leaseId={lease.id} />
+
       <p style={{ color: 'var(--muted)', fontSize: '0.875rem' }}>
-        可選：按需填寫，或留空使用預設值
+        日期、租金、按金等欄位可留空；列印租約後可手寫填寫空白位置。
       </p>
       <div style={{ display: 'flex', gap: '0.5rem', marginTop: '1rem' }}>
         <button type="submit" className="btn btn-primary">
