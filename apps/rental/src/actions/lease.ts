@@ -5,6 +5,11 @@ import { requireAuth } from '@/lib/auth';
 import { canAccessProperty } from '@/lib/access';
 import { landlordProfileFromUser, type LandlordProfile } from '@/lib/landlord-profile';
 import { Prisma } from '@prisma/client';
+import {
+  parseCr109Status,
+  parseRentDueDay,
+  parseStampDutyStatus,
+} from '@/lib/lease-form-parse';
 
 export async function getLeasesForUser() {
   const session = await requireAuth();
@@ -259,7 +264,7 @@ export async function createLease(formData: FormData) {
 
   const { reading, equipment, landlord, tenantJson, schedule2 } = parseJsonFields(formData);
 
-  await prisma.lease.create({
+  const created = await prisma.lease.create({
     data: {
       tenantId,
       roomId,
@@ -281,22 +286,7 @@ export async function createLease(formData: FormData) {
       cr109Status,
     },
   });
-  return { success: true };
-}
-
-function parseRentDueDay(val: string | null): number {
-  const n = val != null && val !== '' ? parseInt(val, 10) : 1;
-  if (isNaN(n) || n < 1) return 1;
-  if (n > 31) return 31;
-  return n;
-}
-
-function parseStampDutyStatus(val: string | null): string {
-  return val === 'stamped' ? 'stamped' : 'not_started';
-}
-
-function parseCr109Status(val: string | null): string {
-  return val === 'submitted' ? 'submitted' : 'not_started';
+  return { success: true, id: created.id };
 }
 
 function parseJsonFields(formData: FormData) {
@@ -386,5 +376,24 @@ export async function updateLease(formData: FormData) {
   if (schedule2 !== undefined) updateData.schedule2 = schedule2 === null ? Prisma.DbNull : schedule2;
 
   await prisma.lease.update({ where: { id }, data: updateData });
-  return { success: true };
+  return { success: true, id };
+}
+
+export async function getLeaseDocuments(leaseId: string) {
+  const session = await requireAuth();
+  const lease = await prisma.lease.findUnique({
+    where: { id: leaseId },
+    select: { room: { select: { propertyId: true } } },
+  });
+  if (!lease) return null;
+  if (session.role !== 'ADMIN') {
+    const owned = await prisma.propertyOwner.findFirst({
+      where: { propertyId: lease.room.propertyId, userId: session.id },
+    });
+    if (!owned) return null;
+  }
+  return prisma.leaseDocument.findMany({
+    where: { leaseId },
+    orderBy: { createdAt: 'desc' },
+  });
 }

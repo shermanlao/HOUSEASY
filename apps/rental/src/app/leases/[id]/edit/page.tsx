@@ -48,9 +48,17 @@ export default async function EditLeasePage({
   }));
 
   const stampDutyStatus =
-    lease.stampDutyStatus === 'stamped' ? ('stamped' as const) : ('not_started' as const);
+    lease.stampDutyStatus === 'stamped'
+      ? ('stamped' as const)
+      : lease.stampDutyStatus === 'not_started'
+        ? ('not_started' as const)
+        : ('' as const);
   const cr109Status =
-    lease.cr109Status === 'submitted' ? ('submitted' as const) : ('not_started' as const);
+    lease.cr109Status === 'submitted'
+      ? ('submitted' as const)
+      : lease.cr109Status === 'not_started'
+        ? ('not_started' as const)
+        : ('' as const);
 
   const leaseForForm = {
     id: lease.id,
@@ -69,7 +77,7 @@ export default async function EditLeasePage({
     landlord: lease.landlord != null ? JSON.stringify(lease.landlord, null, 2) : '',
     tenantJson: lease.tenant != null ? JSON.stringify(lease.tenant, null, 2) : '',
     schedule2: lease.schedule2 != null ? JSON.stringify(lease.schedule2) : '',
-    rentDueDay: lease.rentDueDay != null ? String(lease.rentDueDay) : '1',
+    rentDueDay: lease.rentDueDay != null ? String(lease.rentDueDay) : '',
     stampDutyStatus,
     cr109Status,
   };

@@ -31,7 +31,7 @@ export async function POST(request: NextRequest) {
     if ('error' in result) {
       return Response.json({ error: result.error }, { status: 400 });
     }
-    return Response.json({ success: true });
+    return Response.json({ success: true, id: result.id });
   } catch (err) {
     console.error(err);
     return Response.json({ error: '新增失敗' }, { status: 500 });

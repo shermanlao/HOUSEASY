@@ -158,15 +158,31 @@ model Lease {
   deposit         Float?
   remarks         String?
   schedule2       Json?
-  rentDueDay      Int?      @default(1)
-  stampDutyStatus String    @default("not_started")
-  cr109Status     String    @default("not_started")
+  rentDueDay      Int?
+  stampDutyStatus String?
+  cr109Status     String?
   createdAt       DateTime  @default(now())
   updatedAt       DateTime  @updatedAt
 
-  tenantRef  Tenant      @relation(fields: [tenantId], references: [id], onDelete: Cascade)
-  room       Room        @relation(fields: [roomId], references: [id], onDelete: Cascade)
+  tenantRef  Tenant          @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  room       Room            @relation(fields: [roomId], references: [id], onDelete: Cascade)
   statements Statement[]
+  documents  LeaseDocument[]
+}
+
+model LeaseDocument {
+  id           String   @id @default(cuid())
+  leaseId      String
+  storageKey   String
+  originalName String
+  mimeType     String
+  sizeBytes    Int
+  uploadedById String
+  createdAt    DateTime @default(now())
+
+  lease Lease @relation(fields: [leaseId], references: [id], onDelete: Cascade)
+
+  @@index([leaseId])
 }
 
 model Payment {

@@ -6,12 +6,20 @@ import {
   FEE_ROWS,
   feePartyLabel,
   mergeFeeResponsibilities,
-  ordinalDayEn,
   parseInventoryFromEquipment,
   parseMeterReadings,
   parsePaymentReceipts,
   parseKeysPhotos,
 } from './lease-document-utils';
+import {
+  ordinalDayEn,
+  printHKDate,
+  printMoney,
+  printRentDueDay,
+  printText,
+  printYMDForFilename,
+  PRINT_UNDERLINE_HTML,
+} from './tenancy-print-format';
 import { readLeaseUpload, mimeFromStorageKey } from '@/lib/lease-uploads';
 
 function num(n: unknown): number {
@@ -21,14 +29,7 @@ function num(n: unknown): number {
   return 0;
 }
 
-function toYMD(d: Date | string | null | undefined): string {
-  if (!d) return '—';
-  const date = typeof d === 'string' ? new Date(d) : d;
-  return date.toISOString().split('T')[0];
-}
-
-function toHKDate(d: Date | string | null | undefined): string {
-  if (!d) return '—';
+function toHKDateFilled(d: Date | string): string {
   const date = typeof d === 'string' ? new Date(d) : d;
   const [y, m, day] = date.toISOString().split('T')[0].split('-');
   return `${parseInt(day, 10)}/${parseInt(m, 10)}/${y}`;
@@ -104,8 +105,8 @@ const PRESET_APPLIANCE_KEYS = [
 ] as const;
 
 export function renderTenancyAgreementHTML(lease: LeaseWithRelations): string {
-  const rent = lease.rent != null ? num(lease.rent) : num(lease.room.monthlyRent);
-  const deposit = num(lease.deposit);
+  const rent = lease.rent != null ? num(lease.rent) : null;
+  const deposit = lease.deposit != null ? num(lease.deposit) : null;
   const { addressChinese, addressEnglish } = formatAddress(
     lease.room.property.addressChinese,
     lease.room.property.addressEnglish,
@@ -116,14 +117,17 @@ export function renderTenancyAgreementHTML(lease: LeaseWithRelations): string {
   const landlordData = (lease.landlord as LandlordJson | null) ?? {};
   const landlordNameChi = landlordData.nameChinese ?? '';
   const landlordNameEng = landlordData.nameEnglish ?? '';
-  const landlordAddress = landlordData.address ?? '—';
-  const landlordHkid = landlordData.hkid ?? '—';
-  const landlordPhone = landlordData.phone ?? '—';
+  const landlordAddress = printText(landlordData.address);
+  const landlordHkid = printText(landlordData.hkid);
+  const landlordPhone = printText(landlordData.phone);
 
   const tenantData = (lease.tenant as TenantJson | null) ?? {};
-  const tenantAddress = tenantData.address ?? tenantData.聯絡地址 ?? '—';
-  const tenantEmail = tenantData.email ?? tenantData.Email ?? '—';
-  const tenantHkid = lease.tenantRef.passportOrHkid ?? tenantData.hkid ?? tenantData.身份證 ?? '—';
+  const tenantAddress = printText(tenantData.address ?? tenantData.聯絡地址);
+  const tenantEmail = printText(tenantData.email ?? tenantData.Email);
+  const tenantHkid = printText(
+    lease.tenantRef.passportOrHkid ?? tenantData.hkid ?? tenantData.身份證
+  );
+  const tenantPhone = printText(lease.tenantRef.phone);
 
   const owners = lease.room.property.owners ?? [];
   const allPayments = owners.flatMap((o) =>
@@ -141,7 +145,7 @@ export function renderTenancyAgreementHTML(lease: LeaseWithRelations): string {
                 .join(' ')}`
           )
           .join(' / ')
-      : '—';
+      : PRINT_UNDERLINE_HTML;
 
   const inventory = parseInventoryFromEquipment(lease.equipment);
   const applianceCounts: Record<string, number> = {};
@@ -163,14 +167,26 @@ export function renderTenancyAgreementHTML(lease: LeaseWithRelations): string {
     applianceTableRows.some((r) => r.count > 0) || otherInventory.length > 0;
 
   const meterRows = parseMeterReadings(lease.reading);
-  const handoverDefault = toHKDate(lease.startDate ?? lease.signDate);
+  const handoverDefault =
+    lease.startDate != null
+      ? printHKDate(lease.startDate)
+      : lease.signDate != null
+        ? printHKDate(lease.signDate)
+        : PRINT_UNDERLINE_HTML;
 
-  const agreementDate = toHKDate(lease.signDate ?? lease.issueDate ?? new Date());
-  const termFrom = toHKDate(lease.startDate);
-  const termTo = toHKDate(lease.endDate);
+  const agreementDate =
+    lease.signDate != null
+      ? printHKDate(lease.signDate)
+      : lease.issueDate != null
+        ? printHKDate(lease.issueDate)
+        : PRINT_UNDERLINE_HTML;
+  const termFrom = printHKDate(lease.startDate);
+  const termTo = printHKDate(lease.endDate);
 
   const s2 = (lease.schedule2 as Schedule2Json | null) ?? {};
-  const rentDueDay = lease.rentDueDay ?? s2.rentDueDay ?? 1;
+  const rentDueDay =
+    lease.rentDueDay != null ? lease.rentDueDay : s2.rentDueDay != null ? s2.rentDueDay : null;
+  const rentDueDayPrint = printRentDueDay(rentDueDay);
   const rentDueOrdinal = ordinalDayEn(rentDueDay);
 
   const paymentReceipts = parsePaymentReceipts(s2);
@@ -180,8 +196,8 @@ export function renderTenancyAgreementHTML(lease: LeaseWithRelations): string {
   const keyCardsCount = s2.keyCardsCount ?? 0;
   const keysPhotoKeys = parseKeysPhotos(s2);
   const hasRentFree = Boolean(s2.rentFreeFrom?.trim() && s2.rentFreeTo?.trim());
-  const rentFreeFrom = hasRentFree ? toHKDate(s2.rentFreeFrom!) : '';
-  const rentFreeTo = hasRentFree ? toHKDate(s2.rentFreeTo!) : '';
+  const rentFreeFrom = hasRentFree ? toHKDateFilled(s2.rentFreeFrom!) : '';
+  const rentFreeTo = hasRentFree ? toHKDateFilled(s2.rentFreeTo!) : '';
   const noticeMonths = s2.noticeMonths ?? 1;
   const rentInLieuMonths = s2.rentInLieuMonths ?? 1;
   const noticeNotBeforeMonths = s2.noticeNotBeforeMonths ?? 11;
@@ -322,7 +338,7 @@ export function renderTenancyAgreementHTML(lease: LeaseWithRelations): string {
 
   const schedule3Rows: string[] = [];
   for (const item of inventory) {
-    const handover = item.handoverDate ? toHKDate(item.handoverDate) : handoverDefault;
+    const handover = item.handoverDate ? printHKDate(item.handoverDate) : handoverDefault;
     schedule3Rows.push(
       `<tr>
         <td>${item.name}</td>
@@ -406,7 +422,7 @@ export function renderTenancyAgreementHTML(lease: LeaseWithRelations): string {
   </style>
 </head>
 <body>
-${getPdfDownloadScript(`住宅租約-${lease.tenantRef.nameChinese}-${toYMD(lease.startDate)}.pdf`)}
+${getPdfDownloadScript(`住宅租約-${lease.tenantRef.nameChinese}-${printYMDForFilename(lease.startDate)}.pdf`)}
 <div id="doc-content">
   <h1>住宅租約</h1>
   <h1 style="font-size:1.1rem;font-weight:normal;">Residential Tenancy Agreement</h1>
@@ -423,7 +439,7 @@ ${getPdfDownloadScript(`住宅租約-${lease.tenantRef.nameChinese}-${toYMD(leas
 
   <div class="section-title">1.</div>
   <p>
-    租客須在租期內每個月份的 ${rentDueDay} 號或以前繳付指定的租金予業主。倘租客於應繳租金之日的七天內仍未清付該租金，則業主有權採取適當行動追討租客所欠的租金，而由此而引起的一切費用及開支將構成租客所欠業主的債項，業主將有權向租客一併追討所欠款項全數。<br>
+    租客須在租期內每個月份的 ${rentDueDayPrint} 號或以前繳付指定的租金予業主。倘租客於應繳租金之日的七天內仍未清付該租金，則業主有權採取適當行動追討租客所欠的租金，而由此而引起的一切費用及開支將構成租客所欠業主的債項，業主將有權向租客一併追討所欠款項全數。<br>
     The Tenant shall pay to the Landlord the Rent in advance on or before ${rentDueOrdinal} of each and every calendar month during the Term. If the Tenant shall fail to pay the Rent within 7 days from the due date, the Landlord shall have the right to institute appropriate action to recover the Rent and all costs, expenses and other outgoings so incurred by the Landlord in relation to such action shall be a debt owed by the Tenant to the Landlord and shall be recoverable in full by the Landlord.
   </p>
 
@@ -500,7 +516,7 @@ ${getPdfDownloadScript(`住宅租約-${lease.tenantRef.nameChinese}-${toYMD(leas
     <tr>
       <th>業主 Landlord</th>
       <td>
-        <strong>名 Name</strong> ${landlordNameChi || '—'} ${landlordNameEng || ''}<br>
+        <strong>名 Name</strong> ${printText(landlordNameChi)} ${landlordNameEng ? printText(landlordNameEng) : PRINT_UNDERLINE_HTML}<br>
         <strong>聯絡地址 Address</strong> ${landlordAddress}<br>
         <strong>身份證/商業登記證號碼 HK ID / BR No.</strong> ${landlordHkid}<br>
         <strong>電話 Phone</strong> ${landlordPhone}
@@ -512,8 +528,8 @@ ${getPdfDownloadScript(`住宅租約-${lease.tenantRef.nameChinese}-${toYMD(leas
         <strong>名 Name</strong> ${lease.tenantRef.nameChinese} ${lease.tenantRef.nameEnglish}<br>
         <strong>聯絡地址 Address</strong> ${tenantAddress}<br>
         <strong>身份證/商業登記證號碼 HK ID / BR No.</strong> ${tenantHkid}<br>
-        <strong>電話 Phone</strong> ${lease.tenantRef.phone}<br>
-        ${tenantEmail !== '—' ? `<strong>Email</strong> ${tenantEmail}` : ''}
+        <strong>電話 Phone</strong> ${tenantPhone}<br>
+        <strong>Email</strong> ${tenantEmail}
       </td>
     </tr>
     <tr>
@@ -525,8 +541,8 @@ ${getPdfDownloadScript(`住宅租約-${lease.tenantRef.nameChinese}-${toYMD(leas
     <tr>
       <th>每月租金 Rent<br>保證金 Deposit</th>
       <td>
-        每月租金,港幣 Rent Per Month, HKD <strong>${roundCurrency(rent).toLocaleString()}</strong><br>
-        保證金,港幣 Security Deposit, HKD <strong>${roundCurrency(deposit).toLocaleString()}</strong>
+        每月租金,港幣 Rent Per Month, HKD ${printMoney(rent)}<br>
+        保證金,港幣 Security Deposit, HKD ${printMoney(deposit)}
       </td>
     </tr>
   </table>
