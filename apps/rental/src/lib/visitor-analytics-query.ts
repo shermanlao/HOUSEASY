@@ -8,11 +8,12 @@ import {
   type DeviceFilter,
   type VisitorsRangeDays,
 } from '@/lib/visitor-analytics';
+import {
+  humanVisitorMonitorWhere,
+  sqlExcludeNonHumanAutomationUserAgents,
+} from '@/lib/visitor-monitor-human';
 
-const HUMAN_WHERE: Prisma.SiteVisitWhereInput = {
-  isBot: false,
-  botKind: null,
-};
+const HUMAN_WHERE = humanVisitorMonitorWhere();
 
 const CHANNEL_KEYS: VisitorChannel[] = [
   'direct',
@@ -165,6 +166,7 @@ async function dailyTrendHkt(
     WHERE "visitedAt" >= ${rangeStart}
       AND "isBot" = false
       AND "botKind" IS NULL
+      ${sqlExcludeNonHumanAutomationUserAgents()}
       ${sqlAppClause(app)}
       ${sqlDeviceClause(device)}
     GROUP BY day
@@ -195,6 +197,7 @@ async function landingPages(
         AND "visitSessionId" IS NOT NULL
         AND "isBot" = false
         AND "botKind" IS NULL
+        ${sqlExcludeNonHumanAutomationUserAgents()}
         ${sqlAppClause(app)}
         ${sqlDeviceClause(device)}
       ORDER BY "visitSessionId", "visitedAt" ASC
@@ -261,8 +264,7 @@ export async function queryVisitorAnalytics(
     prisma.siteVisit.findMany({
       where: {
         visitedAt: { lt: rangeStart },
-        isBot: false,
-        botKind: null,
+        ...humanVisitorMonitorWhere(),
         ipHash: { not: null },
       },
       distinct: ['ipHash'],

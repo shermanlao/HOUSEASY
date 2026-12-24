@@ -4,7 +4,7 @@ const AI_CRAWLER_UA =
   /gptbot|chatgpt-user|oai-searchbot|claudebot|anthropic-ai|google-extended|bytespider|cohere-ai|perplexitybot|amazonbot|applebot-extended|meta-externalagent/i;
 
 const SCRAPER_UA =
-  /bot|crawler|spider|slurp|facebookexternalhit|headless|lighthouse|pagespeed|bingpreview|googlebot|bingbot|yandex|baiduspider|duckduckbot|semrush|ahrefs|petalbot|scrapy|curl\/|wget\/|python-requests|java\/|go-http-client/i;
+  /bot|crawler|spider|slurp|facebookexternalhit|headless|lighthouse|pagespeed|bingpreview|googlebot|bingbot|yandex|baiduspider|duckduckbot|semrush|ahrefs|petalbot|scrapy|curl\/|wget\/|python-requests|python-urllib|java\/|go-http-client|bun\/|playwright/i;
 
 /** In-app messengers opening the page in a WebView — treat as human visitors. */
 function isMessengerInAppBrowser(userAgent: string): boolean {
@@ -19,6 +19,8 @@ function isMessengerInAppBrowser(userAgent: string): boolean {
 export function classifyVisitorBot(userAgent: string | null | undefined): BotKind | null {
   if (!userAgent) return null;
   if (isMessengerInAppBrowser(userAgent)) return null;
+  if (userAgent.trim() === 'Mozilla/5.0') return 'scraper';
+  if (/houseasy[- ]?(checker|tester|internal|monitor)/i.test(userAgent)) return 'scraper';
   if (AI_CRAWLER_UA.test(userAgent)) return 'ai_crawler';
   if (SCRAPER_UA.test(userAgent)) return 'scraper';
   return null;

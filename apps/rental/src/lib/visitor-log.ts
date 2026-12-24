@@ -19,7 +19,13 @@ export type VisitorIngestPayload = {
   referrer?: string | null;
   userAgent?: string | null;
   ip?: string | null;
+  /** Houseasy Tester / internal checks — stamped into stored UA for monitor exclusion. */
+  houseasyInternalVisit?: boolean;
 };
+
+export const HOUSEASY_INTERNAL_UA_STAMP = 'Houseasy-Internal/1';
+/** Space + stamp — reserved when truncating so the full marker survives ingest. */
+export const HOUSEASY_INTERNAL_UA_SUFFIX = ` ${HOUSEASY_INTERNAL_UA_STAMP}`;
 
 export { getClientIp, sanitizePublicPath, truncate };
 
@@ -96,7 +102,15 @@ export function buildVisitRecord(payload: VisitorIngestPayload) {
   const path = sanitizePublicPath(payload.path);
   if (!path) return null;
 
-  const userAgent = payload.userAgent ? truncate(payload.userAgent, MAX_USER_AGENT) : null;
+  const rawUserAgent = payload.userAgent?.trim() || null;
+  let userAgent: string | null;
+  if (payload.houseasyInternalVisit) {
+    const maxBase = MAX_USER_AGENT - HOUSEASY_INTERNAL_UA_SUFFIX.length;
+    const base = rawUserAgent ? truncate(rawUserAgent, maxBase) : null;
+    userAgent = base ? `${base}${HOUSEASY_INTERNAL_UA_SUFFIX}` : HOUSEASY_INTERNAL_UA_STAMP;
+  } else {
+    userAgent = rawUserAgent ? truncate(rawUserAgent, MAX_USER_AGENT) : null;
+  }
   const referrer = payload.referrer ? truncate(payload.referrer, MAX_REFERRER) : null;
   const ipHash = hashIp(payload.ip);
   const botKind = classifyVisitorBot(userAgent);
