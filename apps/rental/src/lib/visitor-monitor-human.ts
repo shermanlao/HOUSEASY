@@ -5,15 +5,28 @@ import { classifyVisitorBot, type BotKind } from '@/lib/visitor-bot';
 export const HOUSEASY_INTERNAL_UA =
   /houseasy[- ]?(checker|tester|internal|monitor)|cursor-grokbott?-http/i;
 
+/** NULL and '' are treated the same for monitor classification (missing UA ≠ Houseasy check). */
+export function normalizeMonitorUserAgent(userAgent: string | null | undefined): string | null {
+  if (userAgent == null) return null;
+  const trimmed = userAgent.trim();
+  return trimmed === '' ? null : userAgent;
+}
+
+export function isMissingMonitorUserAgent(userAgent: string | null | undefined): boolean {
+  return normalizeMonitorUserAgent(userAgent) === null;
+}
+
 /** Automation scripts that send only the generic token (not a full browser UA). */
 export function isBareMozillaAutomationUserAgent(userAgent: string | null | undefined): boolean {
-  if (!userAgent) return false;
-  return userAgent.trim() === 'Mozilla/5.0';
+  const ua = normalizeMonitorUserAgent(userAgent);
+  if (!ua) return false;
+  return ua.trim() === 'Mozilla/5.0';
 }
 
 export function isHouseasyInternalUserAgent(userAgent: string | null | undefined): boolean {
-  if (!userAgent) return false;
-  return HOUSEASY_INTERNAL_UA.test(userAgent);
+  const ua = normalizeMonitorUserAgent(userAgent);
+  if (!ua) return false;
+  return HOUSEASY_INTERNAL_UA.test(ua);
 }
 
 /** Effective bot class from stored fields + current UA rules (fixes historical rows). */
@@ -27,10 +40,13 @@ export function effectiveBotKindForMonitor(
   }
   if (storedIsBot && !storedBotKind) return 'scraper';
 
-  const fromUa = classifyVisitorBot(userAgent);
+  const ua = normalizeMonitorUserAgent(userAgent);
+  if (!ua) return null;
+
+  const fromUa = classifyVisitorBot(ua);
   if (fromUa) return fromUa;
-  if (isBareMozillaAutomationUserAgent(userAgent)) return 'scraper';
-  if (isHouseasyInternalUserAgent(userAgent)) return 'scraper';
+  if (isBareMozillaAutomationUserAgent(ua)) return 'scraper';
+  if (isHouseasyInternalUserAgent(ua)) return 'scraper';
   return null;
 }
 
@@ -50,8 +66,16 @@ const STORED_BOT_HUMAN_MISMATCH: Prisma.SiteVisitWhereInput = {
 /** Prisma filter for rows that contribute to 真人 / 不重複訪客 (read-time UA rules). */
 export function humanVisitorMonitorWhere(): Prisma.SiteVisitWhereInput {
   return {
-    ...STORED_BOT_HUMAN_MISMATCH,
-    NOT: userAgentExcludedFromHumanMonitorWhere(),
+    AND: [
+      STORED_BOT_HUMAN_MISMATCH,
+      {
+        OR: [
+          { userAgent: null },
+          { userAgent: '' },
+          { NOT: userAgentExcludedFromHumanMonitorWhere() },
+        ],
+      },
+    ],
   };
 }
 
@@ -83,6 +107,7 @@ export function sqlExcludeNonHumanAutomationUserAgents(): PrismaNamespace.Sql {
   return PrismaNamespace.sql`
     AND (
       "userAgent" IS NULL
+      OR "userAgent" = ''
       OR (
         "userAgent" !~* ${'python-urllib|bun/|playwright|headlesschrome|cursor-grokbott?-http|^mozilla/5\\.0$|houseasy[- ]?(checker|tester|internal|monitor)|curl/|python-requests'}
       )

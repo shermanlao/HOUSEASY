@@ -3,8 +3,15 @@ import { describe, it } from 'node:test';
 import { aggregateVisitorAnalytics } from '@/lib/visitor-analytics';
 import { deviceWhere } from '@/lib/visitor-analytics-query';
 import { classifyVisitorBot } from '@/lib/visitor-bot';
-import { countsAsHumanVisitor } from '@/lib/visitor-monitor-human';
-import { buildVisitRecord, hktRangeStartUtc } from '@/lib/visitor-log';
+import {
+  countsAsHumanVisitor,
+  humanVisitorMonitorWhere,
+} from '@/lib/visitor-monitor-human';
+import {
+  buildVisitRecord,
+  hktRangeStartUtc,
+  HOUSEASY_INTERNAL_UA_SUFFIX,
+} from '@/lib/visitor-log';
 
 describe('houseasy internal visitor exclusion', () => {
   it('treats Python-urllib stored as human as non-human for monitor counts', () => {
@@ -47,6 +54,36 @@ describe('houseasy internal visitor exclusion', () => {
     assert.ok(record);
     assert.match(record!.userAgent || '', /Houseasy-Internal\/1/);
     assert.equal(record!.botKind, 'scraper');
+  });
+
+  it('treats NULL and empty user agents as human for labels and aggregates', () => {
+    for (const userAgent of [null, '', '   '] as const) {
+      assert.equal(
+        countsAsHumanVisitor({ userAgent, isBot: false, botKind: null }),
+        true,
+        String(userAgent),
+      );
+    }
+    const humanWhere = humanVisitorMonitorWhere();
+    assert.ok(humanWhere.AND);
+    const uaClause = humanWhere.AND?.find((c) => 'OR' in c);
+    assert.ok(uaClause && 'OR' in uaClause && Array.isArray(uaClause.OR));
+    assert.ok(uaClause.OR?.some((c) => 'userAgent' in c && c.userAgent === null));
+    assert.ok(uaClause.OR?.some((c) => 'userAgent' in c && c.userAgent === ''));
+  });
+
+  it('keeps full internal stamp when base user agent is 382 characters or longer', () => {
+    const base382 = 'x'.repeat(382);
+    const record = buildVisitRecord({
+      app: 'rental',
+      path: '/login',
+      userAgent: base382,
+      houseasyInternalVisit: true,
+    });
+    assert.ok(record);
+    assert.ok(record!.userAgent!.endsWith(HOUSEASY_INTERNAL_UA_SUFFIX));
+    assert.equal(record!.botKind, 'scraper');
+    assert.ok(record!.userAgent!.length <= 400);
   });
 });
 
@@ -149,5 +186,32 @@ describe('visitor analytics totals vs daily trend', () => {
     const analytics = aggregateVisitorAnalytics(rows, 7, 'all', 'all', rangeStart, new Set());
     assert.equal(analytics.totals.returningVisitors, 0);
     assert.equal(analytics.totals.newVisitors, 1);
+  });
+
+  it('counts a visit with NULL userAgent in human totals', () => {
+    const rangeStart = hktRangeStartUtc(1);
+    const rows = [
+      {
+        id: 'null-ua',
+        visitedAt: new Date(rangeStart.getTime() + 60_000),
+        app: 'search',
+        path: '/',
+        referrer: null,
+        deviceHint: null,
+        isBot: false,
+        botKind: null,
+        utmSource: null,
+        utmMedium: null,
+        utmCampaign: null,
+        visitSessionId: null,
+        entryChannel: 'direct',
+        entrySourceLabel: '直接到訪',
+        continuesVisit: false,
+        ipHash: 'hash-null',
+        userAgent: null,
+      },
+    ];
+    const analytics = aggregateVisitorAnalytics(rows, 1, 'all', 'all', rangeStart, new Set());
+    assert.equal(analytics.totals.views, 1);
   });
 });

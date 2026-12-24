@@ -64,7 +64,8 @@ After deploy:
 - Source / channel: `src/lib/visitor-source.ts`
 - Bot classes: `src/lib/visitor-bot.ts`
 - **真人** totals also exclude Houseasy checks / Tester at read time: `src/lib/visitor-monitor-human.ts` re-applies UA rules on stored `userAgent` (so older rows stay excluded without deletes). Patterns include `Python-urllib`, `Bun/`, Playwright, bare `Mozilla/5.0`, `Houseasy-Tester` / `Houseasy-Internal` in UA, and other automation signatures already stored with `botKind` / `isBot`.
-- **Houseasy Tester** (browser automation without a bot UA): send `x-houseasy-internal-visit: 1` on the page request; middleware forwards it to ingest and appends `Houseasy-Internal/1` to the stored UA. Plain browser sessions with a normal Chrome UA and no marker **cannot** be separated from real visitors (no account is stored on visits).
+- **Houseasy Tester** (browser automation without a bot UA): send `x-houseasy-internal-visit: 1` on the page request; middleware forwards it to ingest and appends ` Houseasy-Internal/1` to the stored UA (base UA is truncated to leave room for the suffix). Plain browser sessions with a normal Chrome UA and no marker **cannot** be separated from real visitors (no account is stored on visits).
+- Missing `userAgent` (`NULL` or empty at ingest) is counted as **真人** in summary cards, daily trend SQL, and recent-visit labels unless stored `botKind` / `isBot` say otherwise.
 - Google `GoogleOther` / `66.249.*` is unchanged (still counted as 真人 when `botKind` is null).
 - Session: `src/lib/visitor-session.ts`
 - Analytics: `src/lib/visitor-analytics.ts`, aggregated queries in `src/lib/visitor-analytics-query.ts` (SQL / `groupBy`, no full-range row load)
