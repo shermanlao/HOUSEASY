@@ -7,7 +7,22 @@ import path from "node:path";
 import { promisify } from "node:util";
 import { Jimp } from "jimp";
 import Tesseract from "tesseract.js";
+import { getEnvTimeoutMs, promiseWithTimeout } from "@/lib/async-timeout";
+import { tesseractNodeWorkerOptions } from "@/lib/tesseract-node-paths";
 import { normalizeHongKongWhatsAppDigits } from "@/lib/whatsapp-contact";
+
+const DEFAULT_TESSERACT_JS_OCR_TIMEOUT_MS = 45_000;
+
+type TesseractRecognize = typeof Tesseract.recognize;
+
+let tesseractRecognizeOverride: TesseractRecognize | null = null;
+
+/** @internal Tests only — simulate a hung tesseract.js worker. */
+export function setTesseractRecognizeForTests(
+  fn: TesseractRecognize | null
+): void {
+  tesseractRecognizeOverride = fn;
+}
 
 const execFileAsync = promisify(execFile);
 
@@ -40,9 +55,20 @@ async function tesseractJsOcr(
   languages = "eng"
 ): Promise<string> {
   try {
-    const result = await Tesseract.recognize(imageBuffer, languages, {
+    const recognize = tesseractRecognizeOverride ?? Tesseract.recognize.bind(Tesseract);
+    const recognizePromise = recognize(imageBuffer, languages, {
       logger: () => {},
+      ...tesseractNodeWorkerOptions(),
     });
+    const timeoutMs = getEnvTimeoutMs(
+      "TESSERACT_JS_OCR_TIMEOUT_MS",
+      DEFAULT_TESSERACT_JS_OCR_TIMEOUT_MS
+    );
+    const result = await promiseWithTimeout(
+      recognizePromise,
+      timeoutMs,
+      "tesseract.js OCR"
+    );
     return result.data.text ?? "";
   } catch {
     return "";

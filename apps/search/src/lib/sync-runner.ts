@@ -1,4 +1,5 @@
 import { prisma } from "@/lib/db";
+import { getEnvTimeoutMs, promiseWithTimeout } from "@/lib/async-timeout";
 import { logSync } from "@/lib/sync-progress";
 import { syncCentanetOpenData } from "@/sync/centanet-opendata";
 import { syncH28Listings } from "@/sync/h28";
@@ -22,8 +23,122 @@ export type SyncSource = "all" | "h28" | "squarefoot" | "centanet";
 
 let isSyncing = false;
 
+const DEFAULT_SYNC_MAX_DURATION_MS = 50 * 60_000;
+
+function getSyncMaxDurationMs(): number {
+  return getEnvTimeoutMs("SYNC_MAX_DURATION_MS", DEFAULT_SYNC_MAX_DURATION_MS);
+}
+
 export function isSyncInProgress(): boolean {
   return isSyncing;
+}
+
+/** @internal Tests only — reset in-memory lock between cases. */
+export function resetSyncInProgressForTests(): void {
+  isSyncing = false;
+}
+
+export type SyncRunnerDeps = {
+  syncH28Listings: typeof syncH28Listings;
+  syncSquarefootListings: typeof syncSquarefootListings;
+  syncCentanetOpenData: typeof syncCentanetOpenData;
+};
+
+let runnerDeps: SyncRunnerDeps = {
+  syncH28Listings,
+  syncSquarefootListings,
+  syncCentanetOpenData,
+};
+
+/** @internal Tests only — inject fast stubs without hitting the network. */
+export function setSyncRunnerDepsForTests(
+  overrides: Partial<SyncRunnerDeps>
+): void {
+  runnerDeps = { ...runnerDeps, ...overrides };
+}
+
+/** @internal Tests only */
+export function resetSyncRunnerDepsForTests(): void {
+  runnerDeps = {
+    syncH28Listings,
+    syncSquarefootListings,
+    syncCentanetOpenData,
+  };
+}
+
+async function runSourceSyncBody(
+  source: SyncSource,
+  mode: SyncFetchMode
+): Promise<SyncResult> {
+  const startedAt = Date.now();
+  const modeLabel = mode === "incremental" ? "incremental" : "full";
+  if (source === "h28") {
+    logSync("all", `28Hse listings (${modeLabel})...`);
+    const h28 = await runnerDeps.syncH28Listings(mode);
+    return {
+      h28,
+      squarefoot: 0,
+      centanet: { transactions: 0, stocks: 0 },
+      completedAt: new Date().toISOString(),
+      source,
+      syncMode: mode,
+    };
+  }
+  if (source === "squarefoot") {
+    logSync("all", `Squarefoot listings (${modeLabel})...`);
+    const squarefoot = await runnerDeps.syncSquarefootListings(mode);
+    return {
+      h28: 0,
+      squarefoot,
+      centanet: { transactions: 0, stocks: 0 },
+      completedAt: new Date().toISOString(),
+      source,
+      syncMode: mode,
+    };
+  }
+  if (source === "centanet") {
+    logSync("all", "Centaline open data...");
+    const centanet = await runnerDeps.syncCentanetOpenData();
+    return {
+      h28: 0,
+      squarefoot: 0,
+      centanet,
+      completedAt: new Date().toISOString(),
+      source,
+    };
+  }
+
+  logSync(
+    "all",
+    `1/3 — 28Hse listings (${modeLabel}: list pages + detail for new/stale)...`
+  );
+  const h28 = await runnerDeps.syncH28Listings(mode);
+
+  logSync("all", `2/3 — Squarefoot listings (28Hse done: ${h28})...`);
+  const warnings: string[] = [];
+  let squarefoot = 0;
+  try {
+    squarefoot = await runnerDeps.syncSquarefootListings(mode);
+  } catch (error) {
+    const message = error instanceof Error ? error.message : "Squarefoot sync failed";
+    logSync("all", `Squarefoot skipped — ${message}`);
+    warnings.push(message);
+  }
+
+  logSync("all", `3/3 — Centaline open data (Squarefoot done: ${squarefoot})...`);
+  const centanet = await runnerDeps.syncCentanetOpenData();
+
+  logSync("all", `All sources complete in ${Math.round((Date.now() - startedAt) / 1000)}s`);
+
+  return {
+    h28,
+    squarefoot,
+    centanet,
+    completedAt: new Date().toISOString(),
+    source: "all",
+    syncMode: mode,
+    ...(warnings.length ? { warnings } : {}),
+  };
 }
 
 export async function runSourceSync(
@@ -35,76 +150,13 @@ export async function runSourceSync(
   }
 
   isSyncing = true;
-  const startedAt = Date.now();
-  const modeLabel = mode === "incremental" ? "incremental" : "full";
   try {
-    if (source === "h28") {
-      logSync("all", `28Hse listings (${modeLabel})...`);
-      const h28 = await syncH28Listings(mode);
-      return {
-        h28,
-        squarefoot: 0,
-        centanet: { transactions: 0, stocks: 0 },
-        completedAt: new Date().toISOString(),
-        source,
-        syncMode: mode,
-      };
+    const work = runSourceSyncBody(source, mode);
+    const maxDurationMs = getSyncMaxDurationMs();
+    if (maxDurationMs > 0) {
+      return await promiseWithTimeout(work, maxDurationMs, "listing sync");
     }
-    if (source === "squarefoot") {
-      logSync("all", `Squarefoot listings (${modeLabel})...`);
-      const squarefoot = await syncSquarefootListings(mode);
-      return {
-        h28: 0,
-        squarefoot,
-        centanet: { transactions: 0, stocks: 0 },
-        completedAt: new Date().toISOString(),
-        source,
-        syncMode: mode,
-      };
-    }
-    if (source === "centanet") {
-      logSync("all", "Centaline open data...");
-      const centanet = await syncCentanetOpenData();
-      return {
-        h28: 0,
-        squarefoot: 0,
-        centanet,
-        completedAt: new Date().toISOString(),
-        source,
-      };
-    }
-
-    logSync(
-      "all",
-      `1/3 — 28Hse listings (${modeLabel}: list pages + detail for new/stale)...`
-    );
-    const h28 = await syncH28Listings(mode);
-
-    logSync("all", `2/3 — Squarefoot listings (28Hse done: ${h28})...`);
-    const warnings: string[] = [];
-    let squarefoot = 0;
-    try {
-      squarefoot = await syncSquarefootListings(mode);
-    } catch (error) {
-      const message = error instanceof Error ? error.message : "Squarefoot sync failed";
-      logSync("all", `Squarefoot skipped — ${message}`);
-      warnings.push(message);
-    }
-
-    logSync("all", `3/3 — Centaline open data (Squarefoot done: ${squarefoot})...`);
-    const centanet = await syncCentanetOpenData();
-
-    logSync("all", `All sources complete in ${Math.round((Date.now() - startedAt) / 1000)}s`);
-
-    return {
-      h28,
-      squarefoot,
-      centanet,
-      completedAt: new Date().toISOString(),
-      source: "all",
-      syncMode: mode,
-      ...(warnings.length ? { warnings } : {}),
-    };
+    return await work;
   } finally {
     isSyncing = false;
   }

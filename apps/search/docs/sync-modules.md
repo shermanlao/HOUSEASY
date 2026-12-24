@@ -91,5 +91,17 @@
 
 - `H28_SYNC_PROGRESS_EVERY` — 詳情/upsert 階段每隔幾筆 log 一次（預設 `25`）
 - `H28_MAX_LIST_PAGES` — 列表分頁上限（預設 `100`）
+- `H28_AGENT_ENRICH_TIMEOUT_MS` — 單筆詳情代理 WhatsApp／名片 enrichment 上限（預設 `120000`）；逾時則保留列表／既有 DB 聯絡資料，不阻塞整次同步
+- `SYNC_MAX_DURATION_MS` — 單次 in-process 同步總時長上限（預設 `3000000` 即 50 分鐘）；逾時釋放 `isSyncing` 鎖，讓下一個 cron 可重試
+- `TESSERACT_JS_OCR_TIMEOUT_MS` — 單次 `tesseract.js` OCR 上限（預設 `45000`）
+
+## Next.js 內建排程與 OCR
+
+`next start` 會打包 server 程式碼。`tesseract.js` 若被打進 `.next` bundle，worker 預設路徑會指向不存在的 `.next/worker-script/…`，OCR promise 永不 settle，增量同步 phase 2 會掛住並佔用 `isSyncing`。
+
+緩解：
+
+- `next.config.ts` — `serverExternalPackages` 含 `tesseract.js`、`tesseract.js-core`、`jimp`
+- `src/lib/tesseract-node-paths.ts` — `Tesseract.recognize` 傳入 `node_modules` 內的 `workerPath`
 
 首次全量同步可能需 45–90 分鐘；進度 log 可確認程序仍在運行。
