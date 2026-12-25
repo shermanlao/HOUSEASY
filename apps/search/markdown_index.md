@@ -48,6 +48,8 @@
 | 同步快取策略 | `src/lib/sync-policy.ts` | 本地 DB 快取有效期與是否需抓取 |
 | 同步模式 | `src/lib/sync-mode.ts` | 全量 vs 增量（排程／dev-if-stale） |
 | 同步排程 | `src/lib/sync-scheduler.ts` | node-cron 每小時 incremental |
+| 排程容忍 | `src/lib/sync-cron-options.ts`, `src/lib/sync-cron-beat.ts` | `missedExecutionTolerance`；`planCronBeat` 單元測試對齊 node-cron 4.6 |
+| 排程回歸測試 | `src/lib/sync-cron-schedule.test.ts` | 準時／數秒延遲／連續 missed（預設 1s vs 120s） |
 | 同步執行鎖 | `src/lib/sync-runner.ts`, `src/lib/sync-run-context.ts` | in-process `isSyncing`；可選 `SYNC_MAX_DURATION_MS` cooperative abort |
 | 建置 bundle 檢查 | `src/lib/built-tesseract-bundle.test.ts` | OCR 源變更時 rebuild；驗證 worker 路徑與 `Module._load` CJS 載入 |
 | 建置伺服器 OCR 煙霧 | `src/lib/built-server-ocr-smoke.test.ts` | `next start` + `/api/internal/ocr-smoke`（`OCR_SMOKE_ROUTE=1`） |
