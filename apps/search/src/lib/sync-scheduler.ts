@@ -1,4 +1,5 @@
 import cron from "node-cron";
+import { getSyncCronTaskOptions } from "@/lib/sync-cron-options";
 import { getSyncCronExpression, getSyncCronTimezone } from "@/lib/sync-policy";
 import {
   runAllSyncs,
@@ -73,7 +74,7 @@ export function startSyncScheduler() {
         );
       }
     },
-    { timezone }
+    getSyncCronTaskOptions(timezone)
   );
 
   console.log(

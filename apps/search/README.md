@@ -61,6 +61,7 @@ npm run sync:all
 | `SYNC_MIN_INTERVAL_MINUTES` | `60` | 快取有效期（分鐘）；未過期則跳過抓取 |
 | `SYNC_CRON` | `0 * * * *` | 背景排程 cron 表達式 |
 | `SYNC_CRON_TIMEZONE` | `Asia/Hong_Kong` | node-cron 時區（VPS 建議保持 HKT） |
+| `SYNC_CRON_MISSED_TOLERANCE_MS` | `120000` | node-cron 允許的排程延遲（毫秒）；預設較 node-cron 內建 1s 大，避免 Next 伺服器在整點事件迴圈忙碌時整點 incremental 被標為 missed 而不執行 |
 | `SYNC_ON_DEV_START` | `true` | 設 `false` 關閉 dev 啟動檢查 |
 | `SYNC_FORCE_ON_DEV_START` | `false` | 設 `true` 強制 dev 啟動時抓取（仍為 incremental if stale path） |
 | `SYNC_SCHEDULER_ENABLED` | `true` | 設 `false` 關閉定時排程 |

@@ -72,7 +72,8 @@
 - 透過 `src/instrumentation.ts` 在伺服器啟動時註冊
 - **`npm run dev`**：啟動時 `runAllSyncsIfStale()` — 有快取則跳過；過期則 **incremental**
 - 定時：`SYNC_CRON`（預設每小時 `0 * * * *`）、`SYNC_CRON_TIMEZONE`（預設 `Asia/Hong_Kong`），僅在過期時 incremental 抓取
-- 實作：`src/lib/sync-scheduler.ts` + `src/lib/sync-policy.ts` + `node-cron`
+- 實作：`src/lib/sync-scheduler.ts` + `src/lib/sync-policy.ts` + `src/lib/sync-cron-options.ts` + `node-cron`
+- `SYNC_CRON_MISSED_TOLERANCE_MS`（預設 120000）：node-cron 4.x 預設僅 1s；事件迴圈若在整點晚幾秒醒來會記 `missed execution` 且不跑 callback — 排程檢查須放大此容忍值
 - **全量**：`npm run sync:all` 或管理員 `POST /api/sync`
 
 ## 同步進度輸出
