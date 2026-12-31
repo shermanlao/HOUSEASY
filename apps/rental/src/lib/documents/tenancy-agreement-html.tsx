@@ -390,7 +390,8 @@ export function renderTenancyAgreementHTML(lease: LeaseWithRelations): string {
     @media print {
       @page { size: A4 portrait; margin: 12mm 15mm 12mm 15mm; }
       html, body { margin: 0; padding: 0; }
-      #pdf-toolbar, #doc-content, .print-footer-screen { display: none !important; }
+      #pdf-toolbar, body > #doc-content, .print-footer-screen { display: none !important; }
+      .lease-print-doc-clone { display: block !important; visibility: visible !important; }
       .lease-print-sheets {
         position: static;
         visibility: visible;

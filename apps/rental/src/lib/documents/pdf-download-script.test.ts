@@ -17,6 +17,8 @@ describe('lease PDF download script', () => {
     const script = getPdfDownloadScript('x.pdf');
     assert.ok(script.includes('buildLeasePrintSheets'));
     assert.ok(script.includes('createPrintWidthClone'));
+    assert.ok(script.includes("removeAttribute('id')"));
+    assert.ok(script.includes('lease-print-doc-clone'));
     assert.ok(script.includes('beforeprint'));
     assert.ok(script.includes('captureFooterStrip'));
   });

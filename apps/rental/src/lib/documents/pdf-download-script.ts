@@ -187,6 +187,8 @@ export function getPdfDownloadScript(filename: string, leaseNo = ''): string {
 
   function createPrintWidthClone(source) {
     var clone = source.cloneNode(true);
+    clone.removeAttribute('id');
+    clone.classList.add('lease-print-doc-clone');
     applyPrintWidth(clone);
     return clone;
   }

@@ -144,6 +144,23 @@ async function main() {
   const download = await downloadPromise;
   await download.saveAs(outPdf);
 
+  await page.evaluate(() => window.dispatchEvent(new Event('beforeprint')));
+  const printSheetBody = await page.evaluate(() => {
+    const clip = document.querySelector('.lease-print-sheet-clip');
+    const inner = clip?.querySelector('.lease-print-doc-clone');
+  const hasDupDocId = !!document.querySelector('#lease-print-sheets #doc-content');
+    return {
+      sheetCount: document.querySelectorAll('.lease-print-sheet').length,
+      bodyLen: (inner?.textContent ?? '').trim().length,
+      hasDupDocId,
+      firstTitle: (inner?.querySelector('h1')?.textContent ?? '').trim(),
+    };
+  });
+  assert.ok(printSheetBody.sheetCount >= 4, `expected 4+ print sheets, got ${printSheetBody.sheetCount}`);
+  assert.ok(!printSheetBody.hasDupDocId, 'cloned sheet must not keep id=doc-content');
+  assert.ok(printSheetBody.bodyLen > 200, `print sheet body empty? len=${printSheetBody.bodyLen}`);
+  assert.ok(printSheetBody.firstTitle.includes('住宅租約'), 'sheet should show lease title');
+
   await page.emulateMedia({ media: 'print' });
   const artifactDir = '/opt/cursor/artifacts';
   fs.mkdirSync(artifactDir, { recursive: true });
@@ -167,10 +184,15 @@ async function main() {
   const artifactPdf = '/opt/cursor/artifacts/lease-cmy-like-footers-fixed.pdf';
   fs.copyFileSync(outPdf, artifactPdf);
 
+  const browserPrintPages = (await PDFDocument.load(fs.readFileSync(printPdfPath))).getPageCount();
+  assert.ok(browserPrintPages >= 4, `Ctrl+P-style PDF expected 4+ pages, got ${browserPrintPages}`);
+
   console.log(
     JSON.stringify({
       ok: true,
       pageCount,
+      browserPrintPages,
+      printSheetBody,
       pdfPath: artifactPdf,
       browserPrintPdf: printPdfPath,
       printScreenshot: printShot,
