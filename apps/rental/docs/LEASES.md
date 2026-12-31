@@ -6,7 +6,7 @@
 
 - 卡片使用 `.lease-form-card`（約 56rem 寬），日期／租金等欄位為 `.lease-form-grid` 多欄排版。
 - **新增租約**（`/leases/new`）：僅物業、房間、租客為必填；日期、租期、租金、按金、每月繳租日等可留空，儲存後列印可手寫填寫。提供「儲存並列印」按鈕。
-- **列印**：空白欄位以底線留空（不用預設今日、房間月租或「—」）。租約列印頁「下載 Download」會將 `#doc-content` 依 A4 分頁輸出 PDF（約 15mm 邊距、全寬內容），並避免切開附表表格列與簽名欄；邏輯見 `pdf-download-script.ts` / `pdf-lease-pagination.ts`。租單與收據列印仍用 `print-chrome.ts`（`html2pdf.js`），不受影響。
+- **列印**：空白欄位以底線留空（不用預設今日、房間月租或「—」）。附表一業主「名 Name」僅印物業業主帳戶**顯示姓名**（`User.name`），不用租約內中文／英文姓名。附表二銀行戶口以「銀行／戶口號碼／收款人」分行標示（各列 `lease-no-split`，下載 PDF 不切開該行）。附表二設備表格含表單預設全部項目（含抽氣扇、熱水爐、床架、床褥）；邏輯見 `tenancy-lease-print-helpers.ts`。每一頁頁腳（約 15mm 左右邊距）：**下載／列印 Print**：`#doc-content` 暫設 **180 mm** 寬後 html2canvas，再以 `getClientRects` 逐行 + `tr`／簽名欄／`lease-no-split` 做 **line-aware** 切片，每頁以 html2canvas 繪製雙語頁腳（`LEASE_PDF_FOOTER_RESERVE_MM` 預留，不壓扁）。**Ctrl+P**：`beforeprint` 以同樣切片邏輯建立 `#lease-print-sheets`（180 mm clone **不帶** `id="doc-content"`，避免 `@media print` 隱藏 sheet 內文），列印時只隱藏 `body > #doc-content`。租約列印頁「下載 Download」會將 `#doc-content` 依 A4 分頁輸出 PDF（約 15mm 邊距、全寬內容），並避免切開附表表格列與簽名欄；邏輯見 `pdf-download-script.ts` / `pdf-lease-pagination.ts`。租單與收據列印仍用 `print-chrome.ts`（`html2pdf.js`），不受影響。
 - **印花稅／CR109**：可留空（不會存成 `not_started`）；選「未開始」才會顯示待處理／待提交提示。
 
 ## 業主資料自動帶入

@@ -2,11 +2,13 @@ import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import {
   A4_PORTRAIT_MM,
+  LEASE_PDF_FOOTER_RESERVE_MM,
   LEASE_PDF_MARGIN_MM,
   leasePdfContentAreaMm,
   leasePdfContentHeightPx,
   leasePdfImageSizeMm,
   leasePdfPageCountFromSlices,
+  leasePdfSliceContentHeightMm,
   planLeasePdfPageSlices,
 } from './pdf-lease-pagination';
 
@@ -16,6 +18,15 @@ describe('lease PDF pagination layout', () => {
     assert.equal(area.widthMm, A4_PORTRAIT_MM.width - 2 * LEASE_PDF_MARGIN_MM);
     assert.equal(area.heightMm, A4_PORTRAIT_MM.height - 2 * LEASE_PDF_MARGIN_MM);
     assert.ok(Math.abs(area.widthMm - 180) < 0.01);
+  });
+
+  it('reserves footer strip without squashing slice aspect ratio', () => {
+    const sliceH = leasePdfSliceContentHeightMm();
+    assert.equal(
+      sliceH,
+      leasePdfContentAreaMm().heightMm - LEASE_PDF_FOOTER_RESERVE_MM
+    );
+    assert.ok(sliceH < leasePdfContentAreaMm().heightMm);
   });
 
   it('produces multiple pages for a tall lease canvas without shrinking width', () => {

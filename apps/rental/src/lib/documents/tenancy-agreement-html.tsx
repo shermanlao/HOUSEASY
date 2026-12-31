@@ -12,6 +12,12 @@ import {
   parseKeysPhotos,
 } from './lease-document-utils';
 import {
+  buildApplianceTableRows,
+  formatLeaseBankAccountsHtml,
+  partitionInventoryForAppliances,
+  resolveLandlordDisplayNameFromOwners,
+} from './tenancy-lease-print-helpers';
+import {
   ordinalDayEn,
   printHKDate,
   printMoney,
@@ -77,33 +83,6 @@ interface Schedule2Json {
   feeResponsibilities?: Record<string, string>;
 }
 
-const APPLIANCE_LABELS: Record<string, { zh: string; en: string }> = {
-  抽油煙機: { zh: '抽油煙機', en: 'Range Hood' },
-  煮食爐: { zh: '煮食爐', en: 'Cooking Stove' },
-  微波爐: { zh: '微波爐', en: 'Microwave' },
-  窗口式冷氣機: { zh: '窗口式冷氣機', en: 'Window Type Air Conditioner' },
-  分機式冷氣機: { zh: '分體式冷氣機', en: 'Split Type Air-Conditioner' },
-  分體式冷氣機: { zh: '分體式冷氣機', en: 'Split Type Air-Conditioner' },
-  雪櫃: { zh: '雪櫃', en: 'Refrigerator' },
-  洗衣機: { zh: '洗衣機', en: 'Washing Machine' },
-  電視機: { zh: '電視機', en: 'Television' },
-  熱水爐: { zh: '熱水爐', en: 'Water Heater' },
-  抽氣扇: { zh: '抽氣扇', en: 'Exhaust Fan' },
-  床架: { zh: '床架', en: 'Bed Frame' },
-  床褥: { zh: '床褥', en: 'Mattress' },
-};
-
-const PRESET_APPLIANCE_KEYS = [
-  '抽油煙機',
-  '煮食爐',
-  '微波爐',
-  '窗口式冷氣機',
-  '雪櫃',
-  '洗衣機',
-  '電視機',
-  '分機式冷氣機',
-] as const;
-
 export function renderTenancyAgreementHTML(lease: LeaseWithRelations): string {
   const rent = lease.rent != null ? num(lease.rent) : null;
   const deposit = lease.deposit != null ? num(lease.deposit) : null;
@@ -115,8 +94,6 @@ export function renderTenancyAgreementHTML(lease: LeaseWithRelations): string {
   );
 
   const landlordData = (lease.landlord as LandlordJson | null) ?? {};
-  const landlordNameChi = landlordData.nameChinese ?? '';
-  const landlordNameEng = landlordData.nameEnglish ?? '';
   const landlordAddress = printText(landlordData.address);
   const landlordHkid = printText(landlordData.hkid);
   const landlordPhone = printText(landlordData.phone);
@@ -130,39 +107,17 @@ export function renderTenancyAgreementHTML(lease: LeaseWithRelations): string {
   const tenantPhone = printText(lease.tenantRef.phone);
 
   const owners = lease.room.property.owners ?? [];
+  const landlordDisplayName = printText(resolveLandlordDisplayNameFromOwners(owners));
   const allPayments = owners.flatMap((o) =>
     (o.user.payments ?? []).filter(
       (p) => p.bank || p.account || p.beneficiaryNameChinese || p.beneficiaryNameEnglish
     )
   );
-  const bankRow =
-    allPayments.length > 0
-      ? allPayments
-          .map(
-            (p) =>
-              `${p.bank || ''} ${p.account || ''} ${[p.beneficiaryNameChinese, p.beneficiaryNameEnglish]
-                .filter(Boolean)
-                .join(' ')}`
-          )
-          .join(' / ')
-      : PRINT_UNDERLINE_HTML;
+  const bankRow = formatLeaseBankAccountsHtml(allPayments);
 
   const inventory = parseInventoryFromEquipment(lease.equipment);
-  const applianceCounts: Record<string, number> = {};
-  const otherInventory: typeof inventory = [];
-  for (const item of inventory) {
-    const label = APPLIANCE_LABELS[item.name];
-    if (label) {
-      applianceCounts[item.name] = (applianceCounts[item.name] ?? 0) + (item.quantity ?? 1);
-    } else {
-      otherInventory.push(item);
-    }
-  }
-  const applianceTableRows = PRESET_APPLIANCE_KEYS.map((key) => ({
-    zh: APPLIANCE_LABELS[key]?.zh ?? key,
-    en: APPLIANCE_LABELS[key]?.en ?? key,
-    count: applianceCounts[key] ?? 0,
-  }));
+  const { applianceCounts, otherInventory } = partitionInventoryForAppliances(inventory);
+  const applianceTableRows = buildApplianceTableRows(applianceCounts);
   const hasApplianceContent =
     applianceTableRows.some((r) => r.count > 0) || otherInventory.length > 0;
 
@@ -293,6 +248,22 @@ export function renderTenancyAgreementHTML(lease: LeaseWithRelations): string {
         <td>${applianceTableRows[7]?.count ?? 0} 部</td>
       </tr>
     </tbody>
+    <thead>
+      <tr>
+        <th>熱水爐 Water Heater</th>
+        <th>抽氣扇 Exhaust Fan</th>
+        <th>床架 Bed Frame</th>
+        <th>床褥 Mattress</th>
+      </tr>
+    </thead>
+    <tbody>
+      <tr>
+        <td>${applianceTableRows[8]?.count ?? 0} 部</td>
+        <td>${applianceTableRows[9]?.count ?? 0} 部</td>
+        <td>${applianceTableRows[10]?.count ?? 0} 部</td>
+        <td>${applianceTableRows[11]?.count ?? 0} 部</td>
+      </tr>
+    </tbody>
   </table>`
       : ''
   }
@@ -327,7 +298,7 @@ export function renderTenancyAgreementHTML(lease: LeaseWithRelations): string {
 
   const bankSection = `
   <p><strong>${schedule2ItemNum}.</strong> 業主收租之銀行戶口 Landlord's bank account for receiving rent payment:</p>
-  <p>${bankRow}</p>`;
+  <div>${bankRow}</div>`;
   schedule2ItemNum += 1;
 
   const remarksSection = remarksText
@@ -397,7 +368,7 @@ export function renderTenancyAgreementHTML(lease: LeaseWithRelations): string {
     .section-title { font-weight: 600; margin: 12px 0 6px; }
     .sign-row { display: flex; gap: 16px; margin-top: 24px; align-items: stretch; }
     .sign-block { flex: 1; padding: 12px; border: 1px solid #ccc; min-height: 200px; }
-    .print-footer {
+    .print-footer-screen {
       margin-top: 24px;
       padding-top: 8px;
       border-top: 1px solid #ccc;
@@ -405,25 +376,53 @@ export function renderTenancyAgreementHTML(lease: LeaseWithRelations): string {
       color: #444;
       display: flex;
       justify-content: space-between;
+      max-width: 800px;
+      margin-left: auto;
+      margin-right: auto;
+    }
+    .lease-print-sheets {
+      position: absolute;
+      left: -12000px;
+      top: 0;
+      width: 180mm;
+      pointer-events: none;
     }
     @media print {
-      body { padding: 12px 12px 20mm; }
-      #pdf-toolbar { display: none !important; }
-      .print-footer {
-        position: fixed;
-        bottom: 8mm;
-        left: 12mm;
-        right: 12mm;
+      @page { size: A4 portrait; margin: 12mm 15mm 12mm 15mm; }
+      html, body { margin: 0; padding: 0; }
+      #pdf-toolbar, body > #doc-content, .print-footer-screen { display: none !important; }
+      .lease-print-doc-clone { display: block !important; visibility: visible !important; }
+      .lease-print-sheets {
+        position: static;
+        visibility: visible;
+        pointer-events: auto;
+        width: 180mm;
+        margin: 0 auto;
+        font-family: 'Microsoft JhengHei', 'PingFang TC', Arial, sans-serif;
+        font-size: 13px;
+        line-height: 1.5;
       }
-      .print-footer .page-num::after {
-        content: counter(page) " / " counter(pages);
+      .lease-print-sheet { page-break-after: always; break-after: page; width: 180mm; }
+      .lease-print-sheet:last-child { page-break-after: auto; break-after: auto; }
+      .lease-print-sheet-clip { overflow: hidden; width: 180mm; }
+      .lease-print-sheet-inner { width: 180mm; }
+      .lease-print-sheet-footer {
+        display: flex;
+        justify-content: space-between;
+        align-items: flex-start;
+        font-size: 11px;
+        color: #444;
+        border-top: 1px solid #ccc;
+        padding-top: 4px;
+        min-height: 12mm;
+        width: 180mm;
       }
     }
   </style>
 </head>
-<body>
-${getPdfDownloadScript(`住宅租約-${lease.tenantRef.nameChinese}-${printYMDForFilename(lease.startDate)}.pdf`)}
-<div id="doc-content">
+<body data-lease-no="${leaseNo}">
+${getPdfDownloadScript(`住宅租約-${lease.tenantRef.nameChinese}-${printYMDForFilename(lease.startDate)}.pdf`, leaseNo)}
+<div id="doc-content" data-lease-no="${leaseNo}">
   <h1>住宅租約</h1>
   <h1 style="font-size:1.1rem;font-weight:normal;">Residential Tenancy Agreement</h1>
 
@@ -516,7 +515,7 @@ ${getPdfDownloadScript(`住宅租約-${lease.tenantRef.nameChinese}-${printYMDFo
     <tr>
       <th>業主 Landlord</th>
       <td>
-        <strong>名 Name</strong> ${printText(landlordNameChi)} ${landlordNameEng ? printText(landlordNameEng) : PRINT_UNDERLINE_HTML}<br>
+        <strong>名 Name</strong> ${landlordDisplayName}<br>
         <strong>聯絡地址 Address</strong> ${landlordAddress}<br>
         <strong>身份證/商業登記證號碼 HK ID / BR No.</strong> ${landlordHkid}<br>
         <strong>電話 Phone</strong> ${landlordPhone}
@@ -583,10 +582,11 @@ ${getPdfDownloadScript(`住宅租約-${lease.tenantRef.nameChinese}-${printYMDFo
     </div>
   </div>
 
-  <div class="print-footer">
-    <span>租約編號 Lease No.: ${leaseNo}</span>
-    <span class="page-num">頁 Page </span>
-  </div>
+</div>
+<div id="lease-print-sheets" class="lease-print-sheets" aria-hidden="true"></div>
+<div class="print-footer-screen" aria-hidden="true">
+  <span>租約編號 Lease No.: ${leaseNo}</span>
+  <span>頁 Page（列印時自動編號）</span>
 </div>
 </body>
 </html>`;

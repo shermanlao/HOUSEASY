@@ -80,23 +80,24 @@ describe('tenancy agreement print', () => {
   });
 
   it('shows filled rent and dates', () => {
-    const html = renderTenancyAgreementHTML(
-      minimalLease({
-        rent: 12000,
-        deposit: 24000,
-        startDate: new Date('2026-01-15'),
-        endDate: new Date('2028-01-14'),
-        signDate: new Date('2026-01-10'),
-        rentDueDay: 5,
-        landlord: { nameChinese: '李業主', address: 'HK', hkid: 'A123', phone: '91234567' },
-        tenant: { address: 'Kln', email: 'a@b.com' },
-      })
-    );
+    const lease = minimalLease({
+      rent: 12000,
+      deposit: 24000,
+      startDate: new Date('2026-01-15'),
+      endDate: new Date('2028-01-14'),
+      signDate: new Date('2026-01-10'),
+      rentDueDay: 5,
+      landlord: { nameChinese: '李業主', nameEnglish: 'Lee', address: 'HK', hkid: 'A123', phone: '91234567' },
+      tenant: { address: 'Kln', email: 'a@b.com' },
+    });
+    lease.room.property.owners = [{ user: { contact: null, name: 'Owner Display', payments: [] } }];
+    const html = renderTenancyAgreementHTML(lease);
     assert.ok(html.includes('12,000') || html.includes('12000'));
     assert.ok(html.includes('24,000') || html.includes('24000'));
     assert.ok(html.includes('15/1/2026'));
     assert.ok(html.includes('5 號或以前'));
-    assert.ok(!html.includes(PRINT_UNDERLINE_HTML.repeat(3)) || html.includes('李業主'));
+    assert.ok(html.includes('Owner Display'));
+    assert.ok(!html.includes('李業主'), 'Schedule I must not print lease JSON Chinese name');
   });
 
   it('prints owner bank account from property owner payments', () => {
@@ -122,6 +123,30 @@ describe('tenancy agreement print', () => {
     assert.ok(html.includes('123-456'));
     assert.ok(html.includes('李業主'));
     assert.ok(html.includes('Lee'));
+    assert.ok(html.includes('銀行 Bank：'));
     assert.ok(html.includes('業主收租之銀行戶口'));
+  });
+
+  it('prints saved 抽氣扇 in Schedule II appliance table', () => {
+    const html = renderTenancyAgreementHTML(
+      minimalLease({
+        equipment: { items: [{ name: '抽氣扇', quantity: 1 }, { name: '床褥', quantity: 2 }] },
+      })
+    );
+    assert.ok(html.includes('抽氣扇 Exhaust Fan'));
+    assert.ok(html.includes('>1 部</td>'), '抽氣扇 count');
+    assert.ok(html.includes('床褥 Mattress'));
+    assert.ok(html.includes('>2 部</td>'));
+  });
+
+  it('embeds lease number for PDF and browser print footers', () => {
+    const html = renderTenancyAgreementHTML(minimalLease({ id: 'lease-test-id' }));
+    assert.ok(html.includes('<body data-lease-no="LEASE-TE">'));
+    assert.ok(html.includes('buildPdfFromCanvas'));
+    assert.ok(html.includes('buildLeasePrintSheets'));
+    assert.ok(html.includes('lease-print-sheets'));
+    assert.ok(html.includes('pdf-print-btn'));
+    assert.ok(html.includes('captureFooterStrip'));
+    assert.ok(html.includes('lease-no-split'));
   });
 });

@@ -1,6 +1,9 @@
 /** A4 portrait layout used by lease PDF download (mm). */
 export const LEASE_PDF_MARGIN_MM = 15;
 
+/** Reserved strip at bottom of each PDF page for bilingual footer (not squashed into slice). */
+export const LEASE_PDF_FOOTER_RESERVE_MM = 12;
+
 export const A4_PORTRAIT_MM = { width: 210, height: 297 } as const;
 
 export function leasePdfContentAreaMm(
@@ -11,6 +14,15 @@ export function leasePdfContentAreaMm(
     widthMm: page.width - 2 * marginMm,
     heightMm: page.height - 2 * marginMm,
   };
+}
+
+/** Canvas slice height budget per PDF page (footer reserve excluded). */
+export function leasePdfSliceContentHeightMm(
+  footerReserveMm = LEASE_PDF_FOOTER_RESERVE_MM,
+  marginMm = LEASE_PDF_MARGIN_MM,
+  page = A4_PORTRAIT_MM
+): number {
+  return leasePdfContentAreaMm(page, marginMm).heightMm - footerReserveMm;
 }
 
 /** Image dimensions on PDF when the canvas is fit to content width. */
