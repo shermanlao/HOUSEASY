@@ -1,5 +1,6 @@
 /**
- * Headless check: lease print HTML → PDF has multiple pages at full width.
+ * Optional manual check (not part of `npm run build`; `scripts/` is excluded from tsconfig).
+ * Headless: lease print HTML → PDF has multiple pages at full width.
  * Run: npm install -D playwright pdf-lib && npx playwright install chromium && npx tsx scripts/verify-lease-pdf-download.ts
  */
 import assert from 'node:assert/strict';
