@@ -142,10 +142,10 @@ describe('tenancy agreement print', () => {
   it('embeds lease number for PDF and browser print footers', () => {
     const html = renderTenancyAgreementHTML(minimalLease({ id: 'lease-test-id' }));
     assert.ok(html.includes('<body data-lease-no="LEASE-TE">'));
-    assert.ok(html.includes('captureFooterStrip'));
-    assert.ok(html.includes('counter(page)'));
-    assert.ok(html.includes('print-footer-fixed'));
+    assert.ok(html.includes('buildLeasePrintSheets'));
+    assert.ok(html.includes('lease-print-sheets'));
     assert.ok(html.includes('pdf-print-btn'));
+    assert.ok(html.includes('lease-print-sheet-footer'));
     assert.ok(html.includes('lease-no-split'));
   });
 });

@@ -380,34 +380,41 @@ export function renderTenancyAgreementHTML(lease: LeaseWithRelations): string {
       margin-left: auto;
       margin-right: auto;
     }
-    .print-footer-fixed { display: none; }
+    .lease-print-sheets {
+      position: absolute;
+      left: -12000px;
+      top: 0;
+      width: 180mm;
+      pointer-events: none;
+    }
     @media print {
-      @page { size: A4 portrait; margin: 12mm 15mm 32mm 15mm; }
+      @page { size: A4 portrait; margin: 12mm 15mm 12mm 15mm; }
       html, body { margin: 0; padding: 0; }
-      #pdf-toolbar { display: none !important; }
-      .print-footer-screen { display: none !important; }
-      #doc-content { max-width: none; width: 180mm; margin: 0 auto; padding: 0; }
-      .print-footer-fixed {
-        display: block !important;
-        position: fixed;
-        bottom: 10mm;
-        left: 15mm;
+      #pdf-toolbar, #doc-content, .print-footer-screen { display: none !important; }
+      .lease-print-sheets {
+        position: static;
+        visibility: visible;
+        pointer-events: auto;
         width: 180mm;
-        box-sizing: border-box;
+        margin: 0 auto;
+        font-family: 'Microsoft JhengHei', 'PingFang TC', Arial, sans-serif;
+        font-size: 13px;
+        line-height: 1.5;
+      }
+      .lease-print-sheet { page-break-after: always; break-after: page; width: 180mm; }
+      .lease-print-sheet:last-child { page-break-after: auto; break-after: auto; }
+      .lease-print-sheet-clip { overflow: hidden; width: 180mm; }
+      .lease-print-sheet-inner { width: 180mm; }
+      .lease-print-sheet-footer {
+        display: flex;
+        justify-content: space-between;
+        align-items: flex-start;
         font-size: 11px;
         color: #444;
         border-top: 1px solid #ccc;
         padding-top: 4px;
-        background: #fff;
-      }
-      .print-footer-fixed .pf-left { float: left; max-width: 70%; }
-      .print-footer-fixed .pf-page {
-        float: right;
-        max-width: 28%;
-        text-align: right;
-      }
-      .print-footer-fixed .pf-page::after {
-        content: "頁 Page " counter(page) " / " counter(pages);
+        min-height: 12mm;
+        width: 180mm;
       }
     }
   </style>
@@ -575,10 +582,7 @@ ${getPdfDownloadScript(`住宅租約-${lease.tenantRef.nameChinese}-${printYMDFo
   </div>
 
 </div>
-<div class="print-footer-fixed">
-  <span class="pf-left">租約編號 Lease No.: ${leaseNo}</span>
-  <span class="pf-page"></span>
-</div>
+<div id="lease-print-sheets" class="lease-print-sheets" aria-hidden="true"></div>
 <div class="print-footer-screen" aria-hidden="true">
   <span>租約編號 Lease No.: ${leaseNo}</span>
   <span>頁 Page（列印時自動編號）</span>
