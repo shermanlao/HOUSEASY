@@ -3,29 +3,28 @@ import { describe, it } from 'node:test';
 import { getPdfDownloadScript } from './pdf-download-script';
 
 describe('lease PDF download script', () => {
-  it('uses print sheets at full content width instead of shrinking to one page', () => {
+  it('uses canvas slices at print width with line-aware bands', () => {
     const script = getPdfDownloadScript('test.pdf');
-    assert.ok(script.includes('buildPdfFromSheets'));
-    assert.ok(script.includes('PDF_CONTENT_W_MM'));
-    assert.ok(!script.includes('imgH = pageH - 2 * margin'));
+    assert.ok(script.includes('buildPdfFromCanvas'));
+    assert.ok(script.includes('addSlicePage'));
+    assert.ok(script.includes('withPrintWidth'));
+    assert.ok(script.includes('getClientRects'));
+    assert.ok(!script.includes('buildPdfFromSheets'));
     assert.ok(!script.includes('maxSliceHmm'));
   });
 
-  it('collects line rects and row bands for pagination', () => {
+  it('builds 180mm print sheets for Ctrl+P only', () => {
     const script = getPdfDownloadScript('x.pdf');
-    assert.ok(script.includes('getClientRects'));
-    assert.ok(script.includes('ROW_SELECTORS'));
-    assert.ok(script.includes('LINE_SELECTORS'));
-    assert.ok(script.includes('.lease-no-split'));
+    assert.ok(script.includes('buildLeasePrintSheets'));
+    assert.ok(script.includes('createPrintWidthClone'));
+    assert.ok(script.includes('beforeprint'));
+    assert.ok(script.includes('captureFooterStrip'));
   });
 
-  it('paginates line-aware print sheets for PDF and Ctrl+P', () => {
+  it('embeds lease number and print controls', () => {
     const script = getPdfDownloadScript('x.pdf', 'LEASE-AB');
-    assert.ok(script.includes('buildLeasePrintSheets'));
     assert.ok(script.includes("DEFAULT_LEASE_NO = 'LEASE-AB'"));
-    assert.ok(script.includes('lease-print-sheet-footer'));
-    assert.ok(script.includes('beforeprint'));
-    assert.ok(!script.includes('captureFooterStrip'));
     assert.ok(script.includes('pdf-print-btn'));
+    assert.ok(script.includes('租約編號 Lease No.:'));
   });
 });

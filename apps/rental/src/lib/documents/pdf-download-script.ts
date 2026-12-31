@@ -7,8 +7,8 @@ import {
 } from './pdf-lease-pagination';
 
 /**
- * Inline script for PDF download / print. Embeds html2canvas + jspdf from CDN.
- * Paginates into `.lease-print-sheet` windows (line-aware) for Ctrl+P and PDF.
+ * Inline script: PDF via line-aware canvas slices + bilingual footer images.
+ * Ctrl+P uses #lease-print-sheets built at 180mm with matching clip windows.
  */
 export function getPdfDownloadScript(filename: string, leaseNo = ''): string {
   const margin = LEASE_PDF_MARGIN_MM;
@@ -33,7 +33,6 @@ export function getPdfDownloadScript(filename: string, leaseNo = ''): string {
   var PDF_PAGE_H_MM = ${pageH};
   var PDF_CONTENT_W_MM = ${content.widthMm};
   var PDF_SLICE_CONTENT_H_MM = ${sliceContentHmm};
-  var PDF_FOOTER_RESERVE_MM = ${footerReserve};
   var CANVAS_SCALE = 2;
   var DEFAULT_LEASE_NO = '${escapedLeaseNo}';
   var LINE_SELECTORS = 'p, h1, h2, h3, .section-title, li, .lease-no-split';
@@ -44,6 +43,24 @@ export function getPdfDownloadScript(filename: string, leaseNo = ''): string {
     var bodyNo = document.body && document.body.getAttribute('data-lease-no');
     if (bodyNo) return bodyNo;
     return DEFAULT_LEASE_NO || '';
+  }
+
+  function applyPrintWidth(node) {
+    node.style.maxWidth = 'none';
+    node.style.width = PDF_CONTENT_W_MM + 'mm';
+    node.style.boxSizing = 'border-box';
+  }
+
+  function withPrintWidth(el, fn) {
+    var prev = { maxWidth: el.style.maxWidth, width: el.style.width, boxSizing: el.style.boxSizing };
+    applyPrintWidth(el);
+    try {
+      return fn(el);
+    } finally {
+      el.style.maxWidth = prev.maxWidth;
+      el.style.width = prev.width;
+      el.style.boxSizing = prev.boxSizing;
+    }
   }
 
   function collectLineBands(el, scale) {
@@ -102,8 +119,91 @@ export function getPdfDownloadScript(filename: string, leaseNo = ''): string {
     return slices;
   }
 
-  function contentHeightPxAtWidth(widthPx) {
-    return (PDF_SLICE_CONTENT_H_MM / PDF_CONTENT_W_MM) * widthPx;
+  function captureFooterStrip(leaseNo, pageNum, totalPages, widthCssPx) {
+    var div = document.createElement('div');
+    div.style.cssText =
+      'width:' + widthCssPx + 'px;font-family:Microsoft JhengHei,PingFang TC,Arial,sans-serif;' +
+      'font-size:11px;line-height:1.45;color:#444;display:flex;justify-content:space-between;' +
+      'align-items:flex-start;padding:6px 0 2px;border-top:1px solid #ccc;box-sizing:border-box;background:#fff;';
+    var left = document.createElement('span');
+    left.textContent = '租約編號 Lease No.: ' + leaseNo;
+    var right = document.createElement('span');
+    right.textContent = '頁 Page ' + pageNum + ' / ' + totalPages;
+    div.appendChild(left);
+    div.appendChild(right);
+    document.body.appendChild(div);
+    return html2canvas(div, { scale: CANVAS_SCALE, backgroundColor: '#ffffff' }).then(function(footerCanvas) {
+      document.body.removeChild(div);
+      return footerCanvas;
+    });
+  }
+
+  function addSlicePage(doc, canvas, slice, imgWMm, firstPage) {
+    var slicePx = slice.endPx - slice.startPx;
+    if (slicePx <= 0) return;
+    if (!firstPage) doc.addPage();
+    var sliceCanvas = document.createElement('canvas');
+    sliceCanvas.width = canvas.width;
+    sliceCanvas.height = slicePx;
+    var ctx = sliceCanvas.getContext('2d');
+    if (!ctx) return;
+    ctx.drawImage(
+      canvas,
+      0, slice.startPx, canvas.width, slicePx,
+      0, 0, canvas.width, slicePx
+    );
+    var sliceHmm = (slicePx * imgWMm) / canvas.width;
+    var imgData = sliceCanvas.toDataURL('image/jpeg', 0.95);
+    doc.addImage(imgData, 'JPEG', PDF_MARGIN_MM, PDF_MARGIN_MM, imgWMm, sliceHmm);
+  }
+
+  function addFooterImage(doc, footerCanvas) {
+    var footerHmm = (footerCanvas.height * PDF_CONTENT_W_MM) / footerCanvas.width;
+    var footerY = PDF_PAGE_H_MM - PDF_MARGIN_MM - footerHmm;
+    var imgData = footerCanvas.toDataURL('image/png');
+    doc.addImage(imgData, 'PNG', PDF_MARGIN_MM, footerY, PDF_CONTENT_W_MM, footerHmm);
+  }
+
+  function buildPdfFromCanvas(canvas, leaseNo, bands) {
+    var jsPDF = window.jspdf.jsPDF;
+    var doc = new jsPDF('p', 'mm');
+    var imgWMm = PDF_CONTENT_W_MM;
+    var imgHMm = (canvas.height * imgWMm) / canvas.width;
+    var contentHpx = (PDF_SLICE_CONTENT_H_MM / imgHMm) * canvas.height;
+    var slices = planPageSlices(canvas.height, contentHpx, bands);
+    var totalPages = Math.max(1, slices.length);
+    var widthCssPx = canvas.width / CANVAS_SCALE;
+
+    function renderPage(i) {
+      if (i >= slices.length) return Promise.resolve(doc);
+      addSlicePage(doc, canvas, slices[i], imgWMm, i === 0);
+      return captureFooterStrip(leaseNo, i + 1, totalPages, widthCssPx).then(function(footerCanvas) {
+        addFooterImage(doc, footerCanvas);
+        return renderPage(i + 1);
+      });
+    }
+    return renderPage(0);
+  }
+
+  function createPrintWidthClone(source) {
+    var clone = source.cloneNode(true);
+    applyPrintWidth(clone);
+    return clone;
+  }
+
+  function measurePrintSlices(source) {
+    var host = document.createElement('div');
+    host.style.cssText = 'position:absolute;left:-14000px;top:0;width:' + PDF_CONTENT_W_MM + 'mm;overflow:visible';
+    var measureRoot = createPrintWidthClone(source);
+    host.appendChild(measureRoot);
+    document.body.appendChild(host);
+    var widthPx = measureRoot.offsetWidth;
+    var totalH = measureRoot.scrollHeight;
+    var bands = collectLineBands(measureRoot, 1);
+    var sliceHeightPx = (PDF_SLICE_CONTENT_H_MM / PDF_CONTENT_W_MM) * widthPx;
+    var slices = planPageSlices(totalH, sliceHeightPx, bands);
+    document.body.removeChild(host);
+    return { slices: slices, widthPx: widthPx };
   }
 
   function buildLeasePrintSheets() {
@@ -111,31 +211,24 @@ export function getPdfDownloadScript(filename: string, leaseNo = ''): string {
     var sheetsRoot = document.getElementById('lease-print-sheets');
     if (!source || !sheetsRoot) return false;
 
-    var host = document.createElement('div');
-    host.style.cssText = 'position:absolute;left:-14000px;top:0;width:' + PDF_CONTENT_W_MM + 'mm;visibility:hidden;pointer-events:none';
-    var measureRoot = source.cloneNode(true);
-    host.appendChild(measureRoot);
-    document.body.appendChild(host);
-
-    var widthPx = measureRoot.offsetWidth || host.offsetWidth;
-    var totalH = measureRoot.scrollHeight;
-    var bands = collectLineBands(measureRoot, 1);
-    var sliceHeightPx = contentHeightPxAtWidth(widthPx);
-    var slices = planPageSlices(totalH, sliceHeightPx, bands);
+    var measured = measurePrintSlices(source);
+    var slices = measured.slices;
     var leaseNo = resolveLeaseNo(source);
+    var printClone = createPrintWidthClone(source);
 
     sheetsRoot.innerHTML = '';
     for (var p = 0; p < slices.length; p++) {
       var slice = slices[p];
+      var sliceH = slice.endPx - slice.startPx;
       var sheet = document.createElement('div');
       sheet.className = 'lease-print-sheet';
       var clip = document.createElement('div');
       clip.className = 'lease-print-sheet-clip';
-      clip.style.height = PDF_SLICE_CONTENT_H_MM + 'mm';
+      clip.style.height = sliceH + 'px';
       var inner = document.createElement('div');
       inner.className = 'lease-print-sheet-inner';
       inner.style.marginTop = (-slice.startPx) + 'px';
-      inner.appendChild(source.cloneNode(true));
+      inner.appendChild(printClone.cloneNode(true));
       clip.appendChild(inner);
       var footer = document.createElement('div');
       footer.className = 'lease-print-sheet-footer';
@@ -146,38 +239,21 @@ export function getPdfDownloadScript(filename: string, leaseNo = ''): string {
       sheet.appendChild(footer);
       sheetsRoot.appendChild(sheet);
     }
-
-    document.body.removeChild(host);
-    document.body.setAttribute('data-lease-sheet-pages', String(slices.length));
     return true;
   }
 
-  function buildPdfFromSheets() {
-    var sheets = document.querySelectorAll('.lease-print-sheet');
-    if (!sheets.length) return Promise.reject(new Error('no sheets'));
-    var jsPDF = window.jspdf.jsPDF;
-    var doc = new jsPDF('p', 'mm');
-    var imgWMm = PDF_CONTENT_W_MM;
-    var pageImgMaxHmm = PDF_PAGE_H_MM - 2 * PDF_MARGIN_MM;
-
-    function renderSheet(i) {
-      if (i >= sheets.length) return Promise.resolve(doc);
-      return html2canvas(sheets[i], { scale: CANVAS_SCALE, useCORS: true, backgroundColor: '#ffffff' }).then(function(canvas) {
-        var imgHMm = (canvas.height * imgWMm) / canvas.width;
-        if (imgHMm > pageImgMaxHmm) imgHMm = pageImgMaxHmm;
-        if (i > 0) doc.addPage();
-        doc.addImage(canvas.toDataURL('image/jpeg', 0.95), 'JPEG', PDF_MARGIN_MM, PDF_MARGIN_MM, imgWMm, imgHMm);
-        return renderSheet(i + 1);
-      });
-    }
-    return renderSheet(0);
-  }
-
   function runLeasePdfJob(done) {
+    var el = document.getElementById('doc-content');
+    if (!el) return Promise.reject(new Error('missing doc'));
     if (typeof html2canvas === 'undefined') return Promise.reject(new Error('html2canvas'));
-    buildLeasePrintSheets();
-    return buildPdfFromSheets().then(function(doc) {
-      return done({ doc: doc });
+    var leaseNo = resolveLeaseNo(el);
+    return withPrintWidth(el, function() {
+      var bands = collectLineBands(el, CANVAS_SCALE);
+      return html2canvas(el, { scale: CANVAS_SCALE, useCORS: true, backgroundColor: '#ffffff' }).then(function(canvas) {
+        return buildPdfFromCanvas(canvas, leaseNo, bands).then(function(doc) {
+          return done({ doc: doc });
+        });
+      });
     });
   }
 
@@ -220,13 +296,9 @@ export function getPdfDownloadScript(filename: string, leaseNo = ''): string {
     var printBtn = document.getElementById('pdf-print-btn');
     if (!btn) return;
 
-    function scheduleSheetBuild() {
+    window.addEventListener('beforeprint', function() {
       try { buildLeasePrintSheets(); } catch (e) { console.error(e); }
-    }
-
-    window.addEventListener('beforeprint', scheduleSheetBuild);
-    window.addEventListener('load', scheduleSheetBuild);
-    scheduleSheetBuild();
+    });
 
     btn.onclick = function() {
       setToolbarBusy(true, '生成中...', null);
