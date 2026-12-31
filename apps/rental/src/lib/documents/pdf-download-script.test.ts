@@ -15,4 +15,12 @@ describe('lease PDF download script', () => {
     const script = getPdfDownloadScript('x.pdf');
     assert.ok(script.includes("'tr, .sign-block'"));
   });
+
+  it('draws lease number and page x / total on every PDF page', () => {
+    const script = getPdfDownloadScript('x.pdf', 'LEASE-AB');
+    assert.ok(script.includes('drawLeaseFooter'));
+    assert.ok(script.includes("DEFAULT_LEASE_NO = 'LEASE-AB'"));
+    assert.ok(script.includes('頁 Page '));
+    assert.ok(script.includes('.print-footer'));
+  });
 });
