@@ -31,6 +31,7 @@ describe('tenancy lease print helpers', () => {
     assert.ok(html.includes('銀行 Bank：'));
     assert.ok(html.includes('戶口號碼 Account No.：'));
     assert.ok(html.includes('收款人 Payee：'));
+    assert.ok(html.includes('lease-no-split'));
     assert.ok(html.includes('656655941833'));
     assert.ok(html.includes('李業主'));
     assert.ok(html.includes('4 TECH ILLUMINATION LIMITED'));

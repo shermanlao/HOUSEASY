@@ -49,9 +49,11 @@ export function formatLeaseBankAccountsHtml(payments: BankPaymentForPrint[]): st
           ? `<p style="margin-top:${i === 0 ? 0 : 10}px;"><strong>戶口 ${i + 1} Account ${i + 1}</strong></p>`
           : '';
       return `${heading}
-<p><strong>銀行 Bank：</strong>${printText(p.bank)}</p>
-<p><strong>戶口號碼 Account No.：</strong>${printText(p.account)}</p>
-<p><strong>收款人 Payee：</strong>${payeeLines(p)}</p>`;
+<div class="lease-bank-account">
+<p class="lease-no-split"><strong>銀行 Bank：</strong>${printText(p.bank)}</p>
+<p class="lease-no-split"><strong>戶口號碼 Account No.：</strong>${printText(p.account)}</p>
+<p class="lease-no-split"><strong>收款人 Payee：</strong>${payeeLines(p)}</p>
+</div>`;
     })
     .join('');
 }

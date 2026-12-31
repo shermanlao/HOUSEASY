@@ -368,7 +368,7 @@ export function renderTenancyAgreementHTML(lease: LeaseWithRelations): string {
     .section-title { font-weight: 600; margin: 12px 0 6px; }
     .sign-row { display: flex; gap: 16px; margin-top: 24px; align-items: stretch; }
     .sign-block { flex: 1; padding: 12px; border: 1px solid #ccc; min-height: 200px; }
-    .print-footer {
+    .print-footer-screen {
       margin-top: 24px;
       padding-top: 8px;
       border-top: 1px solid #ccc;
@@ -376,27 +376,43 @@ export function renderTenancyAgreementHTML(lease: LeaseWithRelations): string {
       color: #444;
       display: flex;
       justify-content: space-between;
+      max-width: 800px;
+      margin-left: auto;
+      margin-right: auto;
     }
+    .print-footer-fixed { display: none; }
     @media print {
-      @page { size: A4; margin: 12mm 15mm 18mm 15mm; }
-      body { padding: 0 0 16mm; }
+      @page { size: A4 portrait; margin: 12mm 15mm 32mm 15mm; }
+      html, body { margin: 0; padding: 0; }
       #pdf-toolbar { display: none !important; }
-      .print-footer {
+      .print-footer-screen { display: none !important; }
+      #doc-content { max-width: none; width: 180mm; margin: 0 auto; padding: 0; }
+      .print-footer-fixed {
+        display: block !important;
         position: fixed;
-        bottom: 6mm;
+        bottom: 10mm;
         left: 15mm;
-        right: 15mm;
-        margin-top: 0;
+        width: 180mm;
+        box-sizing: border-box;
+        font-size: 11px;
+        color: #444;
         border-top: 1px solid #ccc;
+        padding-top: 4px;
         background: #fff;
       }
-      .print-footer .page-num::after {
-        content: counter(page);
+      .print-footer-fixed .pf-left { float: left; max-width: 70%; }
+      .print-footer-fixed .pf-page {
+        float: right;
+        max-width: 28%;
+        text-align: right;
+      }
+      .print-footer-fixed .pf-page::after {
+        content: "頁 Page " counter(page) " / " counter(pages);
       }
     }
   </style>
 </head>
-<body>
+<body data-lease-no="${leaseNo}">
 ${getPdfDownloadScript(`住宅租約-${lease.tenantRef.nameChinese}-${printYMDForFilename(lease.startDate)}.pdf`, leaseNo)}
 <div id="doc-content" data-lease-no="${leaseNo}">
   <h1>住宅租約</h1>
@@ -558,10 +574,14 @@ ${getPdfDownloadScript(`住宅租約-${lease.tenantRef.nameChinese}-${printYMDFo
     </div>
   </div>
 
-  <div class="print-footer">
-    <span>租約編號 Lease No.: ${leaseNo}</span>
-    <span class="page-num">頁 Page </span>
-  </div>
+</div>
+<div class="print-footer-fixed">
+  <span class="pf-left">租約編號 Lease No.: ${leaseNo}</span>
+  <span class="pf-page"></span>
+</div>
+<div class="print-footer-screen" aria-hidden="true">
+  <span>租約編號 Lease No.: ${leaseNo}</span>
+  <span>頁 Page（列印時自動編號）</span>
 </div>
 </body>
 </html>`;

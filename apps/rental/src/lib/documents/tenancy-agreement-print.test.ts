@@ -139,11 +139,13 @@ describe('tenancy agreement print', () => {
     assert.ok(html.includes('>2 部</td>'));
   });
 
-  it('embeds lease number for PDF footer and browser print counter', () => {
+  it('embeds lease number for PDF and browser print footers', () => {
     const html = renderTenancyAgreementHTML(minimalLease({ id: 'lease-test-id' }));
-    assert.ok(html.includes('data-lease-no="LEASE-TE"'));
-    assert.ok(html.includes('drawLeaseFooter'));
-    assert.ok(html.includes('租約編號 Lease No.: LEASE-TE'));
+    assert.ok(html.includes('<body data-lease-no="LEASE-TE">'));
+    assert.ok(html.includes('captureFooterStrip'));
     assert.ok(html.includes('counter(page)'));
+    assert.ok(html.includes('print-footer-fixed'));
+    assert.ok(html.includes('pdf-print-btn'));
+    assert.ok(html.includes('lease-no-split'));
   });
 });

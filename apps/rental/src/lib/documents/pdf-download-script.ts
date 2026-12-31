@@ -1,7 +1,9 @@
 import {
   LEASE_PDF_MARGIN_MM,
+  LEASE_PDF_FOOTER_RESERVE_MM,
   A4_PORTRAIT_MM,
   leasePdfContentAreaMm,
+  leasePdfSliceContentHeightMm,
 } from './pdf-lease-pagination';
 
 /**
@@ -13,11 +15,14 @@ export function getPdfDownloadScript(filename: string, leaseNo = ''): string {
   const pageW = A4_PORTRAIT_MM.width;
   const pageH = A4_PORTRAIT_MM.height;
   const content = leasePdfContentAreaMm();
+  const sliceContentHmm = leasePdfSliceContentHeightMm();
+  const footerReserve = LEASE_PDF_FOOTER_RESERVE_MM;
   const escapedLeaseNo = leaseNo.replace(/\\/g, '\\\\').replace(/'/g, "\\'");
 
   return `
-<div id="pdf-toolbar" style="margin-bottom:16px;padding:8px;background:#f5f5f5;border-radius:6px;">
+<div id="pdf-toolbar" style="margin-bottom:16px;padding:8px;background:#f5f5f5;border-radius:6px;display:flex;gap:8px;flex-wrap:wrap;">
   <button type="button" id="pdf-download-btn" data-filename="${filename}" style="padding:8px 16px;cursor:pointer;background:#2563eb;color:white;border:none;border-radius:6px;font-size:14px;">下載 Download</button>
+  <button type="button" id="pdf-print-btn" style="padding:8px 16px;cursor:pointer;background:#e5e7eb;color:#1a1a1a;border:none;border-radius:6px;font-size:14px;">列印 Print</button>
 </div>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js" crossorigin="anonymous"><\/script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js" crossorigin="anonymous"><\/script>
@@ -27,15 +32,15 @@ export function getPdfDownloadScript(filename: string, leaseNo = ''): string {
   var PDF_PAGE_W_MM = ${pageW};
   var PDF_PAGE_H_MM = ${pageH};
   var PDF_CONTENT_W_MM = ${content.widthMm};
-  var PDF_CONTENT_H_MM = ${content.heightMm};
+  var PDF_SLICE_CONTENT_H_MM = ${sliceContentHmm};
+  var PDF_FOOTER_RESERVE_MM = ${footerReserve};
   var CANVAS_SCALE = 2;
   var DEFAULT_LEASE_NO = '${escapedLeaseNo}';
-  var FOOTER_Y_MM = PDF_PAGE_H_MM - 8;
 
   function collectNoSplitBands(el, scale) {
     var root = el.getBoundingClientRect();
     var bands = [];
-    el.querySelectorAll('tr, .sign-block').forEach(function(node) {
+    el.querySelectorAll('tr, .sign-block, .lease-no-split').forEach(function(node) {
       var r = node.getBoundingClientRect();
       bands.push({
         topPx: (r.top - root.top) * scale,
@@ -74,19 +79,26 @@ export function getPdfDownloadScript(filename: string, leaseNo = ''): string {
     return slices;
   }
 
-  function drawLeaseFooter(doc, pageOneBased, totalPages, leaseNo) {
-    doc.setFontSize(9);
-    doc.setTextColor(68, 68, 68);
-    doc.text('租約編號 Lease No.: ' + leaseNo, PDF_MARGIN_MM, FOOTER_Y_MM);
-    doc.text(
-      '頁 Page ' + pageOneBased + ' / ' + totalPages,
-      PDF_PAGE_W_MM - PDF_MARGIN_MM,
-      FOOTER_Y_MM,
-      { align: 'right' }
-    );
+  function captureFooterStrip(leaseNo, pageNum, totalPages, widthCssPx) {
+    var div = document.createElement('div');
+    div.style.cssText =
+      'width:' + widthCssPx + 'px;font-family:Microsoft JhengHei,PingFang TC,Arial,sans-serif;' +
+      'font-size:11px;line-height:1.45;color:#444;display:flex;justify-content:space-between;' +
+      'align-items:flex-start;padding:6px 0 2px;border-top:1px solid #ccc;box-sizing:border-box;background:#fff;';
+    var left = document.createElement('span');
+    left.textContent = '租約編號 Lease No.: ' + leaseNo;
+    var right = document.createElement('span');
+    right.textContent = '頁 Page ' + pageNum + ' / ' + totalPages;
+    div.appendChild(left);
+    div.appendChild(right);
+    document.body.appendChild(div);
+    return html2canvas(div, { scale: CANVAS_SCALE, backgroundColor: '#ffffff' }).then(function(footerCanvas) {
+      document.body.removeChild(div);
+      return footerCanvas;
+    });
   }
 
-  function addSlicePage(doc, canvas, slice, imgWMm, firstPage, pageNum, totalPages, leaseNo) {
+  function addSlicePage(doc, canvas, slice, imgWMm, firstPage) {
     var slicePx = slice.endPx - slice.startPx;
     if (slicePx <= 0) return;
     if (!firstPage) doc.addPage();
@@ -101,61 +113,125 @@ export function getPdfDownloadScript(filename: string, leaseNo = ''): string {
       0, 0, canvas.width, slicePx
     );
     var sliceHmm = (slicePx * imgWMm) / canvas.width;
-    var maxSliceHmm = PDF_CONTENT_H_MM - 6;
-    if (sliceHmm > maxSliceHmm) sliceHmm = maxSliceHmm;
     var imgData = sliceCanvas.toDataURL('image/jpeg', 0.95);
     doc.addImage(imgData, 'JPEG', PDF_MARGIN_MM, PDF_MARGIN_MM, imgWMm, sliceHmm);
-    drawLeaseFooter(doc, pageNum, totalPages, leaseNo);
+  }
+
+  function addFooterImage(doc, footerCanvas) {
+    var footerHmm = (footerCanvas.height * PDF_CONTENT_W_MM) / footerCanvas.width;
+    var footerY = PDF_PAGE_H_MM - PDF_MARGIN_MM - footerHmm;
+    var imgData = footerCanvas.toDataURL('image/png');
+    doc.addImage(imgData, 'PNG', PDF_MARGIN_MM, footerY, PDF_CONTENT_W_MM, footerHmm);
   }
 
   function resolveLeaseNo(el) {
     if (el && el.getAttribute('data-lease-no')) return el.getAttribute('data-lease-no');
+    var bodyNo = document.body && document.body.getAttribute('data-lease-no');
+    if (bodyNo) return bodyNo;
     return DEFAULT_LEASE_NO || '';
+  }
+
+  function buildPdfFromCanvas(canvas, leaseNo, bands) {
+    var jsPDF = window.jspdf.jsPDF;
+    var doc = new jsPDF('p', 'mm');
+    var imgWMm = PDF_CONTENT_W_MM;
+    var imgHMm = (canvas.height * imgWMm) / canvas.width;
+    var contentHpx = (PDF_SLICE_CONTENT_H_MM / imgHMm) * canvas.height;
+    var slices = planPageSlices(canvas.height, contentHpx, bands);
+    var totalPages = Math.max(1, slices.length);
+    var widthCssPx = canvas.width / CANVAS_SCALE;
+
+    function renderPage(i) {
+      if (i >= slices.length) {
+        return Promise.resolve(doc);
+      }
+      addSlicePage(doc, canvas, slices[i], imgWMm, i === 0);
+      return captureFooterStrip(leaseNo, i + 1, totalPages, widthCssPx).then(function(footerCanvas) {
+        addFooterImage(doc, footerCanvas);
+        return renderPage(i + 1);
+      });
+    }
+
+    return renderPage(0);
+  }
+
+  function runLeasePdfJob(done) {
+    var el = document.getElementById('doc-content');
+    if (!el) return Promise.reject(new Error('missing doc'));
+    if (typeof html2canvas === 'undefined') return Promise.reject(new Error('html2canvas'));
+    var leaseNo = resolveLeaseNo(el);
+    var bands = collectNoSplitBands(el, CANVAS_SCALE);
+    return html2canvas(el, { scale: CANVAS_SCALE, useCORS: true }).then(function(canvas) {
+      return buildPdfFromCanvas(canvas, leaseNo, bands).then(function(doc) { return { doc: doc, leaseNo: leaseNo }; });
+    }).then(done);
+  }
+
+  function setToolbarBusy(busy, downloadLabel, printLabel) {
+    var downloadBtn = document.getElementById('pdf-download-btn');
+    var printBtn = document.getElementById('pdf-print-btn');
+    if (downloadBtn) {
+      downloadBtn.disabled = busy;
+      if (downloadLabel) downloadBtn.textContent = downloadLabel;
+    }
+    if (printBtn) {
+      printBtn.disabled = busy;
+      if (printLabel) printBtn.textContent = printLabel;
+    }
+  }
+
+  function printPdfBlob(blob) {
+    var url = URL.createObjectURL(blob);
+    var frame = document.createElement('iframe');
+    frame.style.cssText = 'position:fixed;right:0;bottom:0;width:0;height:0;border:0';
+    frame.src = url;
+    document.body.appendChild(frame);
+    frame.onload = function() {
+      try {
+        frame.contentWindow.focus();
+        frame.contentWindow.print();
+      } catch (e) {
+        console.error(e);
+        alert('列印失敗，請使用「下載 Download」');
+      }
+      setTimeout(function() {
+        URL.revokeObjectURL(url);
+        document.body.removeChild(frame);
+      }, 60000);
+    };
   }
 
   function init() {
     var btn = document.getElementById('pdf-download-btn');
+    var printBtn = document.getElementById('pdf-print-btn');
     if (!btn) return;
     btn.onclick = function() {
-      btn.disabled = true;
-      btn.textContent = '生成中...';
-      var el = document.getElementById('doc-content');
-      if (!el) { btn.disabled = false; btn.textContent = '下載 Download'; return; }
-      if (typeof html2canvas === 'undefined') {
-        setTimeout(function() { init(); btn.disabled = false; btn.textContent = '下載 Download'; }, 500);
-        return;
-      }
-      var footer = el.querySelector('.print-footer');
-      var footerDisplay = footer ? footer.style.display : '';
-      if (footer) footer.style.display = 'none';
-      var leaseNo = resolveLeaseNo(el);
-      var bands = collectNoSplitBands(el, CANVAS_SCALE);
-      html2canvas(el, { scale: CANVAS_SCALE, useCORS: true }).then(function(canvas) {
-        if (footer) footer.style.display = footerDisplay;
-        try {
-          var jsPDF = window.jspdf.jsPDF;
-          var doc = new jsPDF('p', 'mm');
-          var imgWMm = PDF_CONTENT_W_MM;
-          var imgHMm = (canvas.height * imgWMm) / canvas.width;
-          var contentHpx = (PDF_CONTENT_H_MM / imgHMm) * canvas.height;
-          var slices = planPageSlices(canvas.height, contentHpx, bands);
-          var totalPages = Math.max(1, slices.length);
-          for (var i = 0; i < slices.length; i++) {
-            addSlicePage(doc, canvas, slices[i], imgWMm, i === 0, i + 1, totalPages, leaseNo);
-          }
-          doc.save(btn.getAttribute('data-filename') || 'document.pdf');
-        } catch (e) {
-          console.error(e);
-          alert('下載失敗，請稍後再試');
-        }
-        btn.disabled = false;
-        btn.textContent = '下載 Download';
-      }).catch(function() {
-        if (footer) footer.style.display = footerDisplay;
-        btn.disabled = false;
-        btn.textContent = '下載 Download';
+      setToolbarBusy(true, '生成中...', null);
+      runLeasePdfJob(function(result) {
+        result.doc.save(btn.getAttribute('data-filename') || 'document.pdf');
+        setToolbarBusy(false, '下載 Download', '列印 Print');
+      }).catch(function(e) {
+        console.error(e);
+        alert('下載失敗，請稍後再試');
+        setToolbarBusy(false, '下載 Download', '列印 Print');
       });
     };
+    if (printBtn) {
+      printBtn.onclick = function() {
+        setToolbarBusy(true, null, '生成中...');
+        runLeasePdfJob(function(result) {
+          var blob = result.doc.output('blob');
+          printPdfBlob(blob);
+          setToolbarBusy(false, '下載 Download', '列印 Print');
+        }).catch(function(e) {
+          console.error(e);
+          alert('列印失敗，請稍後再試');
+          setToolbarBusy(false, '下載 Download', '列印 Print');
+        });
+      };
+    }
+    if (typeof html2canvas === 'undefined') {
+      setTimeout(init, 500);
+    }
   }
   if (document.readyState === 'loading') {
     document.addEventListener('DOMContentLoaded', init);
